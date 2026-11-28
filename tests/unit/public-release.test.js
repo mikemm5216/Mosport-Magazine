@@ -351,18 +351,25 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
           await page.waitForFunction(() => document.querySelectorAll('.duo-mid strong span').length === 2);
           assert.deepEqual(await page.locator('.duo-mid strong span').allTextContents(), score);
           const result = JSON.parse(fs.readFileSync(path.join(dest, 'data/results', id + '.json')));
-          assert.equal(await page.locator('.facts a').getAttribute('href'), result.officialUrl);
-          const box = page.getByRole('region', { name:'Box score' });
+          assert.equal(await page.locator('footer .source').getAttribute('href'), result.officialUrl);
+          const box = page.getByRole('region', { name:'Team stats' });
           const facts = gameBoxes[id];
-          assert.equal(await box.getByRole('table').count(), 2);
-          assert.deepEqual(await box.locator('table').first().locator('tbody td').allTextContents(),
+          // The line score sits in the hero; team totals are one mirrored table.
+          assert.deepEqual(await page.locator('.match-hero table tbody td').allTextContents(),
             [...facts.away.periods, result.awayScore, ...facts.home.periods, result.homeScore].map(String));
-          const comparison = box.locator('table').nth(1);
+          const top = Math.max(...facts.away.periods, ...facts.home.periods);
+          assert.deepEqual((await page.locator('.match-hero td.hot').allTextContents()).map(Number),
+            [...facts.away.periods, ...facts.home.periods].filter(points => points === top));
+          assert.equal(await box.getByRole('table').count(), 1);
+          const comparison = box.locator('table');
           assert.deepEqual(await comparison.locator('thead th').allTextContents(), [result.away, 'Stat', result.home]);
           assert.deepEqual(await comparison.locator('tbody th').allTextContents(),
             ['Field goals', '3-pointers', 'Free throws', 'Rebounds', 'Assists']);
-          assert.deepEqual(await comparison.locator('tbody tr').first().locator('td').allTextContents(),
-            [facts.away.fieldGoals.join('–'), facts.home.fieldGoals.join('–')]);
+          const shooting = ([made, attempted]) => made + '–' + attempted + ' · ' + Math.round(made / attempted * 100) + '%';
+          assert.deepEqual(await comparison.locator('tbody tr').first().locator('td.val').allTextContents(),
+            [shooting(facts.away.fieldGoals), shooting(facts.home.fieldGoals)]);
+          assert.deepEqual(await comparison.locator('tbody tr').last().locator('td.val').allTextContents(),
+            [String(facts.away.assists), String(facts.home.assists)]);
           assert.equal(await box.getByRole('link', { name:/Official NBA box score/ }).getAttribute('href'), facts.officialUrl);
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
           await page.locator('.match-meta a').click();
@@ -371,7 +378,7 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
         scheduleRequests.length = 0;
         await Promise.all([
           page.waitForURL(url => url.searchParams.get('date') === '2026-11-21'),
-          page.locator('[data-reader-day]').selectOption('2026-11-21')
+          page.locator('[data-reader-day]').fill('2026-11-21')
         ]);
         await page.locator('.cards .card').waitFor();
         assert.deepEqual(scheduleRequests, ['0022600051']);
@@ -386,6 +393,14 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
       await page.waitForFunction(() => document.querySelectorAll('.cards .card[href*="game="]').length === 11);
       assert.equal(new Set(scheduleRequests).size, 11);
       assert.equal(await page.locator('.board .card[href*="game="] .pts').count(), 6);
+      assert.equal(await page.getByText(/verified/i).count(), 0);
+      assert.equal(await page.locator('.board .ls.has-periods').count(), 3);
+      assert.equal(await page.locator('.lead .ls.has-periods').count(), 1);
+      assert.equal(await page.locator('footer a').count(), 0);
+      // Undetermined Cup games belong to schedule browsing, not to Today.
+      assert.equal(await page.locator('[aria-labelledby="cup-pending"]').count(), 0);
+      await page.goto(base + 'reader-v3.html?date=2026-11-26');
+      await page.locator('[aria-labelledby="cup-pending"]').waitFor();
       assert.equal(await page.locator('[aria-labelledby="cup-pending"] .card').count(), 3);
       assert.equal(await page.getByText('2026-12-08 ET · Tip-off time to be determined').count(), 2);
       assert.equal(await page.getByText(/12 Dec 2026 · 09:00 Taipei/).count(), 1);
@@ -393,8 +408,9 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
       await page.getByRole('heading', { name: 'Milwaukee Bucks @ Detroit Pistons', exact: true }).waitFor();
       assert.equal(await page.getByRole('region', { name:'Box score' }).count(), 0);
       assert.equal(await page.locator('.duo-mid strong span').allTextContents().then(xs => xs.join('')), '08:30');
-      assert.equal(await page.locator('.facts a').getAttribute('href'), 'https://www.nba.com/games?date=2026-11-27');
-      assert.equal(await page.locator('.match-hero').getByText('Historical schedule · No verified score').count(), 1);
+      assert.equal(await page.locator('footer .source').getAttribute('href'), 'https://www.nba.com/games?date=2026-11-27');
+      // Readers never see the verification state behind a game.
+      assert.equal(await page.getByText(/verified/i).count(), 0);
       assert.equal(await page.evaluate(() => {
         dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
         return document.querySelectorAll('script[src*="result-pins.js?recheck"]').length;
