@@ -39,7 +39,6 @@ mo-team-logo {display:inline-grid;place-items:center;flex:none;width:var(--size,
 mo-team-logo[size="xs"] {--size:20px}
 mo-team-logo[size="lg"] {--size:66px}
 mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
-.rail mo-team-logo img,.duo mo-team-logo img,html[data-theme="dark"] mo-team-logo img {filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
 .mo-abbr {display:grid;place-items:center;background:#e6ecff;color:#142855;border:2px dashed #8ca5e8;border-radius:50%;font:800 max(14px,calc(var(--size,36px) * .31)) var(--f-cond)}
 .chip mo-team-logo[size="xs"] {--size:25px}
 .chip .team-row {height:28px;gap:7px}
