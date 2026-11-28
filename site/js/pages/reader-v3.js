@@ -195,8 +195,9 @@
   function teamStats(c, game) {
     const box = game.box;
     if (!box) return '';
-    const pct = ([made, attempted]) => attempted ? Math.round(made / attempted * 100) : 0;
-    const shooting = v => v[0] + '–' + v[1] + ' · ' + pct(v) + '%';
+    // No attempts means no percentage: the figure is left out, never shown as 0%.
+    const pct = ([made, attempted]) => attempted ? Math.round(made / attempted * 100) : null;
+    const shooting = v => v[0] + '–' + v[1] + (pct(v) === null ? '' : ' · ' + pct(v) + '%');
     const metrics = [
       ['fieldGoals', tr(c,'Field goals','投籃'), shooting, pct],
       ['threePointers', tr(c,'3-pointers','三分球'), shooting, pct],
@@ -205,10 +206,11 @@
       ['assists', tr(c,'Assists','助攻'), String, Number]
     ];
     const rows = metrics.map(([key, label, format, measure]) => {
-      const a = measure(box.away[key]), h = measure(box.home[key]), max = Math.max(a,h) || 1;
+      const a = measure(box.away[key]), h = measure(box.home[key]), max = Math.max(a || 0, h || 0) || 1;
+      const both = a !== null && h !== null;
       const cell = (side, v, lead) => '<td class="val' + (lead ? ' ahead' : '') + '">' + format(box[side][key]) + '</td>';
-      const bar = (v, lead, side) => '<td class="bar bar-' + side + (lead ? ' ahead' : '') + '" aria-hidden="true"><i style="width:' + Math.round(v / max * 100) + '%"></i></td>';
-      return '<tr>' + cell('away',a,a>h) + bar(a,a>h,'away') + '<th scope="row">' + label + '</th>' + bar(h,h>a,'home') + cell('home',h,h>a) + '</tr>';
+      const bar = (v, lead, side) => '<td class="bar bar-' + side + (lead ? ' ahead' : '') + '" aria-hidden="true"><i style="width:' + Math.round((v || 0) / max * 100) + '%"></i></td>';
+      return '<tr>' + cell('away',a,both && a>h) + bar(a,both && a>h,'away') + '<th scope="row">' + label + '</th>' + bar(h,both && h>a,'home') + cell('home',h,both && h>a) + '</tr>';
     }).join('');
     return '<section class="match-box" aria-labelledby="box-heading"><div class="box-head"><h2 id="box-heading">' +
       tr(c,'Team stats','球隊數據') + '</h2><div class="box-teams" aria-hidden="true"><span>' + mark(c,game.away,'xs') + team(c,game.away) +
