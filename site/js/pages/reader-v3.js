@@ -86,6 +86,7 @@
   'use strict';
   if (typeof document === 'undefined') return;
   const F = root.MOSPORT_READER_FACTS;
+  const A = root.MOSPORT_ANALYSIS_VIEW;
   const p = new URLSearchParams(location.search);
   const requested = p.get('game');
   const config = root.MOSPORT_CONFIG;
@@ -389,7 +390,7 @@
       const label = status(c,g,stale);
       return '<a class="card' + (c.isFinal(g) ? ' is-final' : '') + '" href="' + pathTo(c,g.gameId) + '"><div class="card-meta">' +
         (label ? '<b>' + c.esc(label) + '</b>' : '') + '<span>' + c.esc([venue(g)?.name, tipTime(c,g)].filter(Boolean).join(' · ')) + '</span></div>' +
-        scoreTable(c,g,{logos:true,pts:true,records:true}) +
+        scoreTable(c,g,{logos:true,pts:true,records:true}) + A.chips(c,A.flags(g.gameId)) +
         (c.isFinal(g) ? '<div class="card-foot">' + tr(c,'Game stats','比賽數據') + ' →</div>' : '') + '</a>';
     });
     const message = tr(c,'No games on this date.','這天沒有比賽。');
@@ -417,19 +418,10 @@
       ...F.countRows(box).map(([key, en, zhLabel, lower]) => [key, tr(c,en,zhLabel), String, Number, lower])
     ];
     // Turnovers: fewer is better, so the lower side is the one emphasised.
-    const rows = metrics.map(([key, label, format, measure, lower]) => {
-      const a = measure(box.away[key]), h = measure(box.home[key]), max = Math.max(a || 0, h || 0) || 1;
-      const both = a !== null && h !== null;
-      const aLead = both && (lower ? a < h : a > h), hLead = both && (lower ? h < a : h > a);
-      const cell = (side, v, lead) => '<td class="val' + (lead ? ' ahead' : '') + '">' + format(box[side][key]) + '</td>';
-      const bar = (v, lead, side) => '<td class="bar bar-' + side + (lead ? ' ahead' : '') + '" aria-hidden="true"><i style="width:' + Math.round((v || 0) / max * 100) + '%"></i></td>';
-      return '<tr>' + cell('away',a,aLead) + bar(a,aLead,'away') + '<th scope="row">' + label + '</th>' + bar(h,hLead,'home') + cell('home',h,hLead) + '</tr>';
-    }).join('');
+    const rows = metrics.map(([key, label, format, measure, lower]) => ({ label, lower,
+      away: { text: format(box.away[key]), value: measure(box.away[key]) }, home: { text: format(box.home[key]), value: measure(box.home[key]) } }));
     return '<section class="match-box" aria-labelledby="box-heading"><div class="box-head"><h2 id="box-heading">' +
-      tr(c,'Team stats','球隊數據') + '</h2><div class="box-teams" aria-hidden="true"><span>' + mark(c,game.away,'xs') + team(c,game.away) +
-      '</span><span>' + mark(c,game.home,'xs') + team(c,game.home) + '</span></div></div><table><thead class="sr-only"><tr><th scope="col">' +
-      c.esc(box.away.team) + '</th><td></td><th scope="col">' + tr(c,'Stat','統計') + '</th><td></td><th scope="col">' + c.esc(box.home.team) +
-      '</th></tr></thead><tbody>' + rows + '</tbody></table><p class="box-source">' +
+      tr(c,'Team stats','球隊數據') + '</h2>' + A.teamsHead(c,game.away,game.home) + '</div>' + A.mirrorTable(c,box.away.team,box.home.team,rows) + '<p class="box-source">' +
       source(c,{source:{url:box.officialUrl,observedAt:box.observedAt}},tr(c,'Official NBA box score','NBA 官方技術統計')) + '</p></section>';
   }
 
@@ -445,7 +437,11 @@
     const side = others.length ? '<aside class="others"><h2>' + tr(c,'Other games','同日其他比賽') + '</h2>' +
       others.map(({g:o}) => '<a href="' + pathTo(c,o.gameId) + '">' + scoreTable(c,{ ...o, box:null },{logos:true}) +
         (c.isFinal(o) ? '' : '<span class="when">' + clock(c,o.tipoff) + '</span>') + '</a>').join('') + '</aside>' : '';
-    const primary = teamStats(c,g);
+    // Public analysis: pregame stays as frozen; the postgame entry only with the same verified final.
+    const vm = A.load(g.gameId, () => root.MOSPORT_APP?.render());
+    const sameFinal = vm?.postgame && c.isFinal(g) && vm.postgame.final.away === g.score.away && vm.postgame.final.home === g.score.home;
+    const analysis = vm ? (sameFinal ? A.postgameEntry(c,vm) : '') + A.pregame(c,vm) : '';
+    const primary = analysis + teamStats(c,g);
     return nav(c,true) + rail(c,games,g.gameId) + '<main>' + hero + '<div class="match-content' + (primary ? '' : ' only-side') + '">' +
       (primary ? '<div class="match-primary">' + primary + '</div>' : '') + side +
       '</div></main>' + footer(c,[entry],true);

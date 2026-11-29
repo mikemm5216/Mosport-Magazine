@@ -76,7 +76,7 @@ mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
 .filters button {border:1px solid var(--rule);border-radius:99px;background:var(--card);font-weight:650;padding:5px 13px}
 .filters button[aria-pressed="true"] {background:var(--ink);color:var(--card);border-color:var(--ink)}
 .cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
-.card,.others,.match-box {background:var(--card);border:1px solid var(--rule);border-radius:10px}
+.card,.others {background:var(--card);border:1px solid var(--rule);border-radius:10px}
 .card {padding:12px 17px 10px;display:block;transition:border-color .15s ease}
 .card:hover,.others a:hover {border-color:var(--blue);color:var(--blue)}
 .card-meta {color:var(--ink2);margin-bottom:6px;flex-wrap:wrap;line-height:1.2}
@@ -100,25 +100,11 @@ mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
 .tabs {background:var(--card);border-bottom:1px solid var(--rule)}
 .tabs span {display:block;padding-block:12px;font-weight:700}
 .match-content {display:grid;grid-template-columns:minmax(0,2fr) minmax(250px,.85fr);gap:19px;align-items:start;padding-block:23px 33px}
-.others,.match-box {padding:18px 22px}
-.others h2,.match-box h2 {font:700 25px var(--f-cond)}
+.others {padding:18px 22px}
+.others h2 {font:700 25px var(--f-cond)}
 .others h2 {margin-bottom:8px}
 .match-primary {min-width:0}
 .match-primary > * + * {margin-top:19px}
-.box-head {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--rule);padding-bottom:10px;margin-bottom:4px}
-.box-teams {display:flex;gap:16px;font:700 15px var(--f-cond)}
-.box-teams span {display:flex;align-items:center;gap:6px}
-.match-box table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.match-box tbody th,.match-box tbody td {padding:9px 0;border-bottom:1px solid var(--rule)}
-.match-box tbody th {width:1%;padding-inline:14px;white-space:nowrap;text-align:center;font:600 15px var(--f-cond);color:var(--ink2)}
-.match-box .val {width:1%;white-space:nowrap;color:var(--ink2)}
-.match-box .val.ahead {color:var(--ink);font-weight:750}
-.match-box .val:first-child {text-align:left;padding-inline-end:12px}
-.match-box .val:last-child {text-align:right;padding-inline-start:12px}
-.match-box .bar i {display:block;height:8px;border-radius:4px;background:var(--rule)}
-.match-box .bar.ahead i {background:var(--blue)}
-.match-box .bar-away i {margin-inline-start:auto}
-.match-box .box-source {font-size:.875em;color:var(--ink2);margin-top:12px}
 .ls {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .ls th[scope="row"] {display:flex;align-items:center;gap:10px;min-width:0;text-align:left;font-weight:650;line-height:1.15}
 .ls th[scope="row"] span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -174,17 +160,15 @@ mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
  .match-meta{align-items:flex-start}.match-meta span{max-width:70%;text-align:right}
  .match-hero mo-team-logo{--size:52px}.match-hero .duo{margin-block:18px 3px}.match-hero .duo-mid strong{font-size:43px}
  .foot-inner{align-items:flex-start}
- .match-box{padding-inline:14px}.match-box tbody th{padding-inline:6px}.match-box .bar{min-width:30px}.match-box .val:first-child{padding-inline-end:6px}.match-box .val:last-child{padding-inline-start:6px}
  .card .ls .pts{font-size:28px}
 }
-@media(max-width:410px){.match-box .val,.match-box tbody th{font-size:14px}.ls td{padding-inline:4px}.card{padding-inline:12px}.card .ls .pts{font-size:25px}.card .ls th[scope="row"]{gap:7px}.coach{position:static;margin-top:9px;padding:0;display:block}.board-head>div{flex-wrap:wrap}.utils{gap:0}}
+@media(max-width:410px){.ls td{padding-inline:4px}.card{padding-inline:12px}.card .ls .pts{font-size:25px}.card .ls th[scope="row"]{gap:7px}.coach{position:static;margin-top:9px;padding:0;display:block}.board-head>div{flex-wrap:wrap}.utils{gap:0}}
 
 
 .season-nav {display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin-bottom:14px;font:600 15px var(--f-cond)}
 .season-nav input {font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--rule);border-radius:5px;padding:4px 6px;color-scheme:light dark}
 .season-nav a {color:var(--blue);padding:4px 2px}
 .state-msg {width:min(100% - 32px,1440px);margin:20px auto}
-@media(max-width:360px){.match-box .val{white-space:normal;width:auto;max-width:60px}}
 
 /* Side rail: team numbers, STREAK WATCH, standings. Each block only with data. */
 .board.has-side {display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}

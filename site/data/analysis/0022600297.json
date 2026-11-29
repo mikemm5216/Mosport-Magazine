@@ -100,7 +100,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: ORL 52, WAS 37.",
+        "en": "Rebounds: ORL 52, WAS 37.",
         "zh": "籃板：ORL 52，WAS 37。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: ORL 34, WAS 22.",
+        "en": "Assists: ORL 34, WAS 22.",
         "zh": "助攻：ORL 34，WAS 22。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "points-in-paint",
-        "en": "points in the paint: ORL 38, WAS 26.",
+        "en": "Points in the paint: ORL 38, WAS 26.",
         "zh": "禁區得分：ORL 38，WAS 26。",
         "bindings": [
           "facts.differentials.2.away",

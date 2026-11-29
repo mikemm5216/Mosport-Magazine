@@ -100,7 +100,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: OKC 42, MIL 51.",
+        "en": "Rebounds: OKC 42, MIL 51.",
         "zh": "籃板：OKC 42，MIL 51。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "points-off-turnovers",
-        "en": "points off turnovers: OKC 22, MIL 14.",
+        "en": "Points off turnovers: OKC 22, MIL 14.",
         "zh": "利用失誤得分：OKC 22，MIL 14。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "blocks",
-        "en": "blocks: OKC 1, MIL 6.",
+        "en": "Blocks: OKC 1, MIL 6.",
         "zh": "阻攻：OKC 1，MIL 6。",
         "bindings": [
           "facts.differentials.2.away",

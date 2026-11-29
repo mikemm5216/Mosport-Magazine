@@ -154,7 +154,8 @@ module.exports = async function zoomSuite(browser, check, open, OUT) {
     await page.click('[data-zoom="in"]');
     await page.click('[data-zoom="in"]');
     const set = await zoomOf(page);
-    for (const sel of ['.topbar .tb-nav a[href^="schedule.html"]', '.topbar .tb-nav a[href^="review.html"]']) {
+    // Review moved to the Reader V3 shell, which (like reader-v3 and daily) has no magazine zoom.
+    for (const sel of ['.topbar .tb-nav a[href^="schedule.html"]']) {
       await page.click(sel);
       await page.waitForTimeout(200);
       await page.click('.topbar .tb-nav a[href^="index.html"]');

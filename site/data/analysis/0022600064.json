@@ -76,7 +76,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: MIA 26, NYK 29.",
+        "en": "Assists: MIA 26, NYK 29.",
         "zh": "助攻：MIA 26，NYK 29。",
         "bindings": [
           "facts.differentials.0.away",
@@ -85,7 +85,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: MIA 43, NYK 42.",
+        "en": "Rebounds: MIA 43, NYK 42.",
         "zh": "籃板：MIA 43，NYK 42。",
         "bindings": [
           "facts.differentials.1.away",

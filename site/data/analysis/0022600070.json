@@ -100,7 +100,7 @@
       },
       {
         "id": "points-in-paint",
-        "en": "points in the paint: DAL 60, PHX 38.",
+        "en": "Points in the paint: DAL 60, PHX 38.",
         "zh": "禁區得分：DAL 60，PHX 38。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "steals",
-        "en": "steals: DAL 12, PHX 3.",
+        "en": "Steals: DAL 12, PHX 3.",
         "zh": "抄截：DAL 12，PHX 3。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "turnovers",
-        "en": "turnovers: DAL 11, PHX 18.",
+        "en": "Turnovers: DAL 11, PHX 18.",
         "zh": "失誤：DAL 11，PHX 18。",
         "bindings": [
           "facts.differentials.2.away",

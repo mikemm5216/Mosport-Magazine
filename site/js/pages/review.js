@@ -6,6 +6,8 @@
 var requestedDeskReview = typeof location !== 'undefined' ? (location.hash || '').slice(1) : '';
 window.MOSPORT_PAGE = {
   id: 'review',
+  /* Reader V3 shell: the shared V3 header (app.js readerNav) and reader-v3.css. */
+  readerNav: true,
   after: function () {
     // The schedule arrives after the browser's own fragment scroll: go to the desk review once it exists.
     if (!/^desk-review-(season-record|turnovers|second-chance)$/.test(requestedDeskReview)) return;
@@ -14,7 +16,17 @@ window.MOSPORT_PAGE = {
   },
   render: function (c) {
     var T = c.T, esc = c.esc, L = c.lang, R = c.issue;
-    if (R.status !== 'OK' && R.status !== 'SCHEDULE_ONLY') return c.topbar + '<main class="sheet">' + c.stateMessage(R) + '</main>';
+    /* Public template review (mosport-b/public-analysis@1, L2 2026-11-29): its own validated file,
+       independent of the issue model; it renders only when every postgame check passed. */
+    var A = window.MOSPORT_ANALYSIS_VIEW, publicId = new URLSearchParams(location.search).get('game');
+    var pub = A && publicId ? A.load(publicId, function () { window.MOSPORT_APP.render(); }) : null;
+    if (pub && pub.postgame) {
+      var back = '<p class="edition-index pa-links"><a class="pill" href="' + esc('reader-v3.html?' + new URLSearchParams({ lang: L, theme: c.theme, game: publicId }).toString()) + '">' +
+        (pub.pregame ? (L === 'zh' ? '賽前看點與研究預測' : 'Pregame and research prediction') : esc(T('gameDetails'))) + ' <span aria-hidden="true">→</span></a></p>';
+      return c.readerNav('review') + '<main class="sheet">' + '<header class="sheet-head"><p class="kicker">MOSPORT</p><h1>' + T('reviewTitle') + '</h1></header>' +
+        A.postgameReview(c, pub, back) + '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
+    }
+    if (R.status !== 'OK' && R.status !== 'SCHEDULE_ONLY') return c.readerNav('review') + '<main class="sheet">' + c.stateMessage(R) + '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
     var reviews = R.stories.filter(function (s) { return s.type === 'REVIEW' && s.approvalMode === 'HUMAN'; });
     var deskSection = '';
     /* Owner edition only: the pinned postgame review for ?game=, a separate article from the
@@ -84,7 +96,7 @@ window.MOSPORT_PAGE = {
         '<h2>' + esc(r[L].headline) + '</h2>' + (r[L].summary ? '<p>' + esc(r[L].summary) + '</p>' : '') + (r[L].meta ? '<p class="pv">' + esc(r[L].meta) + '</p>' : '') +
         '<p class="pv">' + esc(T('humanApproved', { at: r.approvedOn.slice(0, 10), ref: r.receiptRef })) + '</p></article>';
     }).join('') : own || deskSection ? '' : '<p class="today-empty">' + T('reviewEmpty') + '</p>';
-    return c.topbar + '<main class="sheet">' +
-      '<header class="sheet-head"><p class="kicker">MOSPORT' + (R.demo ? ' <span class="demo-badge">DEMO</span>' : '') + '</p><h1>' + T('reviewTitle') + '</h1><p class="muted">' + T('reviewIntro') + '</p></header>' + owned + deskSection + body + '</main>';
+    return c.readerNav('review') + '<main class="sheet">' +
+      '<header class="sheet-head"><p class="kicker">MOSPORT' + (R.demo ? ' <span class="demo-badge">DEMO</span>' : '') + '</p><h1>' + T('reviewTitle') + '</h1><p class="muted">' + T('reviewIntro') + '</p></header>' + owned + deskSection + body + '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
   }
 };

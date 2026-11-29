@@ -76,7 +76,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: ATL 37, BOS 51.",
+        "en": "Rebounds: ATL 37, BOS 51.",
         "zh": "籃板：ATL 37，BOS 51。",
         "bindings": [
           "facts.differentials.0.away",
@@ -85,7 +85,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: ATL 21, BOS 14.",
+        "en": "Assists: ATL 21, BOS 14.",
         "zh": "助攻：ATL 21，BOS 14。",
         "bindings": [
           "facts.differentials.1.away",

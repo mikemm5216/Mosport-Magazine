@@ -100,7 +100,7 @@
       },
       {
         "id": "points-in-paint",
-        "en": "points in the paint: NOP 64, LAC 34.",
+        "en": "Points in the paint: NOP 64, LAC 34.",
         "zh": "禁區得分：NOP 64，LAC 34。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "fast-break-points",
-        "en": "fast-break points: NOP 18, LAC 10.",
+        "en": "Fast-break points: NOP 18, LAC 10.",
         "zh": "快攻得分：NOP 18，LAC 10。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: NOP 53, LAC 46.",
+        "en": "Rebounds: NOP 53, LAC 46.",
         "zh": "籃板：NOP 53，LAC 46。",
         "bindings": [
           "facts.differentials.2.away",

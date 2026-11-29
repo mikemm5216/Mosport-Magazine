@@ -100,7 +100,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: MEM 19, MIN 27.",
+        "en": "Assists: MEM 19, MIN 27.",
         "zh": "助攻：MEM 19，MIN 27。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "points-off-turnovers",
-        "en": "points off turnovers: MEM 27, MIN 19.",
+        "en": "Points off turnovers: MEM 27, MIN 19.",
         "zh": "利用失誤得分：MEM 27，MIN 19。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "points-in-paint",
-        "en": "points in the paint: MEM 54, MIN 60.",
+        "en": "Points in the paint: MEM 54, MIN 60.",
         "zh": "禁區得分：MEM 54，MIN 60。",
         "bindings": [
           "facts.differentials.2.away",

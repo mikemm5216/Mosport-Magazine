@@ -25,7 +25,8 @@ module.exports = async function dataSuite(browser, check, open, OUT) {
       for (const [w, h] of [[1440, 900], [390, 800]]) {
         const { ctx, page, errors } = await open(browser, `${p}?fixture=${fx}&lang=${w > 1000 ? 'zh' : 'en'}`, w, h);
         const t = await bodyText(page);
-        const navVisible = await page.evaluate(() => [...document.querySelectorAll('a[href^="schedule.html"], a[href^="index.html"]')].some((a) => a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden'));
+        // review.html uses the Reader V3 header, whose links go to reader-v3.html.
+        const navVisible = await page.evaluate(() => [...document.querySelectorAll('a[href^="schedule.html"], a[href^="index.html"], header.nav a[href^="reader-v3.html"]')].some((a) => a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden'));
         check(`data ${fx} ${p} ${w}: state message, visible navigation, no errors`, msg.test(t) && navVisible && errors.length === 0, errors.join(' | ') || t.slice(0, 120));
         check(`data ${fx} ${p} ${w}: no number, no story, no overflow`, !/\d+\s*%/.test(t) && !/MUST NOT RENDER|不應出現/.test(await dom(page)) && (await overflow(page)) <= 0);
         if (p === 'index.html' && w === 1440 && fx === 'invalid') await page.screenshot({ path: path.join(OUT, 'data-invalid-1440.png') });
