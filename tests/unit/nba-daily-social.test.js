@@ -1,18 +1,23 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const S = require('../../scripts/nba-daily-social.js');
 const T = require('../../scripts/nba-daily-token-check.js');
+const R = require('../../scripts/nba-daily-report.js');
 
+const jpegBuf = Buffer.from([0xFF, 0xD8, 0xFF, 0xD9, 0x00, 0x01, 0x02, 0x03]);
+const jpegSha = crypto.createHash('sha256').update(jpegBuf).digest('hex');
+const copy = R.buildCopy('2026-11-29',
+  [{ away: 'MIA', home: 'CLE', awayScore: 112, homeScore: 108, tipoff: '2026-11-29T20:30:00Z' }],
+  [{ away: 'WAS', home: 'CHA', tipoff: '2026-11-30T00:00:00Z' }]
+);
 const report = {
   schema: 'mosport-media/daily-report@1',
   leagueDay: '2026-11-29',
   skip: false,
-  copy: {
-    threads: 'MOSPORT daily report · 2026-11-29\nOfficial verified finals: MIA 112–108 CLE.\nhttps://www.mosport.app/daily.html?date=2026-11-29&utm_source=threads',
-    instagram: 'MOSPORT daily report · 2026-11-29\n• MIA 112–108 CLE\nhttps://www.mosport.app/daily.html?date=2026-11-29&utm_source=instagram'
-  },
-  card: { file: 'data/daily/2026-11-29-ig.png', sha256: 'abc', width: 1080, height: 1350, format: 'png' }
+  copy,
+  card: { file: 'data/daily/2026-11-29-ig.jpg', sha256: jpegSha, width: 1080, height: 1350, format: 'jpeg' }
 };
 
 test('missing secrets skip cleanly and never look like a failure', async () => {
@@ -42,7 +47,7 @@ test('dry-run posts nothing after the production page is live', async () => {
   const body = Buffer.from(JSON.stringify(report));
   const fetchImpl = async (url) => {
     if (String(url).includes('2026-11-29.json')) return bufRes(body);
-    if (String(url).includes('-ig.png')) return bufRes(Buffer.from('png'));
+    if (String(url).includes('-ig.jpg')) return bufRes(jpegBuf);
     throw new Error('unexpected ' + url);
   };
   const out = await S.run({
@@ -61,7 +66,7 @@ test('dedupes an already-published Threads post for the same league day', async 
   const fetchImpl = async (url, opts = {}) => {
     const u = String(url);
     if (u.includes('2026-11-29.json')) return bufRes(body);
-    if (u.includes('-ig.png')) return bufRes(Buffer.from('png'));
+    if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
     if (u.includes('/threads?') && (!opts.method || opts.method === 'GET')) {
       return jsonRes({ data: [{ id: 'th1', text: report.copy.threads, permalink: 'https://www.threads.com/@mosp_ort/post/x' }] });
     }
@@ -81,6 +86,44 @@ test('dedupes an already-published Threads post for the same league day', async 
   });
   assert.equal(out.threads.state, 'ALREADY_POSTED');
   assert.equal(out.instagram.state, 'PUBLISHED');
+});
+
+test('dedupes Instagram using the caption produced by buildCopy', async () => {
+  const body = Buffer.from(JSON.stringify(report));
+  const fetchImpl = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes('2026-11-29.json')) return bufRes(body);
+    if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
+    if (u.includes('/media?') && (!opts.method || opts.method === 'GET')) {
+      return jsonRes({ data: [{ id: 'ig1', caption: report.copy.instagram, permalink: 'https://www.instagram.com/p/x/' }] });
+    }
+    throw new Error('unexpected ' + (opts.method || 'GET') + ' ' + S.redact(u));
+  };
+  const out = await S.run({
+    leagueDay: '2026-11-29',
+    fetch: fetchImpl,
+    env: { IG_USER_ID: '2', IG_ACCESS_TOKEN: 'i' }
+  });
+  assert.equal(out.instagram.state, 'ALREADY_POSTED');
+  assert.equal(out.threads.state, 'SKIPPED_NO_SECRETS');
+});
+
+test('refuses to post when the live JSON does not match the expected digest', async () => {
+  const body = Buffer.from(JSON.stringify(report));
+  const fetchImpl = async (url) => {
+    if (String(url).includes('2026-11-29.json')) return bufRes(body);
+    if (String(url).includes('-ig.jpg')) return bufRes(jpegBuf);
+    throw new Error('unexpected ' + url);
+  };
+  await assert.rejects(
+    () => S.run({
+      leagueDay: '2026-11-29',
+      expectedSha: '0'.repeat(64),
+      fetch: fetchImpl,
+      env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't' }
+    }),
+    err => err.message === 'PAGE_SHA_MISMATCH'
+  );
 });
 
 test('token check skips when secrets are missing', async () => {

@@ -258,19 +258,43 @@ function dailyGate() {
       throw Error('DAILY_REPORT_INVALID: ' + day);
     if (!report.finals.every(g => String(g.receiptRef || '').startsWith('MAG-AUTO-')))
       throw Error('DAILY_REPORT_NOT_MAG_AUTO: ' + day);
+    const pins = require(path.join(sourceRoot, 'js/data/result-pins.js'));
+    const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
+    const now = report.generatedAt || new Date().toISOString();
+    for (const g of report.finals) {
+      const resultPath = 'data/results/' + g.nbaGameId + '.json';
+      const schedulePath = 'data/schedules/' + g.nbaGameId + '.json';
+      let result, schedule;
+      try { result = JSON.parse(read(resultPath)); } catch { throw Error('DAILY_RESULT_MISSING: ' + g.nbaGameId); }
+      try { schedule = JSON.parse(read(schedulePath)); } catch { throw Error('DAILY_SCHEDULE_MISSING: ' + g.nbaGameId); }
+      const pin = pins[g.nbaGameId];
+      if (!pin) throw Error('DAILY_PIN_MISSING: ' + g.nbaGameId);
+      const errors = C.validateGameResult(result, schedule, pin, now);
+      if (errors.length) throw Error('DAILY_RESULT_INVALID: ' + g.nbaGameId + ':' + errors[0].code);
+      if (!String(result.receiptRef || '').startsWith('MAG-AUTO-'))
+        throw Error('DAILY_RESULT_NOT_MAG_AUTO: ' + g.nbaGameId);
+      if (result.receiptRef !== g.receiptRef) throw Error('DAILY_RECEIPT_MISMATCH: ' + g.nbaGameId);
+      if (result.nbaGameId !== g.nbaGameId || result.away !== g.away || result.home !== g.home)
+        throw Error('DAILY_TEAMS_MISMATCH: ' + g.nbaGameId);
+      if (result.awayScore !== g.awayScore || result.homeScore !== g.homeScore)
+        throw Error('DAILY_SCORE_MISMATCH: ' + g.nbaGameId);
+      if (result.officialUrl !== g.officialUrl) throw Error('DAILY_URL_MISMATCH: ' + g.nbaGameId);
+    }
     files.push(rel);
     const cardRel = report.card.file;
-    if (cardRel !== 'data/daily/' + day + '-ig.png') throw Error('DAILY_CARD_PATH: ' + day);
+    if (cardRel !== 'data/daily/' + day + '-ig.jpg') throw Error('DAILY_CARD_PATH: ' + day);
     const bytes = read(cardRel);
     if (hash(bytes) !== report.card.sha256) throw Error('DAILY_CARD_HASH: ' + day);
-    if (report.card.width !== 1080 || report.card.height !== 1350 || report.card.format !== 'png')
+    if (bytes[0] !== 0xFF || bytes[1] !== 0xD8 || bytes[2] !== 0xFF)
+      throw Error('DAILY_CARD_NOT_JPEG: ' + day);
+    if (report.card.width !== 1080 || report.card.height !== 1350 || report.card.format !== 'jpeg')
       throw Error('DAILY_CARD_META: ' + day);
     files.push(cardRel);
   }
   const dir = path.join(sourceRoot, 'data/daily');
   for (const name of fs.readdirSync(dir)) {
     if (name === 'index.json') continue;
-    const m = /^(\d{4}-\d{2}-\d{2})(\.json|-ig\.png)$/.exec(name);
+    const m = /^(\d{4}-\d{2}-\d{2})(\.json|-ig\.jpg)$/.exec(name);
     if (!m) throw Error('DAILY_STRAY_FILE: ' + name);
     if (!unique.has(m[1])) throw Error('DAILY_FILE_NOT_INDEXED: ' + name);
   }

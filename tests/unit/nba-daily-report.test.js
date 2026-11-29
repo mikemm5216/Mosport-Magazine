@@ -78,13 +78,33 @@ function writePins(site, extra) {
   delete require.cache[require.resolve(path.join(site, 'js/data/result-pins.js'))];
 }
 
-test('ET 11-29 dry run on current main data skips: no MAG-AUTO finals yet', async () => {
-  R.useSiteRoot(path.join(root, 'site'));
-  const built = await R.buildReport({ date: '2026-11-29', now: NOW });
-  assert.equal(built.report.skip, true);
-  assert.equal(built.reason, 'NO_QUALIFYING_FINALS');
-  assert.equal(built.report.slate.length, 7); // ET 11-30 slate from the published season
-  assert.equal(built.report.finals.length, 0);
+test('a fixture with games but no MAG-AUTO pins skips without reading live results', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-empty-'));
+  try {
+    const site = copySite(tmp);
+    const catalog = {
+      schema: 'mosport-b/nba-season-catalog@1',
+      games: [
+        ['0022699001', 'BOS', 'NYK', '2026-01-15T17:00:00Z'],
+        ['0022699002', 'MIA', 'CHI', '2026-01-16T17:00:00Z'],
+        ['0022699003', 'LAL', 'GSW', '2026-01-16T20:00:00Z']
+      ]
+    };
+    fs.writeFileSync(path.join(site, 'data/nba-season-2026-27.json'), JSON.stringify(catalog) + '\n');
+    const pinsPath = path.join(site, 'js/data/result-pins.js');
+    fs.writeFileSync(pinsPath,
+      "(function (root) {\n  'use strict';\n  var pins = Object.freeze({});\n  if (typeof module !== 'undefined' && module.exports) module.exports = pins;\n  else root.MOSPORT_RESULT_PINS = pins;\n})(typeof window !== 'undefined' ? window : globalThis);\n");
+    delete require.cache[require.resolve(pinsPath)];
+    R.useSiteRoot(site);
+    const built = await R.buildReport({ date: '2026-01-15', now: '2026-01-16T08:30:00Z' });
+    assert.equal(built.report.skip, true);
+    assert.equal(built.reason, 'NO_QUALIFYING_FINALS');
+    assert.equal(built.report.finals.length, 0);
+    assert.equal(built.report.slate.length, 2);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
 });
 
 test('a MAG-AUTO pin on ET 11-29 produces a fact-only English report', async () => {
@@ -102,6 +122,7 @@ test('a MAG-AUTO pin on ET 11-29 produces a fact-only English report', async () 
     assert.match(built.report.copy.threads, /MOSPORT daily report · 2026-11-29/);
     assert.match(built.report.copy.threads, /MIA 112–108 CLE/);
     assert.match(built.report.copy.threads, /utm_source=threads/);
+    assert.match(built.report.copy.instagram, /MOSPORT daily report · 2026-11-29/);
     assert.match(built.report.copy.instagram, /utm_source=instagram/);
     assert.ok(built.report.copy.threads.length <= 500);
     assert.doesNotMatch(built.report.copy.threads, /win probability|I think|exclusive/i);
@@ -119,8 +140,37 @@ test('a MAG-AUTO pin on ET 11-29 produces a fact-only English report', async () 
 });
 
 test('existing NBA-R1 pins are not treated as MAG-AUTO finals', async () => {
-  R.useSiteRoot(path.join(root, 'site'));
-  const { finals, blocked } = R.qualifyingFinals('2026-11-27', '2026-11-28T20:00:00Z');
-  assert.equal(finals.length, 0);
-  assert.ok(blocked.some(b => b.code === 'NOT_MAG_AUTO' || b.code === 'SCHEDULE_MISSING' || b.code === 'RESULT_CHRONOLOGY' || b.code === 'NOT_MAG_AUTO'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-nbar1-'));
+  try {
+    const site = copySite(tmp);
+    const pin = fixtureGame(site, '0022600305', 'MIA', 'CLE', '2026-11-29T20:30:00Z', 112, 108);
+    // Overwrite the MAG-AUTO receipt with a legacy NBA-R1 pin/result.
+    const resultPath = path.join(site, 'data/results/0022600305.json');
+    const result = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
+    result.receiptRef = 'NBA-0022600305-R1';
+    const Cpins = { digest: C.sha256(C.canonical(result)), receiptRef: result.receiptRef };
+    fs.writeFileSync(resultPath, JSON.stringify(result, null, 2) + '\n');
+    writePins(site, { '0022600305': Cpins });
+    R.useSiteRoot(site);
+    const { finals, blocked } = R.qualifyingFinals('2026-11-29', NOW);
+    assert.equal(finals.length, 0);
+    assert.ok(blocked.some(b => b.code === 'NOT_MAG_AUTO'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
+});
+
+test('a 10-final, 7-game slate still fits Threads and keeps the shared ISO marker', () => {
+  const finals = Array.from({ length: 10 }, (_, i) => ({
+    away: 'BOS', home: 'NYK', awayScore: 100 + i, homeScore: 110, tipoff: '2026-11-29T00:00:00Z'
+  }));
+  const slate = Array.from({ length: 7 }, (_, i) => ({
+    away: 'MIA', home: 'CHI', tipoff: '2026-11-30T0' + (i) + ':00:00Z'
+  }));
+  const copy = R.buildCopy('2026-11-29', finals, slate);
+  assert.ok(copy.threads.length <= 500, copy.threads.length);
+  assert.ok(copy.instagram.length <= 2200, copy.instagram.length);
+  assert.match(copy.threads, /MOSPORT daily report · 2026-11-29/);
+  assert.match(copy.instagram, /MOSPORT daily report · 2026-11-29/);
 });

@@ -97,10 +97,10 @@ curl -sS "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh
 
 ## 5. How posting works
 
-- The 16:30 Taipei job writes `site/data/daily/YYYY-MM-DD.json` and `site/data/daily/YYYY-MM-DD-ig.png`, opens a bot PR, and squash-merges it. Vercel then deploys `https://www.mosport.app/daily.html?date=YYYY-MM-DD`.
+- The 16:30 Taipei job writes `site/data/daily/YYYY-MM-DD.json` and `site/data/daily/YYYY-MM-DD-ig.jpg`, opens a bot PR, and squash-merges it. Vercel then deploys `https://www.mosport.app/daily.html?date=YYYY-MM-DD`.
 - The 17:30 Taipei job waits until that JSON and PNG are live, then:
   - Threads: `POST /{user-id}/threads` (`media_type=TEXT`) then `POST /{user-id}/threads_publish`
-  - Instagram: `POST /{user-id}/media` with public `image_url=https://www.mosport.app/data/daily/YYYY-MM-DD-ig.png` and caption, then `POST /{user-id}/media_publish`
+  - Instagram: `POST /{user-id}/media` with public `image_url=https://www.mosport.app/data/daily/YYYY-MM-DD-ig.jpg (JPEG only; Instagram rejects PNG)` and caption, then `POST /{user-id}/media_publish`
 - Dedupe: at most one post per platform per league day (the copy contains `MOSPORT daily report · YYYY-MM-DD`). Rate limits (Threads 250 / 24h, Instagram 50 / 24h) are checked before publishing. One post per day is far under those caps.
 - A manual **dry run** (`workflow_dispatch`, `dry_run=true`) never posts.
 

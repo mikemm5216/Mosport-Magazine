@@ -193,35 +193,50 @@ function lineFinal(g) {
   return g.away + ' ' + g.awayScore + '–' + g.homeScore + ' ' + g.home;
 }
 
+function fitText(preferred, fallbacks, limit) {
+  if (preferred.length <= limit) return preferred;
+  for (const alt of fallbacks) {
+    if (alt.length <= limit) return alt;
+  }
+  return (fallbacks[fallbacks.length - 1] || preferred).slice(0, limit);
+}
+
 function buildCopy(leagueDay, finals, slate) {
   const dateLabel = etLongDate(leagueDay);
+  const marker = 'MOSPORT daily report · ' + leagueDay;
   const finalsLine = finals.map(lineFinal).join('; ');
   const slateLine = slate.length
     ? slate.map(g => g.away + '@' + g.home + ' ' + etTime(g.tipoff)).join('; ')
     : 'None listed.';
   const threadsUrl = pageUrl(leagueDay, 'threads');
   const igUrl = pageUrl(leagueDay, 'instagram');
-  const threads = [
-    'MOSPORT daily report · ' + leagueDay,
-    'Official verified finals (' + dateLabel + ' ET): ' + finalsLine + '.',
-    'Tonight: ' + slateLine,
-    threadsUrl
-  ].join('\n');
-  const instagram = [
-    'MOSPORT daily report · ' + dateLabel + '.',
-    '',
-    'Official verified finals:',
-    finals.map(g => '• ' + lineFinal(g)).join('\n'),
-    '',
-    'Tonight (ET):',
-    slate.length ? slate.map(g => '• ' + g.away + ' @ ' + g.home + ' · ' + etTime(g.tipoff)).join('\n') : '• None listed.',
-    '',
-    'Facts only, from official NBA and ESPN agreement. ' + igUrl,
-    '',
-    '#NBA #MOSPORT'
-  ].join('\n');
-  if (threads.length > 500) throw new Blocked('THREADS_COPY_TOO_LONG', String(threads.length));
-  if (instagram.length > 2200) throw new Blocked('INSTAGRAM_COPY_TOO_LONG', String(instagram.length));
+  const threads = fitText(
+    [marker, 'Official verified finals (' + dateLabel + ' ET): ' + finalsLine + '.', 'Tonight: ' + slateLine, threadsUrl].join('\n'),
+    [
+      [marker, finals.length + ' official verified finals (' + dateLabel + ' ET). Tonight: ' + slate.length + ' games.', threadsUrl].join('\n'),
+      marker + '\n' + threadsUrl
+    ],
+    500
+  );
+  const instagram = fitText(
+    [
+      marker,
+      'Official verified finals (' + dateLabel + ' ET):',
+      finals.map(g => '• ' + lineFinal(g)).join('\n'),
+      '',
+      'Tonight (ET):',
+      slate.length ? slate.map(g => '• ' + g.away + ' @ ' + g.home + ' · ' + etTime(g.tipoff)).join('\n') : '• None listed.',
+      '',
+      'Facts only, from official NBA and ESPN agreement. ' + igUrl,
+      '',
+      '#NBA #MOSPORT'
+    ].join('\n'),
+    [
+      [marker, finals.length + ' official verified finals (' + dateLabel + ' ET). Tonight: ' + slate.length + ' games.', igUrl].join('\n'),
+      marker + '\n' + igUrl
+    ],
+    2200
+  );
   return { threads, instagram, threadsUrl, instagramUrl: igUrl };
 }
 
@@ -238,7 +253,7 @@ function readIndex() {
 }
 
 function reportRel(day) { return 'data/daily/' + day + '.json'; }
-function cardRel(day) { return 'data/daily/' + day + '-ig.png'; }
+function cardRel(day) { return 'data/daily/' + day + '-ig.jpg'; }
 
 async function buildReport(opts) {
   const nowIso = opts.now || new Date().toISOString();
@@ -274,10 +289,10 @@ async function writeReport(report, opts) {
   fs.mkdirSync(dir, { recursive: true });
   let cardMeta = null;
   if (!opts.skipCard) {
-    const png = await renderCard(report, { siteRoot });
+    const jpeg = await renderCard(report, { siteRoot });
     const cardPath = path.join(siteRoot, cardRel(day));
-    fs.writeFileSync(cardPath, png);
-    cardMeta = { file: cardRel(day), sha256: sha256(png), width: 1080, height: 1350, format: 'png' };
+    fs.writeFileSync(cardPath, jpeg);
+    cardMeta = { file: cardRel(day), sha256: sha256(jpeg), width: 1080, height: 1350, format: 'jpeg' };
   }
   report.card = cardMeta;
   const body = Buffer.from(JSON.stringify(report, null, 2) + '\n');

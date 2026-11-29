@@ -132,7 +132,7 @@ async function publishInstagram(fetchImpl, creds, caption, imageUrl) {
 
 async function productionLive(fetchImpl, leagueDay, expectedSha) {
   const jsonUrl = 'https://www.mosport.app/data/daily/' + leagueDay + '.json';
-  const imgUrl = 'https://www.mosport.app/data/daily/' + leagueDay + '-ig.png';
+  const imgUrl = 'https://www.mosport.app/data/daily/' + leagueDay + '-ig.jpg';
   const res = await fetchImpl(jsonUrl, { redirect: 'manual' });
   if (res.status !== 200) return { live: false, reason: 'PAGE_HTTP_' + res.status, jsonUrl, imgUrl };
   const buf = Buffer.from(await res.arrayBuffer());
@@ -144,6 +144,14 @@ async function productionLive(fetchImpl, leagueDay, expectedSha) {
     return { live: false, reason: 'PAGE_SCHEMA', jsonUrl, imgUrl };
   const img = await fetchImpl(imgUrl, { redirect: 'manual' });
   if (img.status !== 200) return { live: false, reason: 'IMAGE_HTTP_' + img.status, jsonUrl, imgUrl, report };
+  const imgBuf = Buffer.from(await img.arrayBuffer());
+  if (imgBuf[0] !== 0xFF || imgBuf[1] !== 0xD8)
+    return { live: false, reason: 'IMAGE_NOT_JPEG', jsonUrl, imgUrl, report };
+  if (report.card && report.card.sha256) {
+    const imgSha = crypto.createHash('sha256').update(imgBuf).digest('hex');
+    if (imgSha !== report.card.sha256)
+      return { live: false, reason: 'IMAGE_SHA_MISMATCH', jsonUrl, imgUrl, report };
+  }
   return { live: true, report, jsonUrl, imgUrl, sha };
 }
 
