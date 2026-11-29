@@ -100,7 +100,7 @@
       },
       {
         "id": "fast-break-points",
-        "en": "fast-break points: MIL 11, DET 24.",
+        "en": "Fast-break points: MIL 11, DET 24.",
         "zh": "快攻得分：MIL 11，DET 24。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "points-in-paint",
-        "en": "points in the paint: MIL 50, DET 40.",
+        "en": "Points in the paint: MIL 50, DET 40.",
         "zh": "禁區得分：MIL 50，DET 40。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: MIL 21, DET 27.",
+        "en": "Assists: MIL 21, DET 27.",
         "zh": "助攻：MIL 21，DET 27。",
         "bindings": [
           "facts.differentials.2.away",

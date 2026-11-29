@@ -100,7 +100,7 @@
       },
       {
         "id": "points-in-paint",
-        "en": "points in the paint: BKN 42, CHA 52.",
+        "en": "Points in the paint: BKN 42, CHA 52.",
         "zh": "禁區得分：BKN 42，CHA 52。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "fast-break-points",
-        "en": "fast-break points: BKN 17, CHA 10.",
+        "en": "Fast-break points: BKN 17, CHA 10.",
         "zh": "快攻得分：BKN 17，CHA 10。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "turnovers",
-        "en": "turnovers: BKN 18, CHA 12.",
+        "en": "Turnovers: BKN 18, CHA 12.",
         "zh": "失誤：BKN 18，CHA 12。",
         "bindings": [
           "facts.differentials.2.away",

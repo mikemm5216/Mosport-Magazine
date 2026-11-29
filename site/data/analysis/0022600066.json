@@ -100,7 +100,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: PHI 30, IND 19.",
+        "en": "Assists: PHI 30, IND 19.",
         "zh": "助攻：PHI 30，IND 19。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: PHI 43, IND 51.",
+        "en": "Rebounds: PHI 43, IND 51.",
         "zh": "籃板：PHI 43，IND 51。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "blocks",
-        "en": "blocks: PHI 5, IND 1.",
+        "en": "Blocks: PHI 5, IND 1.",
         "zh": "阻攻：PHI 5，IND 1。",
         "bindings": [
           "facts.differentials.2.away",

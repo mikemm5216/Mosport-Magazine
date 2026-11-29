@@ -68,3 +68,37 @@ html[data-theme="dark"] .pa-predict {background:color-mix(in srgb,var(--card) 88
 }
 @media(max-width:410px){.match-box .val,.match-box tbody th{font-size:14px}.pa-facts tbody th{padding-inline:4px;font-size:14px}}
 @media(max-width:430px){.match-box .val{white-space:normal;width:auto;max-width:60px}}
+
+/* review.html on the Reader V3 shell (reader-v3.css + this file). The page keeps its existing
+   content and classes; these rules give them the V3 look. Scoped to .page-review. */
+.page-review main.sheet {width:min(100% - 64px,1160px);margin:auto;padding-block:26px 40px;display:grid;gap:16px;min-width:0}
+.page-review .sheet-head {border-bottom:2px solid var(--ink);padding-bottom:10px}
+.page-review .sheet-head h1 {font:400 52px/1.05 var(--f-display);letter-spacing:-.02em;margin-top:2px}
+html[lang="zh-Hant"] .page-review .sheet-head h1 {font:900 42px/1.1 var(--f-cjk-bold)}
+.page-review .kicker {font:700 14px var(--f-cond);letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)}
+.page-review .muted {color:var(--ink2);margin-top:4px}
+.page-review .pv {font-size:14px;color:var(--ink2)}
+.page-review .lbl {display:block;font:700 14px var(--f-cond);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.page-review .lbl-brand {color:var(--blue)}
+.page-review .rv-article,.page-review .edition-article {background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:18px 22px;display:flex;flex-direction:column;gap:10px;min-width:0;max-width:860px;width:100%;margin-inline:auto}
+.page-review .pa-review .pa-review-head {gap:0}
+.page-review .rv-article h2,.page-review .edition-article h2 {font:700 27px/1.2 var(--f-cond)}
+.page-review .rv-top {display:flex;align-items:center;gap:8px}
+.page-review .rv-codes {font:800 15px var(--f-cond);color:var(--ink2)}
+.page-review .result-note {font-weight:650}
+.page-review .edition-index {display:flex;flex-wrap:wrap;gap:8px}
+.page-review .edition-sample {max-width:860px;width:100%;margin-inline:auto}
+.page-review .edition-film ol {padding-inline-start:20px}
+.page-review .pill {display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 13px;border:1px solid var(--rule);border-radius:6px;background:var(--card);color:var(--ink);font-size:14px;font-weight:650}
+.page-review .pill:hover {border-color:var(--blue);color:var(--blue)}
+.page-review .cta {display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:5px;background:#275ce0;color:#fff;font-weight:650}
+.page-review .demo-badge {display:inline-block;padding:1px 6px;border-radius:4px;background:#6D28D9;color:#fff;font:700 13px var(--f-cond);letter-spacing:.06em}
+.page-review .today-empty {padding:20px;border:1px dashed var(--rule);border-radius:10px;color:var(--ink2);background:var(--card)}
+.page-review .state-msg {display:flex;flex-direction:column;align-items:flex-start;gap:14px;width:auto;margin:16px 0;padding:20px 22px;border:1px solid var(--rule);border-left:4px solid var(--ink2);border-radius:10px;background:var(--card);max-width:720px}
+.page-review .state-invalid,.page-review .state-load_failed,.page-review .state-refused {border-left-color:var(--red)}
+.page-review .state-stale {border-left-color:var(--orange)}
+.page-review .pa-links {max-width:860px}
+@media(max-width:850px){.page-review main.sheet{width:min(100% - 32px,1160px)}}
+@media(max-width:620px){.page-review .sheet-head h1{font-size:40px}.page-review .rv-article,.page-review .edition-article{padding-inline:14px}.page-review .pill{white-space:normal}}
+.page-review .rv-top mo-team-logo {--size:44px}
+.pa-review footer.pa-sources {background:none;color:var(--ink2)} /* not the Reader V3 site footer */

@@ -76,7 +76,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: LAL 52, SAS 56.",
+        "en": "Rebounds: LAL 52, SAS 56.",
         "zh": "籃板：LAL 52，SAS 56。",
         "bindings": [
           "facts.differentials.0.away",
@@ -85,7 +85,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: LAL 19, SAS 23.",
+        "en": "Assists: LAL 19, SAS 23.",
         "zh": "助攻：LAL 19，SAS 23。",
         "bindings": [
           "facts.differentials.1.away",

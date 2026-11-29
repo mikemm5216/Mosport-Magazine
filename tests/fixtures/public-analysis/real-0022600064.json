@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Verbatim copy of DATA PR #58 (9446af5) site/data/analysis/0022600064.json for regression.",
+  "_fixture": "TEST ONLY. Copy of DATA PR #58 (9446af5) regenerated with the capitalised postgame template (PR #59 round 5) site/data/analysis/0022600064.json for regression.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600064",
   "away": "MIA",
@@ -77,7 +77,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: MIA 26, NYK 29.",
+        "en": "Assists: MIA 26, NYK 29.",
         "zh": "助攻：MIA 26，NYK 29。",
         "bindings": [
           "facts.differentials.0.away",
@@ -86,7 +86,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: MIA 43, NYK 42.",
+        "en": "Rebounds: MIA 43, NYK 42.",
         "zh": "籃板：MIA 43，NYK 42。",
         "bindings": [
           "facts.differentials.1.away",

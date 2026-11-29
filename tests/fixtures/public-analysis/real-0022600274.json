@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Verbatim copy of DATA PR #58 (9446af5) site/data/analysis/0022600274.json for regression.",
+  "_fixture": "TEST ONLY. Copy of DATA PR #58 (9446af5) regenerated with the capitalised postgame template (PR #59 round 5) site/data/analysis/0022600274.json for regression.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600274",
   "away": "MIL",
@@ -172,7 +172,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: MIL 25, PHI 33.",
+        "en": "Assists: MIL 25, PHI 33.",
         "zh": "助攻：MIL 25，PHI 33。",
         "bindings": [
           "facts.differentials.0.away",
@@ -181,7 +181,7 @@
       },
       {
         "id": "points-off-turnovers",
-        "en": "points off turnovers: MIL 6, PHI 14.",
+        "en": "Points off turnovers: MIL 6, PHI 14.",
         "zh": "利用失誤得分：MIL 6，PHI 14。",
         "bindings": [
           "facts.differentials.1.away",
@@ -190,7 +190,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: MIL 49, PHI 42.",
+        "en": "Rebounds: MIL 49, PHI 42.",
         "zh": "籃板：MIL 49，PHI 42。",
         "bindings": [
           "facts.differentials.2.away",

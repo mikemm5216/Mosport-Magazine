@@ -100,7 +100,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: BKN 30, TOR 44.",
+        "en": "Rebounds: BKN 30, TOR 44.",
         "zh": "籃板：BKN 30，TOR 44。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: BKN 23, TOR 33.",
+        "en": "Assists: BKN 23, TOR 33.",
         "zh": "助攻：BKN 23，TOR 33。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "points-off-turnovers",
-        "en": "points off turnovers: BKN 21, TOR 25.",
+        "en": "Points off turnovers: BKN 21, TOR 25.",
         "zh": "利用失誤得分：BKN 21，TOR 25。",
         "bindings": [
           "facts.differentials.2.away",

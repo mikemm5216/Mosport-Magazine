@@ -208,7 +208,8 @@ function renderPostgameSentences(postgame) {
     ['facts.biggestLead.away', 'facts.biggestLead.home']);
   differentials.forEach(({ stat, away, home }, i) => {
     const [en, zh] = STATS[stat];
-    appendSentence(postgame, sentences, stat.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), `${en}: ${game.away} ${away}, ${game.home} ${home}.`,
+    // English sentences start with a capital (MEDIA, at the controller's request); the stat names stay lowercase mid-sentence elsewhere.
+    appendSentence(postgame, sentences, stat.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), `${en[0].toUpperCase() + en.slice(1)}: ${game.away} ${away}, ${game.home} ${home}.`,
       `${zh}：${game.away} ${away}，${game.home} ${home}。`,
       [`facts.differentials.${i}.away`, `facts.differentials.${i}.home`]);
   });

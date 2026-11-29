@@ -100,7 +100,7 @@
       },
       {
         "id": "points-off-turnovers",
-        "en": "points off turnovers: DEN 29, UTA 10.",
+        "en": "Points off turnovers: DEN 29, UTA 10.",
         "zh": "利用失誤得分：DEN 29，UTA 10。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "turnovers",
-        "en": "turnovers: DEN 9, UTA 19.",
+        "en": "Turnovers: DEN 9, UTA 19.",
         "zh": "失誤：DEN 9，UTA 19。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "points-in-paint",
-        "en": "points in the paint: DEN 58, UTA 48.",
+        "en": "Points in the paint: DEN 58, UTA 48.",
         "zh": "禁區得分：DEN 58，UTA 48。",
         "bindings": [
           "facts.differentials.2.away",

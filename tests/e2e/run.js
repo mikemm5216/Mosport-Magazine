@@ -161,7 +161,8 @@ const visibleText = (page, sel) => page.evaluate((s) => [...document.querySelect
     await page.click('.topbar .tb-nav a[href^="review.html"]');
     await page.waitForTimeout(250);
     check('nav: Review shows only the human-approved review', (await page.locator('.rv-article').count()) === 1);
-    await page.click('.topbar .tb-nav a[href^="index.html"]');
+    // Review is on the Reader V3 shell (no classic topbar): return the way a reader would.
+    await page.goto(page.url().replace('/review.html', '/index.html')); // same query (fixture, lang, theme)
     await page.waitForTimeout(250);
     await page.click('.topbar [data-act="theme"]');
     check('control: theme toggles to dark', (await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark');
@@ -185,11 +186,13 @@ const visibleText = (page, sel) => page.evaluate((s) => [...document.querySelect
   {
     /* Edition and appearance survive navigation (fresh context, no stored preference). */
     const { ctx, page } = await open(browser, 'index.html?lang=en&theme=dark', 1440, 900);
-    for (const sel of ['.topbar .tb-nav a[href^="schedule.html"]', '.topbar .tb-nav a[href^="review.html"]', '.topbar .tb-nav a[href^="index.html"]', '.lead .cta']) {
+    for (const sel of ['.topbar .tb-nav a[href^="schedule.html"]', '.topbar .tb-nav a[href^="review.html"]', 'BACK_TO_INDEX', '.lead .cta']) {
+      // Review is on the Reader V3 shell (header.nav, no classic topbar): leave it by URL with the same query.
+      if (sel === 'BACK_TO_INDEX') { await page.goto(page.url().replace('/review.html', '/index.html')); await page.locator('.topbar .tb-nav').waitFor({ state: 'visible' }); continue; }
       const link = page.locator(sel);
       const destination = await link.evaluate(el => el.href);
       await Promise.all([page.waitForURL(destination, { waitUntil: 'load' }), link.click()]);
-      await page.locator('.topbar .tb-nav').waitFor({ state: 'visible' });
+      await page.locator(/review\.html/.test(destination) ? 'header.nav' : '.topbar .tb-nav').waitFor({ state: 'visible' });
       const s = await page.evaluate(() => [document.documentElement.lang, document.documentElement.dataset.theme]);
       check(`nav keeps en + dark: ${sel}`, s[0] === 'en' && s[1] === 'dark', s.join(','));
     }

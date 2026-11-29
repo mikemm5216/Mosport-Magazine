@@ -90,7 +90,8 @@
       this.style.setProperty('--logo-default', (SIZES[this.getAttribute('size') || 'md'] || 52) + 'px');
       var o = opts();
       var page = window.MOSPORT_PAGE;
-      o.editorialTeamIdentity = !!page && ['today', 'match', 'schedule'].includes(page.id);
+      /* The review page names one matchup, like match: the same editorial team identification. */
+      o.editorialTeamIdentity = !!page && ['today', 'match', 'schedule', 'review'].includes(page.id);
       var res = R().resolveTeamLogo(REG(), canon, o);
       tag(this, 'team-logo:' + canon, res);
       var name = team ? (lang() === 'zh' ? team.city.zh + team.name.zh : team.city.en + ' ' + team.name.en) : code;

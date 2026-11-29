@@ -100,7 +100,7 @@
       },
       {
         "id": "points-in-paint",
-        "en": "points in the paint: GSW 30, POR 58.",
+        "en": "Points in the paint: GSW 30, POR 58.",
         "zh": "禁區得分：GSW 30，POR 58。",
         "bindings": [
           "facts.differentials.0.away",
@@ -109,7 +109,7 @@
       },
       {
         "id": "rebounds",
-        "en": "rebounds: GSW 46, POR 54.",
+        "en": "Rebounds: GSW 46, POR 54.",
         "zh": "籃板：GSW 46，POR 54。",
         "bindings": [
           "facts.differentials.1.away",
@@ -118,7 +118,7 @@
       },
       {
         "id": "turnovers",
-        "en": "turnovers: GSW 17, POR 11.",
+        "en": "Turnovers: GSW 17, POR 11.",
         "zh": "失誤：GSW 17，POR 11。",
         "bindings": [
           "facts.differentials.2.away",

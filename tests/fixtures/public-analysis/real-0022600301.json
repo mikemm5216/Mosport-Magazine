@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Verbatim copy of DATA PR #58 (9446af5) site/data/analysis/0022600301.json for regression.",
+  "_fixture": "TEST ONLY. Copy of DATA PR #58 (9446af5) regenerated with the capitalised postgame template (PR #59 round 5) site/data/analysis/0022600301.json for regression.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600301",
   "away": "PHI",
@@ -101,7 +101,7 @@
       },
       {
         "id": "fast-break-points",
-        "en": "fast-break points: PHI 13, HOU 32.",
+        "en": "Fast-break points: PHI 13, HOU 32.",
         "zh": "快攻得分：PHI 13，HOU 32。",
         "bindings": [
           "facts.differentials.0.away",
@@ -110,7 +110,7 @@
       },
       {
         "id": "points-in-paint",
-        "en": "points in the paint: PHI 48, HOU 66.",
+        "en": "Points in the paint: PHI 48, HOU 66.",
         "zh": "禁區得分：PHI 48，HOU 66。",
         "bindings": [
           "facts.differentials.1.away",
@@ -119,7 +119,7 @@
       },
       {
         "id": "assists",
-        "en": "assists: PHI 23, HOU 36.",
+        "en": "Assists: PHI 23, HOU 36.",
         "zh": "助攻：PHI 23，HOU 36。",
         "bindings": [
           "facts.differentials.2.away",
