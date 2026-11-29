@@ -227,7 +227,7 @@ test('the publish job accepts only the exact files this run reported, as additio
   const written = D.apply(await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
   const newBoxes = read('data/nba-game-boxes.json'), newPins = read('js/data/result-pins.js');
   const ok = 'A\tsite/data/results/' + ID + '.json\nM\tsite/data/nba-game-boxes.json\nM\tsite/js/data/result-pins.js\n';
-  const args = { nameStatus: ok, written, baseBoxes, newBoxes, basePins, newPins };
+  const args = { nameStatus: ok, written, baseBoxes, newBoxes, basePins, newPins, resultTexts: { [ID]: read('data/results/' + ID + '.json') } };
   assert.deepEqual(D.checkPublishDiff(args).results, [ID]);
   // An extra file, a modified or deleted data file, a rename, or a changed existing box is refused.
   assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: ok + 'A\tsite/data/schedules/0022600999.json\n' }), /PUBLISH_DIFF_NOT_REPORT/);
@@ -237,4 +237,6 @@ test('the publish job accepts only the exact files this run reported, as additio
   const tampered = JSON.parse(newBoxes); const k = Object.keys(JSON.parse(baseBoxes))[0]; tampered[k].away.assists += 1;
   assert.throws(() => D.checkPublishDiff({ ...args, newBoxes: JSON.stringify(tampered) }), /PUBLISH_BOX_CHANGED/);
   assert.throws(() => D.checkPublishDiff({ ...args, newPins: basePins }), /PUBLISH_PIN_SET_MISMATCH/);
+  const swapped = JSON.parse(args.resultTexts[ID]); swapped.awayScore = (swapped.awayScore || 0) + 1;
+  assert.throws(() => D.checkPublishDiff({ ...args, resultTexts: { [ID]: JSON.stringify(swapped) } }), /PUBLISH_PIN_DIGEST_MISMATCH/);
 });

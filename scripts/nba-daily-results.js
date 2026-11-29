@@ -428,7 +428,7 @@ function publicReport(report) {
 
 /* Publish-side check: the staged change must be exactly what this run's report wrote. New schedule and
    result files are additions only; the box index and pin file may only gain the written games. */
-function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, newPins }) {
+function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, newPins, resultTexts = {} }) {
   const want = new Set(written.map(rel => 'site/' + rel));
   const results = written.filter(rel => /^data\/results\/\d{10}\.json$/.test(rel)).map(rel => rel.slice(13, 23));
   const added = new Set();
@@ -450,6 +450,11 @@ function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, 
     if (JSON.stringify(extra) !== JSON.stringify([...results].sort())) throw new Error('PUBLISH_BOX_SET_MISMATCH');
     const pinIds = checkPinsAppendOnly(basePins, newPins).slice().sort();
     if (JSON.stringify(pinIds) !== JSON.stringify([...results].sort())) throw new Error('PUBLISH_PIN_SET_MISMATCH');
+    // Each new pin must bind the staged result file it points at.
+    for (const id of results) {
+      const m = newPins.match(new RegExp("'" + id + "': Object\\.freeze\\(\\{ digest: '([0-9a-f]{64})'"));
+      if (!m || typeof resultTexts[id] !== 'string' || C.sha256(C.canonical(JSON.parse(resultTexts[id]))) !== m[1]) throw new Error('PUBLISH_PIN_DIGEST_MISMATCH: ' + id);
+    }
   }
   return { added: [...added].sort(), results };
 }
@@ -474,7 +479,9 @@ async function main() {
     const res = checkPublishDiff({
       nameStatus: git('diff', '--cached', '--name-status', '--no-renames', base), written: report.written,
       baseBoxes: git('show', base + ':site/data/nba-game-boxes.json'), newBoxes: git('show', ':site/data/nba-game-boxes.json'),
-      basePins: git('show', base + ':site/js/data/result-pins.js'), newPins: git('show', ':site/js/data/result-pins.js')
+      basePins: git('show', base + ':site/js/data/result-pins.js'), newPins: git('show', ':site/js/data/result-pins.js'),
+      resultTexts: Object.fromEntries(report.written.filter(rel => /^data\/results\/\d{10}\.json$/.test(rel))
+        .map(rel => [rel.slice(13, 23), git('show', ':site/' + rel)]))
     });
     console.log(JSON.stringify({ publishDiffMatchesReport: true, ...res }));
     return;

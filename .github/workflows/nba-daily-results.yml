@@ -9,7 +9,7 @@ name: MOSPORT NBA daily verified results
 # Output: each run that writes something opens ONE new bot branch from main with ONE commit and ONE
 # ready-for-review PR to main. Runs never continue an existing branch.
 # Jobs: verify (read-only token, no stored git credentials: fetch, gates, write, npm test, build; freezes the
-# verified change with a digest) -> publish (write token, no npm: digest + exact-diff checks, push, PR) -> alert.
+# verified change and its digest BEFORE npm ci) -> publish (write token, no npm: digest + exact-diff checks, push, PR) -> alert.
 # This workflow never merges, never deploys and never writes main. Vercel production deploys
 # only after a human merges the PR. Any gate failure fails the run and is reported in an issue.
 #
@@ -81,8 +81,6 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-
-      - run: npm ci
 
       - name: Select step and mode
         id: mode
@@ -184,6 +182,12 @@ jobs:
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "publish=true" >> "$GITHUB_OUTPUT"
 
+      # Installed only AFTER the gate froze the verified change and its digest (the gate needs only Node built-ins),
+      # so no package install script can influence what was verified.
+      - name: Install dependencies for tests
+        if: steps.gate.outputs.publish == 'true'
+        run: npm ci
+
       - name: Full tests and public build on the written state
         if: steps.gate.outputs.publish == 'true'
         run: |
@@ -253,22 +257,31 @@ jobs:
           [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "BAD_BASE"; exit 1; }
           git merge-base --is-ancestor "$BASE" origin/main || { echo "BASE_NOT_ON_MAIN"; exit 1; }
           git checkout -B "$branch" "$BASE"
+          # Checkers run from a separate pristine checkout of the tested base, never from the patched tree.
+          git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
+          trusted="$RUNNER_TEMP/trusted/scripts"
+          # Before applying: the patch may touch only data paths, as plain files (no mode changes, links, renames).
+          paths=$(git apply --numstat -z "$in/data.patch" | tr '\0' '\n' | awk -F'\t' 'NF==3{print $3} NF!=3 && $0!=""{print "BAD_NUMSTAT"}')
+          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$' || [ $? = 1 ]; })
+          [ -n "$paths" ] && [ -z "$bad" ] || { echo "PATCH_PATHS_NOT_ALLOWED:"; echo "$bad"; exit 1; }
+          summary=$(git apply --summary "$in/data.patch")
+          if grep -Ev '^ create mode 100644 site/data/(schedules|results)/[0-9]{10}\.json$' <<< "$summary" | grep -q .; then echo "PATCH_MODE_OR_RENAME:"; echo "$summary"; exit 1; fi
           # The staged change must be exactly the report's files (additions; the box index and pin file only
-          # gain those games). The checks run with main's scripts from the tested base.
+          # gain those games; each new pin binds its staged result).
           git apply --index "$in/data.patch"
-          node scripts/nba-daily-results.js --check-publish "$in/report.json" --publish-base "$BASE"
-          node scripts/nba-daily-results-report.js commit "$in/report.json" > "$RUNNER_TEMP/commit.txt"
+          node "$trusted/nba-daily-results.js" --check-publish "$in/report.json" --publish-base "$BASE"
+          node "$trusted/nba-daily-results-report.js" commit "$in/report.json" > "$RUNNER_TEMP/commit.txt"
           grep -q '^- .*sha256 `[0-9a-f]\{64\}`' "$RUNNER_TEMP/commit.txt" || { echo "EVIDENCE_MISSING"; exit 1; }
           git commit -F "$RUNNER_TEMP/commit.txt"
           [ "$(git rev-list --count "$BASE"..HEAD)" = 1 ] || { echo "UNEXPECTED_COMMITS"; exit 1; }
           git push origin "HEAD:refs/heads/$branch"   # new branch; never force
           echo "pushed=true" >> "$GITHUB_OUTPUT"
           # The PR body is built only from this run's own report (never from branch history).
-          node scripts/nba-daily-results-report.js pr "$in/report.json" > "$RUNNER_TEMP/body.md"
+          node "$trusted/nba-daily-results-report.js" pr "$in/report.json" > "$RUNNER_TEMP/body.md"
           # GITHUB_TOKEN pushes/PRs do not start pull_request workflows; the full tests ran in the verify job.
           { echo; echo "本次流程已在驗證工作（同一份資料，摘要 \`$DIGEST\`）跑完整 \`npm test\` 與公開建置；提交 \`$(git rev-parse HEAD)\`（執行紀錄：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}）。"; \
             echo "若要另跑 \`verify-public-vercel.yml\`：關閉再重開本 PR，或在 Actions 手動執行並核對 SHA 與 PR 最新 head 相同。"; } >> "$RUNNER_TEMP/body.md"
-          title=$(node scripts/nba-daily-results-report.js title "$in/report.json")
+          title=$(node "$trusted/nba-daily-results-report.js" title "$in/report.json")
           if ! gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
             echo "pr_failed=true" >> "$GITHUB_OUTPUT"   # reported by the alert job
           fi
