@@ -344,7 +344,14 @@
     else if (old) old.remove();
     else if (next) place(next);
     if (next) root.MOSPORT_REFRESH_SLOTS?.(next);
-    if (focused && next) [...next.querySelectorAll('a[href]')].find(a => a.getAttribute('href') === focused)?.focus();
+    if (focused) {
+      // The focused link survives: keep it. If it was pushed out, go to the same
+      // game's board card, else to the replacing region itself.
+      const same = el => [...el.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === focused);
+      const target = (next && same(next)) || same(document.querySelector('.cards') || document.createElement('i')) || next;
+      if (target === next && next) next.setAttribute('tabindex', '-1');
+      target?.focus();
+    }
     return !!next;
   }
   function patchStandings() {

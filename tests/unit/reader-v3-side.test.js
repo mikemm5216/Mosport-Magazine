@@ -261,6 +261,40 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       await ctx.close();
     }
 
+    // A focused cover link that late standings push out of the cover list hands
+    // focus to the same game's board card, never to BODY.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await ctx.newPage();
+      await page.clock.setFixedTime(CLOCK);
+      let release;
+      const held = new Promise(r => { release = r; });
+      await page.route('**/data/nba-standings.json', async r => { await held; await r.fulfill({ contentType: 'application/json', body: JSON.stringify(standingsFixture) }); });
+      await page.goto(plainBase + DAY('2026-11-28'));
+      await page.locator('.cards .card.is-final').first().waitFor();
+      await page.waitForLoadState('networkidle').catch(() => {});
+      // With four or more finals (DATA's #57 boxes) the list is full and the third
+      // link is displaced; the standalone tree has three finals, so its last
+      // link stays in the list and must simply keep focus.
+      const links = page.locator('.cover-lines li a');
+      const full = (await links.count()) === 3;
+      const target = full ? links.nth(2) : links.last();
+      const href = await target.getAttribute('href');
+      await target.focus();
+      release();
+      await page.locator('.cl-streak').waitFor();
+      const active = await page.evaluate(() => ({ tag: document.activeElement.tagName, href: document.activeElement.getAttribute('href'),
+        card: document.activeElement.classList.contains('card') }));
+      assert.notEqual(active.tag, 'BODY');
+      if (full) {
+        assert.equal(await page.locator('.cover-lines a[href="' + href + '"]').count(), 0);
+        assert.deepEqual(active, { tag: 'A', href, card: true });
+      } else {
+        assert.deepEqual(active, { tag: 'A', href, card: false });
+      }
+      await ctx.close();
+    }
+
     // No card clips a total, period or name, with a synthetic two-overtime, long-name card.
     for (const width of [1920, 1440, 1400, 1280, 1024, 390, 320]) for (const lang of ['en', 'zh']) {
       const ctx = await browser.newContext({ viewport: { width, height: 900 } });
