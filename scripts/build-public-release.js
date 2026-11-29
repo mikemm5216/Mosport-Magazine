@@ -16,6 +16,9 @@ const GAME_ID = '0022600051';
    This is the one switch: false ships no analysis file and no analysis index. */
 const PUBLIC_ANALYSIS = true;
 const ANALYSIS_DIR = path.join(sourceRoot, 'data/analysis');
+/* Founder-approved originals (EDITORIAL). Only games and article digests listed in the allowlist publish. */
+const EDITORIAL_DIR = path.join(sourceRoot, 'data/editorial');
+const EDITORIAL_ALLOWLIST = path.join(sourceRoot, 'data/editorial-allowlist.json');
 /* Every saved per-game schedule observation beyond the first release game, in id order.
    Each one still passes the same schedule, result-pin and box gates below; a new game is
    published by its reviewed data files and pin alone, without editing this script. */
@@ -560,7 +563,60 @@ function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { 
   }
   return { files, index, withheld };
 }
-function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, log = null } = {}) {
+/* EDITORIAL originals (mosport-b/public-editorial@1): a file ships only when its game is released, it has an
+   entry in site/data/editorial-allowlist.json (the one place: approval record, source refs, sha256 per
+   article), the set of articles equals the entry's set and every article's canonical sha256 matches, and
+   js/data/public-analysis.js accepts it (no win probability or percent chance). Otherwise it is withheld whole.
+   Text is never edited here. */
+/* Public editorial withheld reasons are fixed codes; no article key, input text or rejected file name reaches the manifest. */
+const EDITORIAL_REASONS = new Set(['NO_CLOCK', 'EDITORIAL_SHAPE', 'GAME_ID', 'EDITORIAL_PREGAME', 'EDITORIAL_POSTGAME']);
+function editorialGate(games, now, dir, allowlistPath) {
+  const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
+  const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
+  const files = new Map(), digests = {}, withheld = {};
+  let other = 0;
+  if (!fs.existsSync(dir)) return { files, digests, withheld };
+  const allow = JSON.parse(fs.readFileSync(allowlistPath, 'utf8'));
+  if (!allow || allow.schema !== 'mosport-b/editorial-allowlist@1' || !Array.isArray(allow.entries)) throw Error('EDITORIAL_ALLOWLIST_INVALID');
+  const entries = new Map();
+  for (const e of allow.entries) {
+    if (!e || !/^\d{10}$/.test(e.nbaGameId) || entries.has(e.nbaGameId) || !e.approval || !/^https:\/\/github\.com\/mikemm5216\//.test(e.approval.ref || '') ||
+        !e.approval.by || !Number.isFinite(Date.parse(e.approval.at)) || !e.articles || typeof e.articles !== 'object' ||
+        !Object.values(e.articles).every(d => /^[0-9a-f]{64}$/.test(d))) throw Error('EDITORIAL_ALLOWLIST_ENTRY_INVALID');
+    entries.set(e.nbaGameId, e);
+  }
+  for (const name of fs.readdirSync(dir).sort()) {
+    const m = /^(\d{10})\.json$/.exec(name);
+    if (!m) { withheld['other-file-' + (++other)] = 'NOT_AN_EDITORIAL_FILE'; continue; }
+    const id = m[1], p = path.join(dir, name), stat = fs.lstatSync(p);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 512 * 1024) { withheld[name] = 'NOT_REGULAR_FILE'; continue; }
+    let raw;
+    try { raw = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { withheld[name] = 'JSON'; continue; }
+    const entry = entries.get(id);
+    if (!entry) { withheld[name] = 'EDITORIAL_NOT_ALLOWLISTED'; continue; }
+    if (!raw || raw.nbaGameId !== id || !games.has(id)) { withheld[name] = 'GAME_MISMATCH'; continue; }
+    const problems = PA.validateEditorial(raw, { now });
+    if (problems.length) { withheld[name] = EDITORIAL_REASONS.has(problems[0].code) ? problems[0].code : 'EDITORIAL_NOT_PUBLISHABLE'; continue; }
+    const list = PA.editorialArticles(raw);
+    const expected = Object.keys(entry.articles).sort().join('|'), actual = list.map(([k]) => k).sort().join('|');
+    if (expected !== actual) { withheld[name] = 'EDITORIAL_ARTICLE_SET_MISMATCH'; continue; }
+    const bad = list.find(([k, a]) => C.sha256(C.canonical(a)) !== entry.articles[k]);
+    if (bad) { withheld[name] = 'EDITORIAL_DIGEST_MISMATCH'; continue; }
+    // Re-emit from a whitelist (title, paragraphs, preparedAt, desk id) and ship the rebuilt object only if it is
+    // canonically identical to the input; no other field, label or link ever comes from the file.
+    const art = a => ({ ...(a.id ? { id: a.id } : {}), zh: { title: a.zh.title, body: a.zh.body.slice() }, en: { title: a.en.title, body: a.en.body.slice() },
+      ...(a.preparedAt ? { preparedAt: a.preparedAt } : {}) });
+    const e = raw.editorial;
+    const rebuilt = { schema: PA.EDITORIAL_SCHEMA, nbaGameId: id, editorial: {
+      pregame: e.pregame ? { main: art(e.pregame.main), desks: e.pregame.desks.map(art) } : null,
+      postgame: e.postgame ? { overall: art(e.postgame.overall), desks: e.postgame.desks.map(art) } : null } };
+    if (C.canonical(rebuilt) !== C.canonical(raw)) { withheld[name] = 'EDITORIAL_NOT_REBUILDABLE'; continue; }
+    files.set('data/editorial/' + name, Buffer.from(JSON.stringify(rebuilt, null, 2) + '\n'));
+    digests[id] = { ...entry.articles };
+  }
+  return { files, digests, withheld };
+}
+function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, editorialDir = EDITORIAL_DIR, editorialAllowlist = EDITORIAL_ALLOWLIST, log = null } = {}) {
   const destination = path.resolve(outDir);
   if (destination === sourceRoot || destination === root || destination.startsWith(sourceRoot+path.sep))
     throw Error('UNSAFE_OUTPUT');
@@ -578,6 +634,10 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
     new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes,
     { pregamePins: pregamePins || loadPregamePins(), log }) : { files: new Map(), index: null, withheld: {} };
+  // The same switch covers the editorial originals; the index carries their digests for the browser to re-check.
+  const editorial = publicAnalysis ? editorialGate(releasedGames, new Date().toISOString(), editorialDir, editorialAllowlist) : { files: new Map(), digests: {}, withheld: {} };
+  for (const [id, articles] of Object.entries(editorial.digests))
+    analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), editorial: articles };
   const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output
@@ -609,6 +669,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
     for (const [rel, bytes] of season.files) put(rel, bytes);
     for (const [rel, bytes] of teamMarkFiles) put(rel, bytes);
     for (const [rel, bytes] of analysis.files) put(rel, bytes);
+    for (const [rel, bytes] of editorial.files) put(rel, bytes);
     put('data/asset-registry.json', Buffer.from(JSON.stringify(cleaned, null, 2)+'\n'));
     put('data/asset-registry.js', Buffer.from('/* M6 public-only registry (source: reviewed asset-registry.json) */\nwindow.MOSPORT_ASSET_REGISTRY = '+JSON.stringify(cleaned, null, 2)+';\n'));
     put('js/production-config.js', Buffer.from('/* Static public build; no private owner manifest and no DEMO providers. */\nwindow.MOSPORT_CONFIG = { mode: "production", defaultLanguage: "en", assetRegistryUrl: null, editions: ' + JSON.stringify(editions) +
@@ -623,7 +684,8 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
       gameMode: 'production',
       teamLogos: 'editorial-team-identification',
       teamLogoCount: teamMarkFiles.size,
-      publicAnalysis: analysis.index ? { published: Object.keys(analysis.index).length, withheld: analysis.withheld } : 'DISABLED',
+      publicAnalysis: analysis.index ? { published: analysis.files.size, withheld: analysis.withheld,
+        editorial: { published: editorial.files.size, withheld: editorial.withheld } } : 'DISABLED',
       files: Object.fromEntries(Object.entries(inventory).sort(([a],[b]) => a.localeCompare(b)))
     };
     put('public-release-manifest.json', Buffer.from(JSON.stringify(release,null,2)+'\n'));
@@ -644,4 +706,4 @@ if (require.main === module) {
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }
 }
-module.exports = { build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, ALLOW, GAME_ID, PUBLIC_ANALYSIS };
+module.exports = { build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };

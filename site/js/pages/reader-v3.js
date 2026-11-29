@@ -440,7 +440,9 @@
     // Public analysis: pregame stays as frozen; the postgame entry only with the same verified final.
     const vm = A.load(g.gameId, () => root.MOSPORT_APP?.render());
     const sameFinal = vm?.postgame && c.isFinal(g) && vm.postgame.final.away === g.score.away && vm.postgame.final.home === g.score.home;
-    const analysis = vm ? (sameFinal ? A.postgameEntry(c,vm) : '') + A.pregame(c,vm) : '';
+    // Founder-approved originals (allowlisted, digest-checked) sit above the template facts and research card.
+    const ed = A.loadEditorial(g.gameId, () => root.MOSPORT_APP?.render());
+    const analysis = (vm && sameFinal ? A.postgameEntry(c,vm) : '') + A.editorialPregame(c,ed) + (vm ? A.pregame(c,vm) : '');
     const primary = analysis + teamStats(c,g);
     return nav(c,true) + rail(c,games,g.gameId) + '<main>' + hero + '<div class="match-content' + (primary ? '' : ' only-side') + '">' +
       (primary ? '<div class="match-primary">' + primary + '</div>' : '') + side +

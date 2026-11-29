@@ -187,6 +187,7 @@
   function load(id, onDone) {
     var cfg = root.MOSPORT_CONFIG || {}, index = cfg.publicAnalysis;
     if (!index || !/^\d{10}$/.test(id || '') || !Object.prototype.hasOwnProperty.call(index, id) || typeof fetch !== 'function') return null;
+    if (!index[id].pregame && !index[id].postgame) return null;
     if (cache[id]) return cache[id].vm;
     cache[id] = { vm: null };
     fetch('data/analysis/' + id + '.json', { credentials: 'same-origin', cache: 'no-store' })
@@ -197,11 +198,56 @@
       }, function () {});
     return null;
   }
+  /* Founder-approved originals for one game: fetched only when the build listed their digests, and shown only
+     when every article still matches them (public-analysis.js editorialView). Text is escaped, never edited. */
+  var edCache = {};
+  function loadEditorial(id, onDone) {
+    var f = flags(id);
+    if (!f || !f.editorial || typeof fetch !== 'function') return null;
+    if (edCache[id]) return edCache[id].ed;
+    edCache[id] = { ed: null };
+    fetch('data/editorial/' + id + '.json', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (raw) {
+        var ed = raw && raw.nbaGameId === id && root.MOSPORT_PUBLIC_ANALYSIS.editorialView(raw, f.editorial, { now: new Date().toISOString() });
+        if (ed) { edCache[id].ed = ed; onDone(); }
+      }, function () {});
+    return null;
+  }
+  var DESK = { 'season-record': ['Record Desk', '戰績觀察室'], turnovers: ['Turnover Desk', '球權保管室'], 'second-chance': ['Second-Chance Desk', '二波編輯台'] };
+  function edArticle(c, a, opts) {
+    var copy = a[c.lang === 'zh' ? 'zh' : 'en'];
+    return '<article class="pa-card pa-ed' + (opts.desk ? ' pa-ed-desk' : '') + '" id="' + opts.id + '"><p class="pa-kicker">' + opts.kicker + '</p>' +
+      '<h2>' + c.esc(copy.title) + '</h2>' + copy.body.map(function (p, i) { return '<p' + (i === 0 && opts.dek ? ' class="pa-dek"' : '') + '>' + c.esc(p) + '</p>'; }).join('') +
+      (a.preparedAt ? '<p class="pa-meta">' + tr(c, 'Filed ', '定稿 ') + time(c, a.preparedAt) + '</p>' : '') + '</article>';
+  }
+  function edNote(c) {
+    return '<p class="pa-meta pa-ed-note">' + tr(c, 'Original MOSPORT columns for this game, published unchanged with the Founder’s approval (2026-11-29).',
+      '本場 MOSPORT 原稿，經 Founder 核准（2026-11-29）原文公開。') + '</p>';
+  }
+  function deskKicker(c, id, post) {
+    return tr(c, 'MOSPORT Research Column · ' + DESK[id][0] + (post ? ' · Postgame review' : ''), 'MOSPORT 研究專欄 · ' + DESK[id][1] + (post ? ' · 賽後檢討' : ''));
+  }
+  function editorialPregame(c, ed) {
+    if (!ed || !ed.pregame) return '';
+    return '<section class="pa-ed-group" id="editorial-pregame" aria-label="' + tr(c, 'Pregame columns', '賽前專欄') + '">' +
+      edArticle(c, ed.pregame.main, { id: 'pregame-column', kicker: tr(c, 'MOSPORT Pregame Column', 'MOSPORT 賽前專欄') }) +
+      ed.pregame.desks.map(function (d) { return edArticle(c, d, { id: 'desk-' + d.id, desk: true, kicker: deskKicker(c, d.id, false) }); }).join('') +
+      edNote(c) + '</section>';
+  }
+  function editorialPostgame(c, ed) {
+    if (!ed || !ed.postgame) return '';
+    return '<section class="pa-ed-group" id="editorial-postgame" aria-label="' + tr(c, 'Postgame reviews', '賽後檢討') + '">' +
+      edArticle(c, ed.postgame.overall, { id: 'postgame-review', dek: true, kicker: tr(c, 'MOSPORT Postgame Review', 'MOSPORT 賽後總評') }) +
+      ed.postgame.desks.map(function (d) { return edArticle(c, d, { id: 'desk-review-' + d.id, desk: true, dek: true, kicker: deskKicker(c, d.id, true) }); }).join('') +
+      edNote(c) + '</section>';
+  }
   function flags(id) {
     var index = (root.MOSPORT_CONFIG || {}).publicAnalysis;
     return index && Object.prototype.hasOwnProperty.call(index, id) ? index[id] : null;
   }
 
   root.MOSPORT_ANALYSIS_VIEW = { mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
-    postgameEntry: postgameEntry, postgameReview: postgameReview, chips: chips, load: load, flags: flags };
+    postgameEntry: postgameEntry, postgameReview: postgameReview, chips: chips, load: load, flags: flags,
+    loadEditorial: loadEditorial, editorialPregame: editorialPregame, editorialPostgame: editorialPostgame };
 })(typeof window !== 'undefined' ? window : globalThis);
