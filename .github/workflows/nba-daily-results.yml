@@ -189,7 +189,11 @@ jobs:
       # so no package install script can influence what was verified.
       - name: Install dependencies for tests
         if: steps.gate.outputs.publish == 'true'
-        run: npm ci
+        run: |
+          # The frozen data is made read-only for everything that follows (install, tests, build), so nothing
+          # can test against different data by accident; the digest is re-checked after the tests as well.
+          chmod -R a-w $DATA_PATHS
+          npm ci
 
       - name: Full tests and public build on the written state
         if: steps.gate.outputs.publish == 'true'

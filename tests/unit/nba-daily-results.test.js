@@ -18,6 +18,7 @@ function scratchSite() {
   for (const rel of ['js/teams.nba.js', 'js/data/result-pins.js', 'data/nba-season-2026-27.json', 'data/nba-game-boxes.json']) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.copyFileSync(path.join(SITE, rel), path.join(dir, rel));
+    fs.chmodSync(path.join(dir, rel), 0o644);   // the workflow keeps the real data read-only during tests
   }
   fs.mkdirSync(path.join(dir, 'data/schedules'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'data/results'), { recursive: true });
