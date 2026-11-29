@@ -1,5 +1,8 @@
 'use strict';
 
+const { isDeepStrictEqual } = require('node:util');
+const { parseRecord } = require('./nba-analysis.js');
+
 const NBA = 'https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular%20Season';
 const ESPN = 'https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027';
 const FILE = 'data/nba-standings.json';
@@ -38,7 +41,35 @@ function validateStandings(data, teams, now) {
   }
 }
 
-function project(nba, espn, normalizeTeam) {
+function analysisRow(row, stats) {
+  const fields = {};
+  const compare = (key, official, provided, parse) => {
+    if (official != null && (!provided || isDeepStrictEqual(official, parse(provided)))) fields[key] = official;
+  };
+  const statistic = type => {
+    const matches = stats.filter(s => s.type === type);
+    return matches.length > 1 ? {} : matches[0];
+  };
+  const streak = value => {
+    const match = typeof value === 'string' && /^([WL])\s*([1-9]\d*)$/.exec(value);
+    return match ? { type: match[1], count: Number(match[2]) } : null;
+  };
+  compare('confRank', row.PlayoffRank, statistic('playoffseed'), s => s.value);
+  compare('gamesBack', Number.isFinite(row.ConferenceGamesBack) && row.ConferenceGamesBack >= 0 &&
+    Number.isInteger(row.ConferenceGamesBack * 2) ?
+    row.ConferenceGamesBack : null, statistic('gamesbehind'), s => s.value);
+  compare('streak', streak(row.strCurrentStreak), statistic('streak'), s => streak(s.displayValue));
+  for (const [key, column, type] of [
+    ['lastTen', 'L10', 'lasttengames'], ['homeRecord', 'HOME', 'home'], ['roadRecord', 'ROAD', 'road']
+  ]) {
+    const parsed = parseRecord(row[column]);
+    if (parsed && (key !== 'lastTen' || parsed.wins + parsed.losses <= 10))
+      compare(key, parsed, statistic(type), s => parseRecord(s.summary ?? s.displayValue));
+  }
+  return { conference: row.Conference, ...fields };
+}
+
+function project(nba, espn, normalizeTeam, analysisFacts) {
   const tables = JSON.parse(nba.body).resultSets;
   const table = tables.find(t => t.name === 'Standings');
   const fields = table.headers;
@@ -53,7 +84,7 @@ function project(nba, espn, normalizeTeam) {
     for (const row of group[0].standings.entries) {
       const team = normalizeTeam(row.team.abbreviation);
       if (records.has(team)) throw new Error('ESPN_STANDINGS_DUPLICATE');
-      records.set(team, { wins: row.stats.find(s => s.name === 'wins')?.value, losses: row.stats.find(s => s.name === 'losses')?.value });
+      records.set(team, { wins: row.stats.find(s => s.name === 'wins')?.value, losses: row.stats.find(s => s.name === 'losses')?.value, stats: row.stats });
     }
     const rows = official.filter(row => row.Conference === name).sort((a, b) => a.PlayoffRank - b.PlayoffRank);
     if (rows.length !== 15 || records.size !== 15) throw new Error('STANDINGS_INCOMPLETE');
@@ -64,6 +95,7 @@ function project(nba, espn, normalizeTeam) {
       const record = records.get(team);
       if (!record || !nonnegative(row.WINS) || !nonnegative(row.LOSSES) ||
           record.wins !== row.WINS || record.losses !== row.LOSSES) throw new Error('STANDINGS_RECORD_MISMATCH');
+      if (analysisFacts) analysisFacts[team] = analysisRow(row, record.stats);
       const out = { team, wins: row.WINS, losses: row.LOSSES };
       if (Number.isFinite(row.ConferenceGamesBack) && row.ConferenceGamesBack >= 0) out.gamesBack = row.ConferenceGamesBack;
       const streak = /^([WL])\s*([1-9]\d*)$/.exec(row.strCurrentStreak || '');
@@ -79,7 +111,7 @@ const recordsById = new Map(
     .split(' ').map((team, index) => [1610612737 + index, team])
 );
 
-async function refreshStandings(get, now, teams, normalizeTeam) {
+async function refreshStandings(get, now, teams, normalizeTeam, { analysis = false } = {}) {
   const fetched = await Promise.allSettled([get(NBA), get(ESPN)]);
   const sources = fetched.flatMap(r => r.status === 'fulfilled' ? [{ url: r.value.url, observedAt: r.value.observedAt }] : []);
   const data = { schema: SCHEMA, observedAt: now(), sources, conferences: null };
@@ -89,9 +121,10 @@ async function refreshStandings(get, now, teams, normalizeTeam) {
     return { data, reason: failed.join(', ') };
   }
   try {
-    data.conferences = project(fetched[0].value, fetched[1].value, normalizeTeam);
+    const analysisFacts = analysis ? {} : null;
+    data.conferences = project(fetched[0].value, fetched[1].value, normalizeTeam, analysisFacts);
     validateStandings(data, teams, now());
-    return { data, reason: null };
+    return { data, reason: null, ...(analysis ? { analysisFacts } : {}) };
   } catch (error) {
     data.conferences = null;
     return { data, reason: /^(?:NBA_|ESPN_|STANDINGS_)[A-Z_]+$/.test(error.message) ? error.message : 'STANDINGS_SOURCE_FORMAT_UNKNOWN' };

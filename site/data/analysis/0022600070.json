@@ -1,0 +1,130 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600070",
+  "away": "DAL",
+  "home": "PHX",
+  "tipoffAt": "2026-11-28T02:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": null,
+  "postgame": {
+    "generatedAt": "2026-11-29T08:35:52.243Z",
+    "receiptRef": "MAG-AUTO-0022600070-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600070/box-score",
+        "observedAt": "2026-11-29T06:12:31.572Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261127&limit=200",
+        "observedAt": "2026-11-29T06:12:29.833Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 113,
+        "home": 109,
+        "winner": "DAL"
+      },
+      "decisiveQuarter": {
+        "period": 4,
+        "away": 35,
+        "home": 14,
+        "team": "DAL",
+        "margin": 21
+      },
+      "biggestLead": {
+        "away": 13,
+        "home": 21
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 60,
+          "home": 38,
+          "leader": "DAL",
+          "diff": 22
+        },
+        {
+          "stat": "steals",
+          "away": 12,
+          "home": 3,
+          "leader": "DAL",
+          "diff": 9
+        },
+        {
+          "stat": "turnovers",
+          "away": 11,
+          "home": 18,
+          "leader": "PHX",
+          "diff": 7
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "NO_PREGAME_PREDICTION",
+      "pick": null,
+      "winner": "DAL",
+      "baseline": null
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: DAL 113, PHX 109.",
+        "zh": "終場比分：DAL 113，PHX 109。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 4: DAL 35, PHX 14.",
+        "zh": "第 4 節：DAL 35，PHX 14。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: DAL 13, PHX 21.",
+        "zh": "最大領先：DAL 13，PHX 21。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "points in the paint: DAL 60, PHX 38.",
+        "zh": "禁區得分：DAL 60，PHX 38。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "steals",
+        "en": "steals: DAL 12, PHX 3.",
+        "zh": "抄截：DAL 12，PHX 3。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "turnovers",
+        "en": "turnovers: DAL 11, PHX 18.",
+        "zh": "失誤：DAL 11，PHX 18。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
+}

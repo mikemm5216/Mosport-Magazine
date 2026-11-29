@@ -1,0 +1,130 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600297",
+  "away": "ORL",
+  "home": "WAS",
+  "tipoffAt": "2026-11-28T22:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": null,
+  "postgame": {
+    "generatedAt": "2026-11-29T08:35:52.243Z",
+    "receiptRef": "MAG-AUTO-0022600297-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600297/box-score",
+        "observedAt": "2026-11-29T06:12:33.535Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261128&limit=200",
+        "observedAt": "2026-11-29T06:12:33.743Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 116,
+        "home": 91,
+        "winner": "ORL"
+      },
+      "decisiveQuarter": {
+        "period": 2,
+        "away": 38,
+        "home": 17,
+        "team": "ORL",
+        "margin": 21
+      },
+      "biggestLead": {
+        "away": 37,
+        "home": 3
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 52,
+          "home": 37,
+          "leader": "ORL",
+          "diff": 15
+        },
+        {
+          "stat": "assists",
+          "away": 34,
+          "home": 22,
+          "leader": "ORL",
+          "diff": 12
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 38,
+          "home": 26,
+          "leader": "ORL",
+          "diff": 12
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "NO_PREGAME_PREDICTION",
+      "pick": null,
+      "winner": "ORL",
+      "baseline": null
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: ORL 116, WAS 91.",
+        "zh": "終場比分：ORL 116，WAS 91。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 2: ORL 38, WAS 17.",
+        "zh": "第 2 節：ORL 38，WAS 17。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: ORL 37, WAS 3.",
+        "zh": "最大領先：ORL 37，WAS 3。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "rebounds: ORL 52, WAS 37.",
+        "zh": "籃板：ORL 52，WAS 37。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "assists: ORL 34, WAS 22.",
+        "zh": "助攻：ORL 34，WAS 22。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "points in the paint: ORL 38, WAS 26.",
+        "zh": "禁區得分：ORL 38，WAS 26。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
+}

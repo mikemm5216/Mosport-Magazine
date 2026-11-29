@@ -45,7 +45,9 @@
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-28: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
     '0022600300': Object.freeze({ digest: '1e0e154de282451f2878eb67c5cd95b14fd628c5cef637b61abafe0a4e221aea', receiptRef: 'MAG-AUTO-0022600300-R1' }),
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-28: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
-    '0022600301': Object.freeze({ digest: '8fc24715aa01211104796e83539319ae2bda3ddb884406cc654a97c5b5898835', receiptRef: 'MAG-AUTO-0022600301-R1' })
+    '0022600301': Object.freeze({ digest: '8fc24715aa01211104796e83539319ae2bda3ddb884406cc654a97c5b5898835', receiptRef: 'MAG-AUTO-0022600301-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-21: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600274': Object.freeze({ digest: 'e2e8aab277d50dc92db22fbd829e18a33081d65f57608473f51baeeb488f3fb5', receiptRef: 'MAG-AUTO-0022600274-R1' })
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = pins;
   else root.MOSPORT_RESULT_PINS = pins;
