@@ -13,6 +13,15 @@ const id = '0022600274';
 const site = path.join(root, 'site');
 const json = rel => JSON.parse(fs.readFileSync(path.join(site, 'data', rel), 'utf8'));
 const example = json('analysis/' + id + '.json');
+
+// Pin text with exactly this test's own pregame pin. Tests must not depend on the live repository's
+// pin map, which grows with every frozen pregame capture (the daily workflow runs these tests on it).
+function fixturePins() {
+  const live = fs.readFileSync(path.join(site, 'js/data/result-pins.js'), 'utf8');
+  const map = /(  var pregamePins = Object\.freeze\(\{)[\s\S]*?(\n  \}\);)/;
+  assert.match(live, map);
+  return live.replace(map, (_, open, close) => open + "\n    '" + id + "': '" + D.pregameDigest(example) + "'" + close);
+}
 const game = { gameId: id, away: example.away, home: example.home, tipoff: example.tipoffAt };
 const source = example.pregame.sources[0];
 const lock = example.pregame.researchPrediction.lockedAt;
@@ -132,7 +141,7 @@ test('data-only workflow gates accept flat analysis files and reject sibling cod
     ]) assert.ok(!matches((modeGuard ? ' create mode 100644 ' : '') + bad));
     if (modeGuard) assert.ok(!matches(' create mode 120000 site/data/analysis/' + id + '.json'));
   }
-  const newPins = fs.readFileSync(path.join(site, 'js/data/result-pins.js'), 'utf8');
+  const newPins = fixturePins();
   const basePins = newPins.replace(/(var pregamePins = Object\.freeze\(\{)\n    '0022600274': '[a-f0-9]{64}'/, '$1');
   const args = {
     basePins, newPins,
@@ -213,7 +222,7 @@ test('Addendum 2 admits both source and lock orderings and enforces the inclusiv
 });
 
 test('CI refuses a manual edit to frozen analysis and refuses replacement of its trusted pin', () => {
-  const pins = fs.readFileSync(path.join(site, 'js/data/result-pins.js'), 'utf8');
+  const pins = fixturePins();
   assert.doesNotThrow(() => D.checkPregamePins(pins, { [id]: example }));
   const changed = structuredClone(example);
   changed.pregame.facts.home.wins++;
