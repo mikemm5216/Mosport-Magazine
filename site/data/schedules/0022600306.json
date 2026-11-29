@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-11-29T23:00:00Z",
+  "game": {
+    "gameId": "0022600306",
+    "away": "ORL",
+    "home": "DET",
+    "status": "SCHEDULED",
+    "tipoff": "2026-11-29T23:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600306-20261129T130018",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/orl-vs-det-0022600306",
+    "publisher": "NBA",
+    "observedAt": "2026-11-29T13:00:18.177Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "659b251af0f2ef6c8ef2469fbc127016d56f1d7d9c0be4813632d809989780a7",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-11-29T23:00:00Z",
+  "game": {
+    "gameId": "0022600309",
+    "away": "NOP",
+    "home": "POR",
+    "status": "SCHEDULED",
+    "tipoff": "2026-11-29T23:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600309-20261129T130019",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/nop-vs-por-0022600309",
+    "publisher": "NBA",
+    "observedAt": "2026-11-29T13:00:19.067Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "82598924ac18c08ae3d7eb31a5d3eff2ea9b5ae2f4e62947847f9f3385d434a8",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

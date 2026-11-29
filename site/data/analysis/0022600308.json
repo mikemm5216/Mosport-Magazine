@@ -1,0 +1,132 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600308",
+  "away": "DEN",
+  "home": "TOR",
+  "tipoffAt": "2026-11-29T23:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-11-29T13:00:18.818Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/den-vs-tor-0022600308",
+        "observedAt": "2026-11-29T13:00:18.816Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-29T12:59:56.515Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/games?date=2026-11-27",
+        "observedAt": "2026-11-28T06:02:09.522Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600072/box-score",
+        "observedAt": "2026-11-29T06:12:32.070Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600067/box-score",
+        "observedAt": "2026-11-29T06:12:30.740Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 11,
+        "losses": 6,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 7,
+        "losses": 11,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Scotiabank Arena",
+        "city": "Toronto"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "DEN",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 11,
+          "losses": 6
+        },
+        "home": {
+          "wins": 7,
+          "losses": 11
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "TOR"
+      },
+      "lockedAt": "2026-11-29T13:00:18.818Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/den-vs-tor-0022600308",
+        "observedAt": "2026-11-29T13:00:18.816Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "DEN season record: 11 wins, 6 losses.",
+        "zh": "DEN 本季戰績為 11 勝 6 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "DEN plays 2 calendar days after its previous game.",
+        "zh": "DEN 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "TOR season record: 7 wins, 11 losses.",
+        "zh": "TOR 本季戰績為 7 勝 11 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "TOR plays 2 calendar days after its previous game.",
+        "zh": "TOR 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Scotiabank Arena, Toronto.",
+        "zh": "場館：Toronto，Scotiabank Arena。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}

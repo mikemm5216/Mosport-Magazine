@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-11-29T21:00:00Z",
+  "game": {
+    "gameId": "0022600302",
+    "away": "LAL",
+    "home": "MEM",
+    "status": "SCHEDULED",
+    "tipoff": "2026-11-29T21:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600302-20261129T130017",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/lal-vs-mem-0022600302",
+    "publisher": "NBA",
+    "observedAt": "2026-11-29T13:00:17.012Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "db93ed45c66581dc44c6e06d53d028440db6de49d56ceb0ae06d4ca326848f6d",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
