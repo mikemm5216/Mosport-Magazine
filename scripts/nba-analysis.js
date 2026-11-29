@@ -45,9 +45,9 @@ function research(game, nba, espn, lockedAt, evidence) {
   };
 }
 
-const forbidden = /\b(?:probabilit(?:y|ies)|odds|chances?|percent(?:age)?s?|per[\s-]+cent|pct|likelihood|expected\s+to\s+win|crush(?:ed|es|ing)?|elite|confidence|confident|dominant|dominat(?:e|es|ed|ing)|struggl(?:e|es|ed|ing)|favou?rites?|favou?red|guaranteed?|likely|unlikely|lock of the|outclass(?:ed|es)?|overwhelm(?:ed|ing)?|bets?|betting)\b|[%％]|可能|機率|概率|勝率|賠率|勝算|百分[比之]|信心|碾壓|壓倒|掙扎|低迷|必勝|穩贏/i;
+const forbidden = /\b(?:probabilit(?:y|ies)|odds|chances?|percent(?:age)?s?|per[\s-]+cent|pct|likelihood|probable|underdogs?|projected|projections?|certainty|certain|assured|predict(?:ed|ing)\s+to\s+win|expected\s+to\s+win|crush(?:ed|es|ing)?|elite|confidence|confident|dominant|dominat(?:e|es|ed|ing)|struggl(?:e|es|ed|ing)|favou?rites?|favou?red|guaranteed?|likely|unlikely|lock of the|outclass(?:ed|es)?|overwhelm(?:ed|ing)?|bets?|betting)\b|[%‰‱]|看好|被看好|預期獲勝|有望獲勝|可能|機率|概率|勝率|賠率|勝算|百分[比之]|信心|碾壓|壓倒|掙扎|低迷|必勝|穩贏/i;
 
-const publicText = text => typeof text === 'string' && !!text.trim() && text.length <= 500 && !forbidden.test(text);
+const publicText = text => typeof text === 'string' && !!text.trim() && text.length <= 500 && !forbidden.test(text.normalize('NFKC'));
 
 function validSentence(block, sentence) {
   if (!/^[a-z0-9-]{1,40}$/.test(sentence?.id) || !Array.isArray(sentence.bindings) ||
@@ -62,13 +62,14 @@ function validSentence(block, sentence) {
   return ['en', 'zh'].every(lang => {
     const text = sentence[lang];
     return publicText(text) &&
+      isDeepStrictEqual(text.normalize('NFKC').match(/\p{Nd}+/gu) || [], digits) &&
       isDeepStrictEqual(text.match(/\p{Nd}+/gu) || [], digits);
   });
 }
 
-function appendSentence(block, id, en, zh, bindings) {
+function appendSentence(block, sentences, id, en, zh, bindings) {
   const sentence = { id, en, zh, bindings };
-  if (validSentence(block, sentence)) block.sentences.push(sentence);
+  if (validSentence(block, sentence)) sentences.push(sentence);
 }
 
 function envelope(game) {
@@ -91,41 +92,48 @@ function assertPregameChronology(tipoffAt, block) {
 
 const quantity = (n, singular, plural = singular + 's') => `${n} ${n === 1 ? singular : plural}`;
 
-function pregameDocument(game, { now, sources, facts, prediction }) {
-  const document = envelope(game);
-  const block = { frozenAt: now, sources, facts, researchPrediction: prediction, sentences: [] };
-  assertPregameChronology(game.tipoff, block);
+// Team codes are supplied from the envelope alongside the block's facts.
+function renderPregameSentences(pregame) {
+  const { facts } = pregame;
+  const sentences = [];
   for (const side of SIDES) {
     const { wins, losses, confRank, streak, restDays } = facts[side];
-    if (count(wins) && count(losses)) appendSentence(block, side + '-record',
-      `${game[side]} season record: ${quantity(wins, 'win')}, ${quantity(losses, 'loss', 'losses')}.`,
-      `${game[side]} 本季戰績為 ${wins} 勝 ${losses} 敗。`,
+    if (count(wins) && count(losses)) appendSentence(pregame, sentences, side + '-record',
+      `${pregame[side]} season record: ${quantity(wins, 'win')}, ${quantity(losses, 'loss', 'losses')}.`,
+      `${pregame[side]} 本季戰績為 ${wins} 勝 ${losses} 敗。`,
       [`facts.${side}.wins`, `facts.${side}.losses`]);
-    if (count(confRank)) appendSentence(block, side + '-rank',
-      `${game[side]} conference rank: ${confRank}.`, `${game[side]} 分區排名第 ${confRank}。`,
+    if (count(confRank)) appendSentence(pregame, sentences, side + '-rank',
+      `${pregame[side]} conference rank: ${confRank}.`, `${pregame[side]} 分區排名第 ${confRank}。`,
       [`facts.${side}.confRank`]);
-    if (streak) appendSentence(block, side + '-streak',
-      `${game[side]} current streak: ${streak.count} consecutive ${streak.type === 'W' ? (streak.count === 1 ? 'win' : 'wins') : (streak.count === 1 ? 'loss' : 'losses')}.`,
-      `${game[side]} 目前 ${streak.count} 連${streak.type === 'W' ? '勝' : '敗'}。`,
+    if (streak) appendSentence(pregame, sentences, side + '-streak',
+      `${pregame[side]} current streak: ${streak.count} consecutive ${streak.type === 'W' ? (streak.count === 1 ? 'win' : 'wins') : (streak.count === 1 ? 'loss' : 'losses')}.`,
+      `${pregame[side]} 目前 ${streak.count} 連${streak.type === 'W' ? '勝' : '敗'}。`,
       [`facts.${side}.streak.count`, `facts.${side}.streak.type`]);
-    if (count(restDays)) appendSentence(block, side + '-rest',
-      `${game[side]} plays ${quantity(restDays, 'calendar day')} after its previous game.`,
-      `${game[side]} 本場與上一場比賽日期相隔 ${restDays} 天。`, [`facts.${side}.restDays`]);
+    if (count(restDays)) appendSentence(pregame, sentences, side + '-rest',
+      `${pregame[side]} plays ${quantity(restDays, 'calendar day')} after its previous game.`,
+      `${pregame[side]} 本場與上一場比賽日期相隔 ${restDays} 天。`, [`facts.${side}.restDays`]);
     for (const [key, en, zh] of [
       ['lastTen', 'recent record', '近期戰績'], ['homeRecord', 'home record', '主場戰績'],
       ['roadRecord', 'road record', '客場戰績']
     ]) {
       const split = facts[side][key];
-      if (split) appendSentence(block, side + '-' + key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()),
-        `${game[side]} ${en}: ${quantity(split.wins, 'win')}, ${quantity(split.losses, 'loss', 'losses')}.`,
-        `${game[side]} ${zh}為 ${split.wins} 勝 ${split.losses} 敗。`,
+      if (split) appendSentence(pregame, sentences, side + '-' + key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()),
+        `${pregame[side]} ${en}: ${quantity(split.wins, 'win')}, ${quantity(split.losses, 'loss', 'losses')}.`,
+        `${pregame[side]} ${zh}為 ${split.wins} 勝 ${split.losses} 敗。`,
         [`facts.${side}.${key}.wins`, `facts.${side}.${key}.losses`]);
     }
   }
-  if (facts.venue) appendSentence(block, 'venue',
+  if (facts.venue) appendSentence(pregame, sentences, 'venue',
     `Venue: ${facts.venue.name}, ${facts.venue.city}.`, `場館：${facts.venue.city}，${facts.venue.name}。`,
     ['facts.venue.name', 'facts.venue.city']);
-  document.pregame = block;
+  return sentences;
+}
+
+function pregameDocument(game, { now, sources, facts, prediction }) {
+  const document = envelope(game);
+  const block = { frozenAt: now, sources, facts, researchPrediction: prediction };
+  assertPregameChronology(game.tipoff, block);
+  document.pregame = { ...block, sentences: renderPregameSentences({ ...block, away: game.away, home: game.home }) };
   return document;
 }
 
@@ -155,17 +163,9 @@ const STATS = {
 // frozen pick and baseline independently against the verified same-game winner.
 const settle = (pick, winner) => pick === null ? 'ABSTAIN' : pick === winner ? 'HIT' : 'MISS';
 
-function postgameDocument(game, previous, result, box, now) {
-  const document = envelope(game);
-  if (previous && !isDeepStrictEqual({ ...previous, pregame: null, postgame: null }, document))
-    throw new Error('ANALYSIS_GAME_MISMATCH');
-  if (previous?.postgame) throw new Error('ANALYSIS_POSTGAME_EXISTS');
-  if (!Object.values(result.confirmations).every(s => Date.parse(s.observedAt) <= Date.parse(now)))
-    throw new Error('ANALYSIS_POSTGAME_CHRONOLOGY');
-  document.pregame = previous?.pregame ?? null;
-  if (document.pregame) assertPregameChronology(game.tipoff, document.pregame);
+function postgameFacts(box, result, pregame) {
   const winnerSide = result.awayScore > result.homeScore ? 'away' : 'home';
-  const winner = game[winnerSide];
+  const winner = result[winnerSide];
   let decisiveQuarter = null;
   for (let i = 0; i < 4; i++) {
     const away = box.away.periods[i], home = box.home.periods[i];
@@ -178,40 +178,59 @@ function postgameDocument(game, previous, result, box, now) {
   const differentials = Object.keys(STATS).flatMap(stat => {
     const away = box.away[stat], home = box.home[stat];
     if (!count(away) || !count(home) || away === home) return [];
-    return [{ stat, away, home, leader: away > home ? game.away : game.home, diff: Math.abs(away - home) }];
+    return [{ stat, away, home, leader: away > home ? result.away : result.home, diff: Math.abs(away - home) }];
   }).sort((a, b) => b.diff - a.diff).slice(0, 3);
-  const prediction = document.pregame?.researchPrediction;
+  const prediction = pregame?.researchPrediction;
   const baselinePick = prediction?.baseline.pick ?? null;
-  const block = {
-    generatedAt: now, receiptRef: result.receiptRef,
-    sources: [source('NBA box score', { url: box.officialUrl, observedAt: box.observedAt })],
+  return {
     facts: { final: { away: result.awayScore, home: result.homeScore, winner }, decisiveQuarter, biggestLead, differentials },
     predictionCheck: prediction ? { status: settle(prediction.pick, winner), pick: prediction.pick, winner,
       baseline: { pick: baselinePick, status: settle(baselinePick, winner) } } :
-      { status: 'NO_PREGAME_PREDICTION', pick: null, winner, baseline: null },
-    sentences: []
+      { status: 'NO_PREGAME_PREDICTION', pick: null, winner, baseline: null }
   };
-  if (result.confirmations.espn.url) block.sources.push(source('ESPN scoreboard', result.confirmations.espn));
-  const final = block.facts.final;
-  appendSentence(block, 'final', `Final: ${game.away} ${final.away}, ${game.home} ${final.home}.`,
+}
+
+function renderPostgameSentences(postgame) {
+  const { final, decisiveQuarter, biggestLead, differentials } = postgame.facts;
+  const game = { away: postgame.away, home: postgame.home };
+  const sentences = [];
+  appendSentence(postgame, sentences, 'final', `Final: ${game.away} ${final.away}, ${game.home} ${final.home}.`,
     `終場比分：${game.away} ${final.away}，${game.home} ${final.home}。`, ['facts.final.away', 'facts.final.home']);
   if (decisiveQuarter) {
     const { period, away, home } = decisiveQuarter;
-    appendSentence(block, 'decisive-quarter', `Quarter ${period}: ${game.away} ${away}, ${game.home} ${home}.`,
+    appendSentence(postgame, sentences, 'decisive-quarter', `Quarter ${period}: ${game.away} ${away}, ${game.home} ${home}.`,
       `第 ${period} 節：${game.away} ${away}，${game.home} ${home}。`,
       ['facts.decisiveQuarter.period', 'facts.decisiveQuarter.away', 'facts.decisiveQuarter.home']);
   }
-  if (biggestLead) appendSentence(block, 'biggest-lead',
+  if (biggestLead) appendSentence(postgame, sentences, 'biggest-lead',
     `Largest leads: ${game.away} ${biggestLead.away}, ${game.home} ${biggestLead.home}.`,
     `最大領先：${game.away} ${biggestLead.away}，${game.home} ${biggestLead.home}。`,
     ['facts.biggestLead.away', 'facts.biggestLead.home']);
   differentials.forEach(({ stat, away, home }, i) => {
     const [en, zh] = STATS[stat];
-    appendSentence(block, stat.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), `${en}: ${game.away} ${away}, ${game.home} ${home}.`,
+    appendSentence(postgame, sentences, stat.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), `${en}: ${game.away} ${away}, ${game.home} ${home}.`,
       `${zh}：${game.away} ${away}，${game.home} ${home}。`,
       [`facts.differentials.${i}.away`, `facts.differentials.${i}.home`]);
   });
-  document.postgame = block;
+  return sentences;
+}
+
+function postgameDocument(game, previous, result, box, now) {
+  const document = envelope(game);
+  if (previous && !isDeepStrictEqual({ ...previous, pregame: null, postgame: null }, document))
+    throw new Error('ANALYSIS_GAME_MISMATCH');
+  if (previous?.postgame) throw new Error('ANALYSIS_POSTGAME_EXISTS');
+  if (!Object.values(result.confirmations).every(s => Date.parse(s.observedAt) <= Date.parse(now)))
+    throw new Error('ANALYSIS_POSTGAME_CHRONOLOGY');
+  document.pregame = previous?.pregame ?? null;
+  if (document.pregame) assertPregameChronology(game.tipoff, document.pregame);
+  const sources = [source('NBA box score', { url: box.officialUrl, observedAt: box.observedAt })];
+  if (result.confirmations.espn.url) sources.push(source('ESPN scoreboard', result.confirmations.espn));
+  const block = {
+    generatedAt: now, receiptRef: result.receiptRef, sources,
+    ...postgameFacts(box, result, document.pregame)
+  };
+  document.postgame = { ...block, sentences: renderPostgameSentences({ ...block, away: game.away, home: game.home }) };
   return document;
 }
 
@@ -221,4 +240,4 @@ function assertAnalysisAppend(previous, next) {
     throw new Error('ANALYSIS_PREGAME_CHANGED');
 }
 
-module.exports = { PREGAME_MARGIN_MS, assertPregameChronology, research, source, parseRecord, publicText, validSentence, pregameDocument, postgameDocument, previousScheduledGame, scheduleRest, assertAnalysisAppend };
+module.exports = { renderPregameSentences, renderPostgameSentences, postgameFacts, PREGAME_MARGIN_MS, assertPregameChronology, research, source, parseRecord, publicText, validSentence, pregameDocument, postgameDocument, previousScheduledGame, scheduleRest, assertAnalysisAppend };

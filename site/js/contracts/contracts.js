@@ -395,8 +395,7 @@
     /* Shape and facts are checked by validateScheduleEditorial: a failing editorial
        is withdrawn on its own and never removes the verified schedule. */
     editorial: { t: 'object', nul: true },
-    contextSnapshot: { t: 'object', nul: true },
-    provenance: { t: 'object' }
+    contextSnapshot: { t: 'object', nul: true }
   };
   SHAPES.seasonSchedule = {
     schema: SHAPES.schedule.schema,
@@ -537,15 +536,6 @@
     out = validateRecord('source', entry.source, 'schedule.source');
     if (out.length) return out;
     var g = entry.game, source = entry.source;
-    if (Object.prototype.hasOwnProperty.call(entry, 'provenance')) {
-      var witness = entry.provenance;
-      if (g.gameId !== '0022600274' || Object.keys(witness).length !== 2 ||
-          witness.url !== 'https://github.com/mikemm5216/Mosport-NBA/issues/176#issuecomment-7059004271' ||
-          witness.createdAt !== '2026-11-21T07:03:25Z' ||
-          !(parseInstant(source.observedAt) <= parseInstant(witness.createdAt) &&
-            parseInstant(witness.createdAt) < parseInstant(g.tipoff)))
-        out.push(P('SCHEDULE_PROVENANCE_INVALID', 'schedule.provenance'));
-    }
     if (g.away === g.home) out.push(P('BAD_FORMAT', 'schedule.game.home'));
     var url = 'https://www.nba.com/game/' + g.away.toLowerCase() + '-vs-' + g.home.toLowerCase() + '-' + g.gameId;
     if (source.contentFingerprint !== sha256(canonical({ game: g, originalUrl: source.originalUrl, observedAt: source.observedAt }))) out.push(P('HASH_MISMATCH', 'schedule.source.contentFingerprint'));

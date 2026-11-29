@@ -64,8 +64,11 @@ test('sentence validation rejects unresolved bindings, unbound digits, and forbi
   assert.ok(!A.validSentence(block, { ...sentence, en: 'MIL season record: 15 wins, 1 loss.' }));
   assert.ok(!A.validSentence(block, { ...sentence, zh: 'MIL 本季戰績為 15 勝 1 敗。' }));
   assert.ok(!A.validSentence(block, { ...sentence, en: 'MIL has 1 win.' }));
-  for (const word of ['per cent', 'pct', 'likelihood', 'expected to win', 'favored', 'favourite', 'crushed', 'elite', '可能', '機率'])
+  for (const word of ['per cent', 'pct', 'likelihood', 'expected to win', 'favored', 'favourite', 'crushed', 'elite', '可能', '機率', 'probable', 'underdog', 'likely', 'projected',
+    'prediction confidence', '看好', '被看好', '‰', 'ｏｄｄｓ', 'ｐｃｔ', '％'])
     assert.ok(!A.validSentence(block, { ...sentence, en: sentence.en + ' ' + word }), word);
+  assert.ok(!A.validSentence(block, { ...sentence, en: 'MIL season record: １ win, 15 losses.' }));
+  assert.ok(!A.validSentence(block, { ...sentence, en: sentence.en + ' ¹' }));
   assert.match(sentence.en, /1 win, 15 losses/);
   assert.ok(!A.validSentence(block, { ...sentence, bindings: ['facts.away.absent'] }));
   assert.ok(!A.validSentence(block, { ...sentence, bindings: [] }));
@@ -218,5 +221,30 @@ test('CI refuses a manual edit to frozen analysis and refuses replacement of its
   assert.throws(() => D.checkPregamePins(pins, {}), /PREGAME_PIN_DOCUMENT_MISSING/);
   const replacedPin = pins.replace(D.pregameDigest(example), D.pregameDigest(changed));
   assert.throws(() => D.checkPregamePinsAppendOnly(pins, replacedPin), /PREGAME_PINS_NOT_APPEND_ONLY/);
-  assert.deepEqual(json('schedules/' + id + '.json').provenance, { url: source.url, createdAt: source.observedAt });
+  assert.ok(!Object.hasOwn(json('schedules/' + id + '.json'), 'provenance'));
+  assert.equal(source.url, 'https://github.com/mikemm5216/Mosport-NBA/issues/176#issuecomment-7059004271');
+  assert.equal(source.observedAt, '2026-11-21T07:03:25Z');
+  assert.deepEqual(example.pregame.researchPrediction.evidence, source);
+});
+
+test('committed analysis templates and postgame facts exactly match the pure release API', () => {
+  const boxes = json('nba-game-boxes.json');
+  const files = fs.readdirSync(path.join(site, 'data/analysis')).filter(file => /^\d{10}\.json$/.test(file));
+  assert.ok(files.length >= 17, 'covers all launch analyses as well as later files');
+  for (const file of files) {
+    const doc = json('analysis/' + file);
+    const { pregame, postgame, away, home } = doc;
+    const original = JSON.stringify(doc);
+    if (pregame) {
+      const { sentences, ...block } = pregame;
+      assert.deepEqual(A.renderPregameSentences({ ...block, away, home }), sentences, file);
+    }
+    if (postgame) {
+      const { sentences, facts, predictionCheck, ...block } = postgame;
+      const canonical = A.postgameFacts(boxes[doc.nbaGameId], json('results/' + file), pregame);
+      assert.deepEqual(canonical, { facts, predictionCheck }, file);
+      assert.deepEqual(A.renderPostgameSentences({ ...block, ...canonical, away, home }), sentences, file);
+    }
+    assert.equal(JSON.stringify(doc), original, file);
+  }
 });
