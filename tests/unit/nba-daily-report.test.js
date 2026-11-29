@@ -14,6 +14,14 @@ const NOW = '2026-11-30T08:30:00Z'; // 16:30 Taipei, 03:30 ET on 2026-11-30
 function copySite(tmp) {
   const site = path.join(tmp, 'site');
   fs.cpSync(path.join(root, 'site'), site, { recursive: true });
+  // The daily workflow makes the frozen data read-only before tests (chmod -R a-w) and cpSync keeps
+  // modes, so make only this scratch copy writable; the repository files stay read-only.
+  (function writable(p) {
+    const st = fs.lstatSync(p);
+    if (st.isSymbolicLink()) return;
+    fs.chmodSync(p, st.mode | 0o200);
+    if (st.isDirectory()) for (const name of fs.readdirSync(p)) writable(path.join(p, name));
+  })(site);
   return site;
 }
 
