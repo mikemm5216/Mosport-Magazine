@@ -355,3 +355,31 @@ test('calendar-valid timestamps, NFKC, DATA forbidden list parity, full-width di
   assert.equal(sentence('PHI won 16 per cent.', 'PHI 16 勝。')[0]?.code, 'PREGAME_SENTENCE');
   assert.equal(sentence('PHI ｗｏｎ 16 ｌｉｋｅｌｙ.', 'PHI 16 勝。')[0]?.code, 'PREGAME_SENTENCE');
 });
+
+/* Codex re-review BLOCK 7254652568 / WORLD 7254653158: a source label is never free text. */
+test('release gate: a non-canonical source label (the reviewer\'s exact mutation) is withheld; canonical labels are bound to their URL shape', () => {
+  const PROSE = 'The coach was fired. Philadelphia has an 80 in 100 shot at winning.';
+  const real = () => fx('real-0022600301.json');
+  const gate = raw => withDir({ '0022600301.json': raw }, d => analysisGate(games, finals, teams, NOW, d, boxes));
+  let raw = real();
+  raw.postgame.sources[0].label = PROSE;
+  assert.equal(v(raw).postgame[0].code, 'POSTGAME_SOURCES');
+  const out = gate(raw);
+  assert.equal(out.files.size, 0);
+  assert.equal(out.withheld['0022600301.json'], 'POSTGAME_SOURCES');
+  // The same prose on 0274's pregame evidence or source.
+  raw = fx('real-0022600274.json'); raw.pregame.researchPrediction.evidence.label = PROSE;
+  assert.equal(v(raw).pregame[0].code, 'PREGAME_PREDICTION');
+  raw = fx('real-0022600274.json'); raw.pregame.sources[0].label = PROSE;
+  assert.equal(v(raw).pregame[0].code, 'PREGAME_SOURCES');
+  // A canonical label on the wrong kind of URL, or a near-miss spelling, is refused too.
+  for (const [label, url] of [['NBA box score', 'https://www.nba.com/standings'], ['ESPN scoreboard', 'https://www.nba.com/game/0022600301/box-score'],
+    ['NBA box score ', 'https://www.nba.com/game/0022600301/box-score'], ['nba box score', 'https://www.nba.com/game/0022600301/box-score'],
+    ['NBA internal record', 'https://github.com/mikemm5216/Mosport-NBA/blob/main/x.md']]) {
+    raw = real(); raw.postgame.sources[0] = { ...raw.postgame.sources[0], label, url };
+    assert.equal(v(raw).postgame[0]?.code, 'POSTGAME_SOURCES', label + ' ' + url);
+  }
+  assert.deepEqual(PA.sourceKind({ label: 'NBA #176 INITIAL record', url: 'https://github.com/mikemm5216/Mosport-NBA/issues/176#issuecomment-7059004271' }),
+    { en: 'NBA internal record', zh: 'NBA 內部紀錄', internal: true });
+  assert.equal(PA.sourceKind({ label: PROSE, url: 'https://www.nba.com/game/0022600301/box-score' }), null);
+});

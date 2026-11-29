@@ -133,6 +133,31 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.equal(await page.locator('#analysis-pregame, #analysis-postgame-entry, .pa-card').count(), 0, name);
       await page.unroute('**/data/analysis/0022600301.json');
     }
+    // Reviewer mutation (BLOCK 7254652568): prose in a source label. The served file is refused, and the
+    // renderer itself never prints a raw label even when handed one directly.
+    const PROSE = 'The coach was fired. Philadelphia has an 80 in 100 shot at winning.';
+    const mutated = fx('full-0022600301.json'); mutated.postgame.sources[0].label = PROSE;
+    await page.route('**/data/analysis/0022600301.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(mutated) }));
+    await page.goto(base + 'review.html?lang=en&game=0022600301', { waitUntil: 'networkidle' });
+    await page.locator('.sheet-head').waitFor();
+    assert.equal(await page.locator('#analysis-review').count(), 0);
+    assert.equal(await page.getByText('coach was fired').count(), 0);
+    await page.unroute('**/data/analysis/0022600301.json');
+    await page.goto(base + 'review.html?lang=en&game=0022600301', { waitUntil: 'networkidle' });
+    await page.locator('#analysis-review').waitFor();
+    const direct = await page.evaluate(prose => {
+      const V = window.MOSPORT_ANALYSIS_VIEW, PA = window.MOSPORT_PUBLIC_ANALYSIS;
+      return fetch('data/analysis/0022600301.json').then(r => r.json()).then(raw => {
+        const vm = PA.view(raw, { now: new Date().toISOString() });
+        vm.postgame.sources[0].label = prose; // bypass the validator on purpose
+        vm.postgame.sources.push({ label: prose, url: 'https://example.com/x', observedAt: vm.postgame.generatedAt });
+        const c = { lang: 'en', esc: s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]),
+          teamName: x => x, href: (p, q) => p + '?game=' + q.game, T: k => k };
+        const html = V.postgameReview(c, vm, '');
+        return { prose: html.includes('coach was fired') || html.includes('80 in 100'), dropped: (html.match(/NBA box score/g) || []).length, canonical: (html.match(/ESPN scoreboard ↗/g) || []).length, foreign: html.includes('example.com') };
+      });
+    }, PROSE);
+    assert.deepEqual(direct, { prose: false, dropped: 0, canonical: 1, foreign: false });
     // A game the build did not list is never fetched.
     let asked = false;
     await page.route('**/data/analysis/0022600297.json', r => { asked = true; r.fulfill({ status: 404, body: '' }); });

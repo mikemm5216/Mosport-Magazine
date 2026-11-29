@@ -57,8 +57,39 @@
     if (HOSTS.indexOf(u.hostname) !== -1) return true;
     return u.hostname === 'github.com' && /^\/mikemm5216\//.test(u.pathname);
   }
+  /* Canonical source labels (Codex re-review BLOCK 7254652568 / WORLD 7254653158): a TEMPLATE_V1 source
+     label is never free text. Each accepted label is an exact string emitted by DATA's generators, bound
+     to the URL shape it may describe, and pages show only the fixed display text below, never the raw label. */
+  var NBA_HOSTS = ['www.nba.com', 'nba.com'];
+  function urlOf(s) { try { return new URL(s); } catch (e) { return null; } }
+  var SOURCE_KINDS = [
+    { labels: ['NBA box score'], en: 'NBA box score', zh: 'NBA 技術統計', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && /^\/game\/\d{10}\/box-score$/.test(u.pathname); } },
+    { labels: ['NBA game page'], en: 'NBA game page', zh: 'NBA 比賽頁面', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && /^\/game\/[a-z0-9-]+$/.test(u.pathname); } },
+    { labels: ['NBA pinned prior final'], en: 'NBA final (previous game)', zh: 'NBA 終場（上一場）', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && /^\/game\/[a-z0-9-]+(?:\/box-score)?$/.test(u.pathname); } },
+    { labels: ['NBA season schedule (prior game)'], en: 'NBA season schedule', zh: 'NBA 賽程', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && /^\/[a-z0-9-]+\/schedule$/.test(u.pathname); } },
+    { labels: ['ESPN scoreboard'], en: 'ESPN scoreboard', zh: 'ESPN 比分', ok: function (u) { return u.hostname === 'site.api.espn.com' && /\/scoreboard$/.test(u.pathname); } },
+    { labels: ['Official standings cross-check'], en: 'Official standings', zh: '官方戰績', ok: function (u) {
+      return (u.hostname === 'stats.nba.com' && u.pathname === '/stats/leaguestandingsv3') || (u.hostname === 'site.api.espn.com' && /\/standings$/.test(u.pathname)); } },
+    { labels: ['NBA standings'], en: 'NBA standings', zh: 'NBA 戰績', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && u.pathname === '/standings'; } },
+    { labels: ['ESPN standings'], en: 'ESPN standings', zh: 'ESPN 戰績', ok: function (u) { return /^(www\.)?espn\.com$/.test(u.hostname) && u.pathname === '/nba/standings'; } },
+    { labels: ['NBA scoreboard'], en: 'NBA scoreboard', zh: 'NBA 比分', ok: function (u) { return u.hostname === 'cdn.nba.com' && /\/scoreboard\/[A-Za-z0-9_]+\.json$/.test(u.pathname); } },
+    /* Private repository records: shown as plain text, never linked. */
+    { labels: ['NBA internal record', 'NBA #176 INITIAL record'], en: 'NBA internal record', zh: 'NBA 內部紀錄', internal: true,
+      ok: function (u) { return u.hostname === 'github.com' && /^\/mikemm5216\/Mosport-NBA\/issues\/\d+$/.test(u.pathname) && /^#issuecomment-\d+$/.test(u.hash); } }
+  ];
+  /** The canonical kind for a {label, url}, or null when the label is not an exact table entry for that URL. */
+  function sourceKind(s) {
+    var u = s && typeof s.url === 'string' && urlOf(s.url);
+    if (!u) return null;
+    for (var i = 0; i < SOURCE_KINDS.length; i++) {
+      var k = SOURCE_KINDS[i];
+      if (k.labels.indexOf(s.label) !== -1 && k.ok(u)) return { en: k.en, zh: k.zh, internal: !!k.internal };
+    }
+    return null;
+  }
   function source(s, notAfter) {
-    return exact(s, ['label', 'url', 'observedAt']) && text(s.label) && safeUrl(s.url) && instant(s.observedAt) && at(s.observedAt) <= notAfter;
+    return exact(s, ['label', 'url', 'observedAt']) && typeof s.label === 'string' && safeUrl(s.url) && !!sourceKind(s) &&
+      instant(s.observedAt) && at(s.observedAt) <= notAfter;
   }
   function sources(list, notAfter) {
     return Array.isArray(list) && list.length > 0 && list.length <= 12 && list.every(function (s) { return source(s, notAfter); });
@@ -270,7 +301,7 @@
   }
 
   var api = { SCHEMA: SCHEMA, AUTHORITY: AUTHORITY, STATS: STATS, FORBIDDEN: FORBIDDEN, PREGAME_MARGIN_MS: PREGAME_MARGIN_MS,
-    validate: validate, view: view, publishable: publishable, safeUrl: safeUrl };
+    validate: validate, view: view, publishable: publishable, safeUrl: safeUrl, sourceKind: sourceKind };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_PUBLIC_ANALYSIS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
