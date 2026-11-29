@@ -540,6 +540,7 @@ async function main() {
 }
 
 if (require.main === module) {
-  main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + (err && err.message)); process.exitCode = 1; });
+  // One printable-ASCII line only: source text inside an error can never start a runner command (::...).
+  main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + String(err && err.message).replace(/[^\x20-\x7E]/g, '?').replace(/::/g, ': :').slice(0, 500)); process.exitCode = 1; });
 }
 module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };

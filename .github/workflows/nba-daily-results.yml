@@ -206,6 +206,19 @@ jobs:
           set +e; grep -RqE 'sourceUrl|(drive|docs)\.google\.com' "$d"; rc=$?; set -e
           case "$rc" in 1) ;; 0) echo 'UNSAFE_PRIVATE_SOURCE_LINK'; exit 1 ;; *) echo 'ARTIFACT_SCAN_FAILED'; exit 1 ;; esac
 
+      - name: Confirm the tested data is still exactly the frozen change
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.gate.outputs.digest }}
+          BASE: ${{ steps.gate.outputs.base }}
+        run: |
+          # Tests rely on the locked npm dependencies (as in the existing CI). This re-derives the change from the
+          # working tree after the tests and requires it to equal what the gate froze.
+          git add -A -- $DATA_PATHS
+          git diff --cached --binary --no-renames "$BASE" > "$RUNNER_TEMP/after.patch"
+          got=$(cat "$RUNNER_TEMP/after.patch" "$RUNNER_TEMP/out/report.json" | sha256sum | cut -d' ' -f1)
+          [ "$got" = "$DIGEST" ] || { echo "TESTED_DATA_DIFFERS_FROM_FROZEN"; exit 1; }
+
       - name: Hand the verified change to the publish job
         if: always() && steps.mode.outputs.dry == 'false'
         uses: actions/upload-artifact@v4
