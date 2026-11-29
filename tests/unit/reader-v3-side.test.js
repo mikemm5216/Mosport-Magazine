@@ -109,7 +109,7 @@ async function cardOverflow(page) {
     const bad = [];
     for (const c of document.querySelectorAll('.cards .card')) {
       const box = c.getBoundingClientRect();
-      for (const wrap of c.querySelectorAll('.ls-wrap')) if (wrap.scrollWidth > wrap.clientWidth + 1) bad.push('scroll ' + c.getAttribute('href'));
+      for (const wrap of c.querySelectorAll('.ls-wrap')) if (wrap.scrollWidth > wrap.clientWidth + 1) bad.push('scroll ' + c.dataset.game);
       for (const el of c.querySelectorAll('.ls th, .ls td, .ls b')) {
         const r = el.getBoundingClientRect();
         if (r.width && (r.right > box.right + 0.5 || r.left < box.left - 0.5)) bad.push('edge ' + el.textContent.trim());
@@ -162,7 +162,7 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       assert.equal(await page.locator('.cover-lines li').count(), Math.min(3, finals - 1)); // finals other than the featured game
       // A record appears exactly where the official box carries one.
       for (const card of await page.locator('.cards .card.is-final').all()) {
-        const id = /game=(\d{10})/.exec(await card.getAttribute('href'))[1];
+        const id = await card.getAttribute('data-game');
         assert.equal(await card.locator('.rec').count(), F.record(gameBoxes[id], 'away') ? 2 : 0, id);
       }
       assert.equal(await page.getByText(/verified|win prob|%.*win/i).count(), 0);
@@ -202,8 +202,8 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       assert.deepEqual(await page.locator('#side-streaks ~ ul b').allTextContents(), ['L6', 'W5', 'W4', 'W3']);
       assert.equal(await page.locator('.cover-lines li').count(), 3);
       assert.equal(await page.locator('.cl-streak .cl-head').innerText(), 'Bucks: 6 straight losses');
-      assert.equal(await page.locator('.cards a[href*="0022600064"] .rec').count(), 2);
-      assert.match(await page.locator('.cards a[href*="0022600064"] .card-meta').innerText(), /Madison Square Garden/);
+      assert.equal(await page.locator('.cards [data-game="0022600064"] .rec').count(), 2);
+      assert.match(await page.locator('.cards [data-game="0022600064"] .card-meta').innerText(), /Madison Square Garden/);
       assert.match(await page.locator('.lead .duo').innerText(), /11-7 · Away/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.goto(fxBase + 'reader-v3.html?lang=en&schedule=0022600064&game=0022600064&theme=' + theme);
@@ -284,13 +284,13 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       release();
       await page.locator('.cl-streak').waitFor();
       const active = await page.evaluate(() => ({ tag: document.activeElement.tagName, href: document.activeElement.getAttribute('href'),
-        card: document.activeElement.classList.contains('card') }));
+        game: document.activeElement.closest('.card')?.dataset.game || null }));
       assert.notEqual(active.tag, 'BODY');
       if (full) {
         assert.equal(await page.locator('.cover-lines a[href="' + href + '"]').count(), 0);
-        assert.deepEqual(active, { tag: 'A', href, card: true });
+        assert.deepEqual(active, { tag: 'BUTTON', href: null, game: new URL(href, page.url()).searchParams.get('game') });
       } else {
-        assert.deepEqual(active, { tag: 'A', href, card: false });
+        assert.deepEqual(active, { tag: 'A', href, game: null });
       }
       await ctx.close();
     }

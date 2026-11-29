@@ -559,7 +559,18 @@ function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { 
     const problems = [...v.envelope, ...v.pregame, ...v.postgame];
     if (problems.length) { withheld[name] = publicReason(problems[0].code); continue; }
     files.set('data/analysis/' + name, Buffer.from(JSON.stringify(out.doc, null, 2) + '\n'));
-    index[id] = { pregame: out.doc.pregame !== null, postgame: out.doc.postgame !== null };
+    const { pregame, postgame } = out.doc;
+    const prediction = pregame?.researchPrediction;
+    const listLines = block => block.sentences.map(({ id, en, zh }) => ({ id, en, zh }));
+    index[id] = {
+      pregame: pregame !== null,
+      postgame: postgame !== null,
+      ...(prediction?.pick ? { pick: prediction.pick } : {}),
+      ...(prediction?.abstainReason ? { abstained: true } : {}),
+      ...(pregame?.sentences.length ? { pregameLines: listLines(pregame) } : {}),
+      ...(postgame ? { checkStatus: postgame.predictionCheck.status } : {}),
+      ...(postgame?.sentences.length ? { postgameLines: listLines(postgame) } : {})
+    };
   }
   return { files, index, withheld };
 }
@@ -573,9 +584,9 @@ const EDITORIAL_REASONS = new Set(['NO_CLOCK', 'EDITORIAL_SHAPE', 'GAME_ID', 'ED
 function editorialGate(games, now, dir, allowlistPath) {
   const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
   const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
-  const files = new Map(), digests = {}, withheld = {};
+  const files = new Map(), digests = {}, titles = {}, withheld = {};
   let other = 0;
-  if (!fs.existsSync(dir)) return { files, digests, withheld };
+  if (!fs.existsSync(dir)) return { files, digests, titles, withheld };
   const allow = JSON.parse(fs.readFileSync(allowlistPath, 'utf8'));
   if (!allow || allow.schema !== 'mosport-b/editorial-allowlist@1' || !Array.isArray(allow.entries)) throw Error('EDITORIAL_ALLOWLIST_INVALID');
   const entries = new Map();
@@ -613,8 +624,10 @@ function editorialGate(games, now, dir, allowlistPath) {
     if (C.canonical(rebuilt) !== C.canonical(raw)) { withheld[name] = 'EDITORIAL_NOT_REBUILDABLE'; continue; }
     files.set('data/editorial/' + name, Buffer.from(JSON.stringify(rebuilt, null, 2) + '\n'));
     digests[id] = { ...entry.articles };
+    const article = rebuilt.editorial.postgame?.overall || rebuilt.editorial.pregame?.main;
+    if (article) titles[id] = { zh: article.zh.title, en: article.en.title };
   }
-  return { files, digests, withheld };
+  return { files, digests, titles, withheld };
 }
 function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, editorialDir = EDITORIAL_DIR, editorialAllowlist = EDITORIAL_ALLOWLIST, log = null } = {}) {
   const destination = path.resolve(outDir);
@@ -637,7 +650,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   // The same switch covers the editorial originals; the index carries their digests for the browser to re-check.
   const editorial = publicAnalysis ? editorialGate(releasedGames, new Date().toISOString(), editorialDir, editorialAllowlist) : { files: new Map(), digests: {}, withheld: {} };
   for (const [id, articles] of Object.entries(editorial.digests))
-    analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), editorial: articles };
+    analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), editorial: articles, editorialTitle: editorial.titles[id] };
   const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output

@@ -1,4 +1,4 @@
-/* Public analysis in a browser: Reader V3 match view, review.html?game=, Today chips.
+/* Public analysis in a browser: Reader V3 match view, review.html?game=, Game Day cards.
    A throw-away production build with test fixtures (tests/fixtures/public-analysis) passed
    through --analysis-dir; site/data/analysis/ is never written. */
 'use strict';
@@ -107,12 +107,53 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(), ['Record']);
       assert.ok(await noOverflow(page));
 
-      // Today: chips only on games with blocks.
-      await page.goto(base + 'reader-v3.html' + q('en') + '&date=2026-11-29', { waitUntil: 'networkidle' });
-      await page.locator('.cards .card').first().waitFor();
-      assert.deepEqual(await page.locator('.cards a[href*="0022600301"] .pa-chip').allTextContents(), ['Preview', 'Review']);
-      assert.deepEqual(await page.locator('.cards a[href*="0022600300"] .pa-chip').allTextContents(), ['Review']);
-      assert.equal(await page.locator('.cards a[href*="0022600297"] .pa-chip').count(), 0);
+      const card = id => page.locator('.cards [data-game="' + id + '"]');
+      const toggle = id => card(id).getByRole('button');
+      const list = (lang, date) => page.goto(base + 'reader-v3.html' + q(lang) + '&date=' + date, { waitUntil: 'networkidle' });
+      const full = fx('full-0022600301.json');
+      await list('en', '2026-11-29');
+      const missed = card('0022600301');
+      assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport: 76ers · Miss');
+      assert.equal(await missed.locator('.card-hook').count(), 0);
+      assert.equal(await toggle('0022600301').getAttribute('aria-expanded'), 'false');
+      assert.equal(await missed.getByRole('link').count(), 0);
+      const listUrl = page.url();
+      await toggle('0022600301').click();
+      assert.equal(page.url(), listUrl);
+      assert.equal(await toggle('0022600301').getAttribute('aria-expanded'), 'true');
+      assert.deepEqual(await missed.locator('.pa-lines li').allTextContents(),
+        [...full.pregame.sentences, ...full.postgame.sentences].map(line => line.en));
+      assert.match(await missed.getByRole('link', { name: 'Read the full analysis →' }).getAttribute('href'), /^reader-v3\.html\?.*game=0022600301/);
+      assert.ok(await noOverflow(page));
+      await toggle('0022600301').press('Enter');
+      assert.equal(await toggle('0022600301').getAttribute('aria-expanded'), 'false');
+      assert.equal(await missed.getByRole('link').count(), 0);
+
+      await list('zh', '2026-11-29');
+      assert.equal(await page.locator('.card-legend').innerText(), 'Mosport 依固定賽前規則選邊，點開比賽看依據與賽後檢討。');
+      assert.doesNotMatch(await page.locator('.board-main').textContent(), /研究預測/);
+      assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport：76人 · 未命中');
+      for (const [id, status] of [['0022600300', '無賽前選隊'], ['0022600299', '棄權'], ['0022600297', null]]) {
+        assert.equal(await card(id).locator('.card-pick').count(), 0);
+        await toggle(id).press('Space');
+        assert.deepEqual(await card(id).locator('.card-pick-status').allTextContents(), status ? [status] : []);
+      }
+      assert.equal(await card('0022600300').locator('[id^="card-pre-"]').count(), 0);
+      assert.equal(await card('0022600297').locator('.pa-lines').count(), 0);
+
+      await page.clock.setFixedTime(new Date('2026-11-29T09:00:00Z'));
+      await list('zh', '2026-11-22');
+      const real = card('0022600274');
+      assert.equal(await real.locator('.card-hook').innerText(), 'Ware 補進了那一球，公鹿為什麼還是差三分？');
+      assert.equal(await real.locator('.card-pick').innerText(), 'Mosport：76人 · 命中');
+
+      await page.clock.setFixedTime(new Date('2026-11-29T01:00:00Z'));
+      await list('en', '2026-11-29');
+      assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport: 76ers');
+      await page.clock.setFixedTime(new Date('2026-11-29T16:00:00Z'));
+      await list('zh', '2026-11-30');
+      assert.equal(await page.locator('.cards .card').count(), 10);
+      assert.equal(await page.locator('.cards .card-hook').count(), 0);
       assert.ok(await noOverflow(page));
       assert.deepEqual(errors, []);
       await ctx.close();

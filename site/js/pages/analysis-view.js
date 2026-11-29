@@ -173,13 +173,27 @@
       diffs + checkBlock(c, vm) + (links || '') +
       '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources, vm) + '</footer></article>';
   }
-  /* Today card chips (labels inside the card link, which opens the match page). flags come from the build's validated index. */
-  function chips(c, flags) {
-    if (!flags) return '';
-    var out = [];
-    if (flags.pregame) out.push('<span class="pa-chip">' + tr(c, 'Preview', '賽前') + '</span>');
-    if (flags.postgame) out.push('<span class="pa-chip pa-chip-review">' + tr(c, 'Review', '檢討') + '</span>');
-    return out.length ? '<span class="pa-chips">' + out.join('') + '</span>' : '';
+  function listCard(c, game, final) {
+    const entry = flags(game.gameId);
+    if (!entry) return { summary: '', analysis: '' };
+    const check = final && entry.checkStatus;
+    const result = CHECK[check];
+    const label = result ? tr(c, result[0], result[1]) : '';
+    const pick = entry.pick ? tr(c, 'Mosport: ', 'Mosport：') + c.teamName(entry.pick, 'nick') : '';
+    const pickLine = pick && label ? pick + ' · ' + label : pick;
+    const title = entry.editorial && entry.editorialTitle?.[c.lang];
+    const score = final ? game.score.away + '–' + game.score.home : '';
+    const hook = title?.trim() && ![pick, pickLine, score].includes(title.trim()) ? title : '';
+    const summary = (pickLine ? '<p class="card-pick">' + c.esc(pickLine) + '</p>' : '') +
+      (hook ? '<p class="card-hook">' + c.esc(hook) + '</p>' : '');
+    const status = pick ? '' : check === 'NO_PREGAME_PREDICTION'
+      ? tr(c, 'No pregame pick', '無賽前選隊')
+      : label || (entry.abstained ? tr(c, CHECK.ABSTAIN[0], CHECK.ABSTAIN[1]) : '');
+    const id = c.esc(game.gameId);
+    const analysis = lines(c, entry.pregameLines || [], 'card-pre-' + id) +
+      (final ? lines(c, entry.postgameLines || [], 'card-post-' + id) : '') +
+      (status ? '<p class="card-pick-status">' + c.esc(status) + '</p>' : '');
+    return { summary, analysis };
   }
 
   /* One fetch per game id, only for ids the build listed; the answer is validated here again. */
@@ -248,6 +262,6 @@
   }
 
   root.MOSPORT_ANALYSIS_VIEW = { mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
-    postgameEntry: postgameEntry, postgameReview: postgameReview, chips: chips, load: load, flags: flags,
+    postgameEntry: postgameEntry, postgameReview: postgameReview, listCard: listCard, load: load, flags: flags,
     loadEditorial: loadEditorial, editorialPregame: editorialPregame, editorialPostgame: editorialPostgame };
 })(typeof window !== 'undefined' ? window : globalThis);

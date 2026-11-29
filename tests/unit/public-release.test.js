@@ -359,7 +359,9 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
         assert.equal(await page.getByText('Reader zoom', { exact: false }).count(), 0);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         for (const [id, , , score] of games) {
-          await page.locator('.cards a[href*="game=' + id + '"]').click();
+          const card = page.locator('.cards [data-game="' + id + '"]');
+          await card.getByRole('button').click();
+          await card.getByRole('link').click();
           await page.locator('.match-hero').waitFor();
           await page.waitForFunction(() => document.querySelectorAll('.duo-mid strong span').length === 2);
           assert.deepEqual(await page.locator('.duo-mid strong span').allTextContents(), score);
@@ -395,7 +397,8 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
         ]);
         await page.locator('.cards .card').waitFor();
         assert.deepEqual(scheduleRequests, ['0022600051']);
-        await page.locator('.cards .card').click();
+        await page.locator('.cards .card').getByRole('button').click();
+        await page.locator('.cards .card').getByRole('link').click();
         await page.waitForFunction(() => document.querySelectorAll('.duo-mid strong span').length === 2);
         assert.deepEqual(await page.locator('.duo-mid strong span').allTextContents(), ['104', '106']);
         assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme);
@@ -403,9 +406,9 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
       await page.clock.setFixedTime(new Date(releaseTime));
       scheduleRequests.length = 0;
       await page.goto(base + 'reader-v3.html?date=2026-11-28');
-      await page.waitForFunction(() => document.querySelectorAll('.cards .card[href*="game="]').length === 11);
+      await page.waitForFunction(() => document.querySelectorAll('.cards .card[data-game]').length === 11);
       assert.equal(new Set(scheduleRequests).size, 11);
-      assert.equal(await page.locator('.board .card[href*="game="] .pts').count(), 6);
+      assert.equal(await page.locator('.board .card[data-game] .pts').count(), 6);
       assert.equal(await page.getByText(/verified/i).count(), 0);
       assert.equal(await page.locator('.board .ls.has-periods').count(), 3);
       assert.equal(await page.locator('.lead .ls.has-periods').count(), 1);
@@ -436,9 +439,9 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
         return document.querySelectorAll('script[src*="result-pins.js?recheck"]').length;
       }), 0);
       await page.goto(base + 'reader-v3.html?date=2027-04-12&theme=dark');
-      await page.waitForFunction(() => Array.from(document.querySelectorAll('.cards a[href*="game="] mo-team-logo img'))
+      await page.waitForFunction(() => Array.from(document.querySelectorAll('.cards .card[data-game] mo-team-logo img'))
         .filter(img => img.naturalWidth === 80 && img.naturalHeight === 80).length === 30);
-      assert.deepEqual((await page.locator('.cards a[href*="game="] mo-team-logo').evaluateAll(elements=>elements.map(el=>el.getAttribute('code')))).sort(), [...nbaTeams].sort());
+      assert.deepEqual((await page.locator('.cards .card[data-game] mo-team-logo').evaluateAll(elements=>elements.map(el=>el.getAttribute('code')))).sort(), [...nbaTeams].sort());
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.deepEqual(errors, []);
       await ctx.close();

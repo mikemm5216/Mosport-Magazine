@@ -349,7 +349,9 @@
       // The focused link survives: keep it. If it was pushed out, go to the same
       // game's board card, else to the replacing region itself.
       const same = el => [...el.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === focused);
-      const target = (next && same(next)) || same(document.querySelector('.cards') || document.createElement('i')) || next;
+      const cardLink = same(document.querySelector('.cards') || document.createElement('i'));
+      const cardToggle = cardLink?.closest('.card')?.querySelector('.card-toggle');
+      const target = (next && same(next)) || cardToggle || next;
       if (target === next && next) next.setAttribute('tabindex', '-1');
       target?.focus();
     }
@@ -388,17 +390,27 @@
         '" aria-pressed="' + (filter === key) + '">' + categories[key] + ' ' + counts[key] + '</button>').join('') + '</div>' : '';
     const listing = cards.map(({g, stale}) => {
       const label = status(c,g,stale);
-      return '<a class="card' + (c.isFinal(g) ? ' is-final' : '') + '" href="' + pathTo(c,g.gameId) + '"><div class="card-meta">' +
+      const final = c.isFinal(g);
+      const { summary, analysis } = A.listCard(c, g, final);
+      const id = c.esc(g.gameId);
+      const panel = 'card-analysis-' + id;
+      const matchup = [g.away, g.home].map(code => c.teamName(code, 'nick')).join(' · ');
+      return '<article class="card' + (final ? ' is-final' : '') + '" data-game="' + id + '"><div class="card-overview"><div class="card-meta">' +
         (label ? '<b>' + c.esc(label) + '</b>' : '') + '<span>' + c.esc([venue(g)?.name, tipTime(c,g)].filter(Boolean).join(' · ')) + '</span></div>' +
-        scoreTable(c,g,{logos:true,pts:true,records:true}) + A.chips(c,A.flags(g.gameId)) +
-        (c.isFinal(g) ? '<div class="card-foot">' + tr(c,'Game stats','比賽數據') + ' →</div>' : '') + '</a>';
+        scoreTable(c,g,{logos:true,pts:true,records:true}) + summary +
+        '<button class="card-toggle" type="button" data-act="card-analysis" aria-expanded="false" aria-controls="' + panel +
+        '" aria-label="' + c.esc(tr(c,'Analysis','分析') + ' · ' + matchup) + '"><span aria-hidden="true"></span></button></div>' +
+        '<div class="card-analysis" id="' + panel + '" inert aria-hidden="true"><div><div class="card-analysis-content">' + analysis +
+        '<a class="action" href="' + pathTo(c,g.gameId) + '">' + tr(c,'Read the full analysis','看完整分析') + ' →</a></div></div></div></article>';
     });
     const message = tr(c,'No games on this date.','這天沒有比賽。');
     const side = sideRail(c,games);
     shownToday = { c, games, lead };
     return nav(c,false) + (games.length ? rail(c,games) : '') + '<main><section class="cover"><div class="cover-inner">' +
       '<div class="mast-col">' + mast + coverLines(c,games,lead) + '</div>' + featured + '</div></section><section class="board' + (side ? ' has-side' : '') + '"><div class="board-main"><div class="board-head">' +
-      heading + filters + '</div>' + calendar(c,date,currentDay,now) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
+      heading + filters + '</div>' + (games.length ? '<p class="card-legend">' +
+      tr(c,'Mosport picks a side using a fixed pregame rule. Open a game for the reasoning and postgame review.',
+        'Mosport 依固定賽前規則選邊，點開比賽看依據與賽後檢討。') + '</p>' : '') + calendar(c,date,currentDay,now) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
       '</div></div>' + side + '</section>' + (date === currentDay ? '' : cupSchedule(c,now)) + '</main>' + footer(c,games);
   }
 
@@ -465,6 +477,14 @@
         '</p><a href="' + link(c) + '">‹ ' + c.T('today') + '</a></main>';
     },
     onAct(action, button, render) {
+      if (action === 'card-analysis') {
+        const expanded = button.getAttribute('aria-expanded') === 'true';
+        button.setAttribute('aria-expanded', String(!expanded));
+        const panel = document.getElementById(button.getAttribute('aria-controls'));
+        panel.inert = expanded;
+        panel.setAttribute('aria-hidden', String(expanded));
+        return;
+      }
       if (action !== 'filter') return;
       filter = button.dataset.filter;
       render();
