@@ -109,11 +109,19 @@ jobs:
         if: steps.mode.outputs.dry == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
+          ENABLED: ${{ vars.MOSPORT_DAILY_RESULTS_ENABLED }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git fetch origin '+refs/heads/bot/nba-daily-results/*:refs/remotes/origin/bot/nba-daily-results/*'
           re='^bot/nba-daily-results/[0-9]{8}T[0-9]{4}$'
+          allowed_re() {
+            if [ "$ENABLED" = all ]; then
+              echo '^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$'
+            else
+              echo '^site/data/schedules/[0-9]{10}\.json$'
+            fi
+          }
           valid() { [[ "$1" =~ $re ]]; }
           # Every query is assigned first, so a gh/git failure stops the run instead of reading as "none".
           # 1) the branch of the single open same-repo bot PR
@@ -138,6 +146,12 @@ jobs:
           fi
           if [ -n "$branch" ]; then
             valid "$branch" || { echo "BAD_BOT_BRANCH"; exit 1; }
+            # Check what the branch carries BEFORE running anything from it: only data files may differ from
+            # main (so every script, test and dependency executed below is main's), and with the 'pregame'
+            # switch only schedule observations. Renames are listed as delete + add.
+            carried=$(git diff --name-only --no-renames origin/main..."origin/$branch")
+            bad=$(printf '%s\n' "$carried" | sed '/^$/d' | { grep -Ev "$(allowed_re)" || [ $? = 1 ]; })
+            if [ -n "$bad" ]; then echo "BOT_BRANCH_CARRIES_DISALLOWED_FILES ($branch):"; echo "$bad"; exit 1; fi
             git checkout -B "$branch" "origin/$branch"
             git merge --no-edit origin/main   # a conflict fails the run; never force
           else
@@ -150,6 +164,7 @@ jobs:
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
+          ENABLED: ${{ vars.MOSPORT_DAILY_RESULTS_ENABLED }}
           STEP: ${{ steps.mode.outputs.step }}
           DRY: ${{ steps.mode.outputs.dry }}
           DAY: ${{ steps.mode.outputs.date }}
@@ -168,7 +183,11 @@ jobs:
           if [ "$DRY" = true ]; then exit "$code"; fi   # a dry run with blocked games is red, writes nothing
           # Only data files may change: in this run's working tree and in everything the bot branch carries.
           # Lists are assigned first (a git failure stops the run) and renames are listed as delete + add.
-          allowed='^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$'
+          if [ "$ENABLED" = all ]; then
+            allowed='^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$'
+          else
+            allowed='^site/data/schedules/[0-9]{10}\.json$'   # 'pregame' switch: schedule observations only
+          fi
           tree=$(git status --porcelain --no-renames --untracked-files=all)
           carried=$(git diff --name-only --no-renames origin/main...HEAD)
           files=$(printf '%s\n%s\n' "$(printf '%s\n' "$tree" | cut -c4-)" "$carried" | sed '/^$/d')
@@ -195,7 +214,8 @@ jobs:
           test ! -d "$d/internal"
           test ! -d "$d/js/fixtures"
           test ! -f "$d/js/data/owner-edition.js"
-          if grep -RqE 'sourceUrl|(drive|docs)\.google\.com' "$d"; then echo 'UNSAFE_PRIVATE_SOURCE_LINK'; exit 1; fi
+          set +e; grep -RqE 'sourceUrl|(drive|docs)\.google\.com' "$d"; rc=$?; set -e
+          case "$rc" in 1) ;; 0) echo 'UNSAFE_PRIVATE_SOURCE_LINK'; exit 1 ;; *) echo 'ARTIFACT_SCAN_FAILED'; exit 1 ;; esac
 
       - name: Commit to the bot branch and open or update the PR
         id: publish
@@ -221,6 +241,8 @@ jobs:
           # GITHUB_TOKEN pushes/PRs do not start pull_request workflows; start the existing verification on this branch.
           # Its result shows on the head commit in the PR; it is not a substitute for the Founder's review.
           gh workflow run verify-public-vercel.yml --ref "$BOT_BRANCH"
+          { echo; echo "驗證：已以 workflow_dispatch 啟動 \`verify-public-vercel.yml\`（不會出現在 PR Checks）。請在 Actions 核對 head \`$(git rev-parse HEAD)\` 的結果："; \
+            echo "https://github.com/${GITHUB_REPOSITORY}/actions/workflows/verify-public-vercel.yml?query=branch%3A${BOT_BRANCH//\//%2F}"; } >> "$RUNNER_TEMP/body.md"
           pr=$(gh pr list --head "$BOT_BRANCH" --base main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository == false)) | .[0].number // empty')
           if [ -n "$pr" ]; then
             if [ "$CHANGED" = true ]; then gh pr comment "$pr" --body-file "$RUNNER_TEMP/body.md"; fi
