@@ -111,11 +111,12 @@
     if (!exact(p, ['label', 'rule', 'pick', 'abstainReason', 'inputs', 'baseline', 'lockedAt', 'evidence'])) return false;
     if (!exact(p.label, ['en', 'zh']) || p.label.en !== 'Research prediction' || p.label.zh !== '研究預測') return false;
     if (p.rule !== 'season-record@1') return false;
-    /* Contract addendum (16:55): lockedAt <= evidence.observedAt <= frozenAt < tipoffAt. The evidence
-       may be the later public record of an earlier lock (e.g. an NBA #176 comment). */
+    /* Contract addendum 2 (17:20): lockedAt <= frozenAt and evidence.observedAt <= frozenAt (frozenAt is
+       already >= 10 min before tip-off). No order between lock and evidence: a live run observes its
+       sources and then locks; 0274 locked and was publicly witnessed later (NBA #176). */
     var lock = at(p.lockedAt);
     if (!Number.isFinite(lock) || !(lock < tip) || lock > notAfter) return false;
-    if (!source(p.evidence, notAfter) || at(p.evidence.observedAt) < lock) return false;
+    if (!source(p.evidence, notAfter)) return false;
     if (!exact(p.inputs, ['away', 'home'])) return false;
     var ins = p.inputs;
     if (!['away', 'home'].every(function (side) { return ins[side] === null || wl(ins[side]); })) return false;

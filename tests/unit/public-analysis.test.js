@@ -228,7 +228,7 @@ test('build: the switch off ships no analysis file and a null index; on, the fil
 }));
 
 /* Regression: real DATA PR #58 (5ada52f) files that the first validator wrongly refused. */
-test('real 0274: a lock published later (lockedAt <= evidence.observedAt <= frozenAt < tip) passes, sparse facts render as records only', () => {
+test('real 0274: a lock published later (evidence after lock, both <= frozenAt) passes, sparse facts render as records only', () => {
   const raw = fx('real-0022600274.json');
   assert.ok(clean(v(raw)));
   const vm = PA.view(raw, opts);
@@ -237,7 +237,7 @@ test('real 0274: a lock published later (lockedAt <= evidence.observedAt <= froz
   assert.equal(vm.pregame.prediction.pick, 'PHI');
   assert.equal(vm.postgame.check.status, 'HIT');
   const ordering = (mutate, ok) => { const r = fx('real-0022600274.json'); mutate(r.pregame); assert.equal(clean(v(r)), ok); };
-  ordering(p => { p.researchPrediction.evidence.observedAt = '2026-11-21T06:55:24.000Z'; p.sources[0].observedAt = '2026-11-21T06:55:24.000Z'; }, false); // evidence before lock
+  ordering(p => { p.researchPrediction.evidence.observedAt = '2026-11-21T06:55:24.000Z'; p.sources[0].observedAt = '2026-11-21T06:55:24.000Z'; }, true); // evidence before lock: allowed (addendum 2)
   ordering(p => { p.researchPrediction.evidence.observedAt = '2026-11-21T07:03:26Z'; }, false); // evidence after freeze
   ordering(p => { p.researchPrediction.lockedAt = '2026-11-21T07:03:26Z'; }, false); // lock after freeze
   ordering(p => { p.researchPrediction.evidence.observedAt = p.researchPrediction.lockedAt; }, true); // equal is allowed
@@ -261,4 +261,21 @@ test('real 0064: the original pinned NBA-<id>-R1 receipt is accepted as is; othe
     assert.equal(other.files.size, 0);
     assert.equal(other.withheld['0022600064.json#postgame'], 'FINAL_MISMATCH');
   });
+});
+
+/* Regression (contract addendum 2): a live automated run observes its sources and then locks. */
+test('live-shaped pregame (DATA generator): evidence observed before the lock passes; both still bound by frozenAt and the margin', () => {
+  const raw = fx('live-pregame-evidence-before-lock-0022600301.json');
+  const p = raw.pregame.researchPrediction;
+  assert.ok(Date.parse(p.evidence.observedAt) < Date.parse(p.lockedAt));
+  assert.equal(p.lockedAt, raw.pregame.frozenAt);
+  assert.ok(clean(v(raw)));
+  assert.equal(PA.view(raw, opts).pregame.prediction.pick, 'PHI');
+  const variant = (mutate, ok, why) => { const r = fx('live-pregame-evidence-before-lock-0022600301.json'); mutate(r.pregame); assert.equal(clean(v(r)), ok, why); };
+  variant(x => { x.researchPrediction.lockedAt = '2026-11-28T22:00:03.011Z'; }, false, 'lock after freeze');
+  variant(x => { x.researchPrediction.evidence.observedAt = '2026-11-28T22:00:03.011Z'; }, false, 'evidence after freeze');
+  variant(x => { x.sources[1].observedAt = '2026-11-28T22:00:03.011Z'; }, false, 'source after freeze');
+  variant(x => { x.researchPrediction.evidence.observedAt = '2026-11-01T00:00:00Z'; }, true, 'evidence long before lock');
+  variant(x => { x.frozenAt = x.researchPrediction.lockedAt = '2026-11-29T01:20:00.001Z'; }, false, 'inside the 10-minute margin');
+  variant(x => { x.frozenAt = x.researchPrediction.lockedAt = '2026-11-29T01:20:00Z'; }, true, 'exactly at the margin');
 });
