@@ -61,7 +61,9 @@ test('gate: the 0274 file publishes; another game, a changed character, a missin
   tmp({ '0022600301.json': other }, d => assert.equal(editorialGate(games, NOW, d, ALLOW).withheld['0022600301.json'], 'EDITORIAL_NOT_ALLOWLISTED'));
   // One character changed in a body paragraph.
   let raw = ED(); raw.editorial.pregame.main.en.body[0] = raw.editorial.pregame.main.en.body[0].replace('127–116', '127–115');
-  tmp({ '0022600274.json': raw }, d => assert.equal(editorialGate(games, NOW, d, ALLOW).withheld['0022600274.json'], 'EDITORIAL_DIGEST_MISMATCH: pregame.main'));
+  tmp({ '0022600274.json': raw }, d => assert.equal(editorialGate(games, NOW, d, ALLOW).withheld['0022600274.json'], 'EDITORIAL_DIGEST_MISMATCH'));
+  // Codex #60 review: a rejected file name or article key never reaches the public manifest; reasons are fixed codes.
+  tmp({ 'Philadelphia 80 per cent to win.json': ED() }, d => assert.deepEqual(editorialGate(games, NOW, d, ALLOW).withheld, { 'other-file-1': 'NOT_AN_EDITORIAL_FILE' }));
   // A whole block removed.
   raw = ED(); raw.editorial.pregame = null;
   tmp({ '0022600274.json': raw }, d => assert.equal(editorialGate(games, NOW, d, ALLOW).withheld['0022600274.json'], 'EDITORIAL_ARTICLE_SET_MISMATCH'));

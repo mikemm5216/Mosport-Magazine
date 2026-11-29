@@ -568,10 +568,13 @@ function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { 
    article), the set of articles equals the entry's set and every article's canonical sha256 matches, and
    js/data/public-analysis.js accepts it (no win probability or percent chance). Otherwise it is withheld whole.
    Text is never edited here. */
+/* Public editorial withheld reasons are fixed codes; no article key, input text or rejected file name reaches the manifest. */
+const EDITORIAL_REASONS = new Set(['NO_CLOCK', 'EDITORIAL_SHAPE', 'GAME_ID', 'EDITORIAL_PREGAME', 'EDITORIAL_POSTGAME']);
 function editorialGate(games, now, dir, allowlistPath) {
   const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
   const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
   const files = new Map(), digests = {}, withheld = {};
+  let other = 0;
   if (!fs.existsSync(dir)) return { files, digests, withheld };
   const allow = JSON.parse(fs.readFileSync(allowlistPath, 'utf8'));
   if (!allow || allow.schema !== 'mosport-b/editorial-allowlist@1' || !Array.isArray(allow.entries)) throw Error('EDITORIAL_ALLOWLIST_INVALID');
@@ -584,7 +587,7 @@ function editorialGate(games, now, dir, allowlistPath) {
   }
   for (const name of fs.readdirSync(dir).sort()) {
     const m = /^(\d{10})\.json$/.exec(name);
-    if (!m) { withheld[name] = 'NOT_AN_EDITORIAL_FILE'; continue; }
+    if (!m) { withheld['other-file-' + (++other)] = 'NOT_AN_EDITORIAL_FILE'; continue; }
     const id = m[1], p = path.join(dir, name), stat = fs.lstatSync(p);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 512 * 1024) { withheld[name] = 'NOT_REGULAR_FILE'; continue; }
     let raw;
@@ -593,12 +596,12 @@ function editorialGate(games, now, dir, allowlistPath) {
     if (!entry) { withheld[name] = 'EDITORIAL_NOT_ALLOWLISTED'; continue; }
     if (!raw || raw.nbaGameId !== id || !games.has(id)) { withheld[name] = 'GAME_MISMATCH'; continue; }
     const problems = PA.validateEditorial(raw, { now });
-    if (problems.length) { withheld[name] = problems[0].code; continue; }
+    if (problems.length) { withheld[name] = EDITORIAL_REASONS.has(problems[0].code) ? problems[0].code : 'EDITORIAL_NOT_PUBLISHABLE'; continue; }
     const list = PA.editorialArticles(raw);
     const expected = Object.keys(entry.articles).sort().join('|'), actual = list.map(([k]) => k).sort().join('|');
     if (expected !== actual) { withheld[name] = 'EDITORIAL_ARTICLE_SET_MISMATCH'; continue; }
     const bad = list.find(([k, a]) => C.sha256(C.canonical(a)) !== entry.articles[k]);
-    if (bad) { withheld[name] = 'EDITORIAL_DIGEST_MISMATCH: ' + bad[0]; continue; }
+    if (bad) { withheld[name] = 'EDITORIAL_DIGEST_MISMATCH'; continue; }
     // Re-emit from a whitelist (title, paragraphs, preparedAt, desk id) and ship the rebuilt object only if it is
     // canonically identical to the input; no other field, label or link ever comes from the file.
     const art = a => ({ ...(a.id ? { id: a.id } : {}), zh: { title: a.zh.title, body: a.zh.body.slice() }, en: { title: a.en.title, body: a.en.body.slice() },
