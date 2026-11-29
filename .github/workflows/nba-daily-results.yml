@@ -286,9 +286,13 @@ jobs:
           branch="${BOT_PREFIX}$(date -u +%Y%m%dT%H%M%S)"
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then echo "BOT_BRANCH_EXISTS"; exit 1; fi
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          # Branch from exactly the main commit the verify job tested (it must still be on main).
+          # Branch from exactly the main commit the verify job tested. It must still be the tip
+          # of main; otherwise this run would squash verified data onto an untested combination.
+          # Fail before push so the next run can retry from the new main (no leftover open PR).
           [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "BAD_BASE"; exit 1; }
-          git merge-base --is-ancestor "$BASE" origin/main || { echo "BASE_NOT_ON_MAIN"; exit 1; }
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          main_sha=$(git rev-parse origin/main)
+          [ "$main_sha" = "$BASE" ] || { echo "MAIN_MOVED_SINCE_VERIFY:$BASE:$main_sha"; exit 1; }
           git checkout -B "$branch" "$BASE"
           # Checkers run from a separate pristine checkout of the tested base, never from the patched tree.
           git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
@@ -324,10 +328,22 @@ jobs:
             # forever). Direct squash-merge does not need allow_auto_merge. No --admin, no force.
             # Do not pass --yes: gh 2.103 (and current pr merge) rejects that flag.
             head=$(git rev-parse HEAD)
+            # Re-check the tip just before merge. If main moved, close this PR so the next run
+            # is not blocked by PENDING_IN_OPEN_PR, then fail loud.
+            git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+            main_sha=$(git rev-parse origin/main)
+            if [ "$main_sha" != "$BASE" ]; then
+              echo "MAIN_MOVED_BEFORE_MERGE:$BASE:$main_sha"
+              gh pr close "$pr_url" --delete-branch || true
+              echo "merge_failed=true" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
             if ! gh pr merge --squash --match-head-commit "$head" "$pr_url"; then
               echo "merge_failed=true" >> "$GITHUB_OUTPUT"
               exit 1
             fi
+            merged=$(gh pr view "$pr_url" --json state,mergedAt --jq '(.state // "") + ":" + (.mergedAt // "")')
+            [[ "$merged" =~ ^MERGED:.+ ]] || { echo "MERGE_NOT_CONFIRMED:$merged"; echo "merge_failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
             echo "merged=true" >> "$GITHUB_OUTPUT"
           fi
 
