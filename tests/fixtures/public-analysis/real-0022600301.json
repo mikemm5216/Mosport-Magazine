@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Copy of DATA PR #58 (9446af5) regenerated with the capitalised postgame template (PR #59 round 5) site/data/analysis/0022600301.json for regression.",
+  "_fixture": "TEST ONLY. Copy of DATA PR #58 site/data/analysis (capitalised postgame template, PR #59 round 5) site/data/analysis/0022600301.json for regression.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600301",
   "away": "PHI",

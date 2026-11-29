@@ -57,42 +57,53 @@
     if (HOSTS.indexOf(u.hostname) !== -1) return true;
     return u.hostname === 'github.com' && /^\/mikemm5216\//.test(u.pathname);
   }
-  /* Canonical source labels (Codex re-review BLOCK 7254652568 / WORLD 7254653158): a TEMPLATE_V1 source
-     label is never free text. Each accepted label is an exact string emitted by DATA's generators, bound
-     to the URL shape it may describe, and pages show only the fixed display text below, never the raw label. */
-  var NBA_HOSTS = ['www.nba.com', 'nba.com'];
-  function urlOf(s) { try { return new URL(s); } catch (e) { return null; } }
-  var SOURCE_KINDS = [
-    { labels: ['NBA box score'], en: 'NBA box score', zh: 'NBA 技術統計', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && /^\/game\/\d{10}\/box-score$/.test(u.pathname); } },
-    { labels: ['NBA game page'], en: 'NBA game page', zh: 'NBA 比賽頁面', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && /^\/game\/[a-z0-9-]+$/.test(u.pathname); } },
-    { labels: ['NBA pinned prior final'], en: 'NBA final (previous game)', zh: 'NBA 終場（上一場）', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && /^\/game\/[a-z0-9-]+(?:\/box-score)?$/.test(u.pathname); } },
-    { labels: ['NBA season schedule (prior game)'], en: 'NBA season schedule', zh: 'NBA 賽程', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && /^\/[a-z0-9-]+\/schedule$/.test(u.pathname); } },
-    { labels: ['ESPN scoreboard'], en: 'ESPN scoreboard', zh: 'ESPN 比分', ok: function (u) { return u.hostname === 'site.api.espn.com' && /\/scoreboard$/.test(u.pathname); } },
-    { labels: ['Official standings cross-check'], en: 'Official standings', zh: '官方戰績', ok: function (u) {
-      return (u.hostname === 'stats.nba.com' && u.pathname === '/stats/leaguestandingsv3') || (u.hostname === 'site.api.espn.com' && /\/standings$/.test(u.pathname)); } },
-    { labels: ['NBA standings'], en: 'NBA standings', zh: 'NBA 戰績', ok: function (u) { return NBA_HOSTS.indexOf(u.hostname) !== -1 && u.pathname === '/standings'; } },
-    { labels: ['ESPN standings'], en: 'ESPN standings', zh: 'ESPN 戰績', ok: function (u) { return /^(www\.)?espn\.com$/.test(u.hostname) && u.pathname === '/nba/standings'; } },
-    { labels: ['NBA scoreboard'], en: 'NBA scoreboard', zh: 'NBA 比分', ok: function (u) { return u.hostname === 'cdn.nba.com' && /\/scoreboard\/[A-Za-z0-9_]+\.json$/.test(u.pathname); } },
-    /* Private repository records: shown as plain text, never linked. */
-    { labels: ['NBA internal record', 'NBA #176 INITIAL record'], en: 'NBA internal record', zh: 'NBA 內部紀錄', internal: true,
-      ok: function (u) { return u.hostname === 'github.com' && /^\/mikemm5216\/Mosport-NBA\/issues\/\d+$/.test(u.pathname) && /^#issuecomment-\d+$/.test(u.hash); } }
-  ];
-  /** The canonical kind for a {label, url}, or null when the label is not an exact table entry for that URL. */
-  function sourceKind(s) {
-    var u = s && typeof s.url === 'string' && urlOf(s.url);
-    if (!u) return null;
-    for (var i = 0; i < SOURCE_KINDS.length; i++) {
-      var k = SOURCE_KINDS[i];
-      if (k.labels.indexOf(s.label) !== -1 && k.ok(u)) return { en: k.en, zh: k.zh, internal: !!k.internal };
-    }
-    return null;
+  /* Fixed source builder (controller design decision after Codex re-review 3 BLOCK 7255181136 / WORLD
+     7255181764). A public source is {label, url, observedAt} where label is a fixed kind and url is BUILT
+     here from the kind and the game; no URL is ever taken from an input file. The build re-emits every
+     source through this builder and the page builds every href through it. Kinds are DATA's exact labels. */
+  var NBA_STANDINGS_URL = 'https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular%20Season';
+  var ESPN_STANDINGS_URL = 'https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027';
+  /* Private Mosport-NBA records allowed as pregame evidence, by game (shown as plain text, never linked). */
+  var INTERNAL_RECORDS = { '0022600274': 'https://github.com/mikemm5216/Mosport-NBA/issues/176#issuecomment-7059004271' };
+  var ET_DAY = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }) : null;
+  function leagueDay(game) { return ET_DAY.format(new Date(game.tipoffAt)).replace(/-/g, ''); }
+  var SOURCE_KINDS = {
+    'NBA box score': { en: 'NBA box score', zh: 'NBA 技術統計', urls: function (g) { return ['https://www.nba.com/game/' + g.nbaGameId + '/box-score']; } },
+    'NBA game page': { en: 'NBA game page', zh: 'NBA 比賽頁面', urls: function (g) { return ['https://www.nba.com/game/' + g.away.toLowerCase() + '-vs-' + g.home.toLowerCase() + '-' + g.nbaGameId]; } },
+    'ESPN scoreboard': { en: 'ESPN scoreboard', zh: 'ESPN 比分', urls: function (g) { return ['https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=' + leagueDay(g) + '&limit=200']; } },
+    'Official standings cross-check': { en: 'Official standings', zh: '官方戰績', urls: function () { return [NBA_STANDINGS_URL, ESPN_STANDINGS_URL]; } },
+    /* Prior-game witnesses: the allowed URLs come from the build's verified records (ctx), never from the input;
+       pages show them as plain text. */
+    'NBA season schedule (prior game)': { en: 'NBA season schedule', zh: 'NBA 賽程', noLink: true, witness: true, urls: function (g, ctx) { return (ctx && ctx.scheduleUrls) || []; } },
+    'NBA pinned prior final': { en: 'NBA final (previous game)', zh: 'NBA 終場（上一場）', noLink: true, witness: true, urls: function (g, ctx) { return (ctx && ctx.priorFinalUrls) || []; } },
+    'NBA #176 INITIAL record': { en: 'NBA internal record', zh: 'NBA 內部紀錄', noLink: true, internal: true,
+      urls: function (g) { return own(INTERNAL_RECORDS, g.nbaGameId) ? [INTERNAL_RECORDS[g.nbaGameId]] : []; } }
+  };
+  /** The builder's URL for a recorded {label, url} of this game, or null (unknown kind or a URL the builder would not produce). */
+  function builtUrl(s, game, ctx) {
+    if (!s || typeof s.label !== 'string' || !own(SOURCE_KINDS, s.label) || !game) return null;
+    var list = SOURCE_KINDS[s.label].urls(game, ctx);
+    var i = list.indexOf(s.url);
+    return i === -1 ? null : list[i];
   }
-  function source(s, notAfter) {
-    return exact(s, ['label', 'url', 'observedAt']) && typeof s.label === 'string' && safeUrl(s.url) && !!sourceKind(s) &&
-      instant(s.observedAt) && at(s.observedAt) <= notAfter;
+  /** Display text and the href built for this game (null when the kind is never linked). */
+  function sourceKind(s, game) {
+    if (!s || typeof s.label !== 'string' || !own(SOURCE_KINDS, s.label)) return null;
+    var k = SOURCE_KINDS[s.label];
+    var href = null;
+    if (game && !k.noLink) { href = builtUrl(s, game); if (!href) return null; }
+    return { en: k.en, zh: k.zh, internal: !!k.internal, href: href };
   }
-  function sources(list, notAfter) {
-    return Array.isArray(list) && list.length > 0 && list.length <= 12 && list.every(function (s) { return source(s, notAfter); });
+  /* game: the file's own envelope. Kinds whose URL depends only on the game must equal the builder's URL;
+     prior-game witnesses are checked against verified records by the build. */
+  function source(s, notAfter, game) {
+    if (!(exact(s, ['label', 'url', 'observedAt']) && typeof s.label === 'string' && own(SOURCE_KINDS, s.label) && safeUrl(s.url) &&
+      instant(s.observedAt) && at(s.observedAt) <= notAfter)) return false;
+    var k = SOURCE_KINDS[s.label];
+    return k.witness ? true : !!(game && builtUrl(s, game));
+  }
+  function sources(list, notAfter, game) {
+    return Array.isArray(list) && list.length > 0 && list.length <= 12 && list.every(function (s) { return source(s, notAfter, game); });
   }
   function wl(r) { return exact(r, ['wins', 'losses']) && count(r.wins) && count(r.losses); }
 
@@ -161,7 +172,7 @@
        sources and then locks; 0274 locked and was publicly witnessed later (NBA #176). */
     var lock = at(p.lockedAt);
     if (!Number.isFinite(lock) || !(lock < tip) || lock > notAfter) return false;
-    if (!source(p.evidence, notAfter)) return false;
+    if (!source(p.evidence, notAfter, raw)) return false;
     if (!exact(p.inputs, ['away', 'home'])) return false;
     var ins = p.inputs;
     if (!['away', 'home'].every(function (side) { return ins[side] === null || wl(ins[side]); })) return false;
@@ -184,7 +195,7 @@
     if (!Number.isFinite(frozen)) return bad('PREGAME_TIME');
     if (!(frozen + PREGAME_MARGIN_MS <= tip)) return bad('PREGAME_NOT_BEFORE_TIPOFF');
     if (frozen > now) return bad('PREGAME_FROM_THE_FUTURE');
-    if (!sources(b.sources, frozen)) return bad('PREGAME_SOURCES');
+    if (!sources(b.sources, frozen, raw)) return bad('PREGAME_SOURCES');
     if (!exact(b.facts, ['away', 'home'], ['venue']) || !teamFacts(b.facts.away) || !teamFacts(b.facts.home)) return bad('PREGAME_FACTS');
     if (own(b.facts, 'venue') && !(exact(b.facts.venue, ['name', 'city']) && text(b.facts.venue.name) && text(b.facts.venue.city))) return bad('PREGAME_VENUE');
     if (!prediction(b.researchPrediction, raw, b, tip, Math.min(now, frozen))) return bad('PREGAME_PREDICTION');
@@ -204,7 +215,7 @@
        The build also requires it to equal that result's receiptRef. */
     var receipt = typeof b.receiptRef === 'string' && /^(MAG-AUTO|NBA)-(\d{10})-R\d{1,3}$/.exec(b.receiptRef);
     if (!receipt || receipt[2] !== raw.nbaGameId) return bad('POSTGAME_RECEIPT');
-    if (!sources(b.sources, made)) return bad('POSTGAME_SOURCES');
+    if (!sources(b.sources, made, raw)) return bad('POSTGAME_SOURCES');
     var f = b.facts;
     if (!exact(f, ['final', 'decisiveQuarter', 'biggestLead', 'differentials'])) return bad('POSTGAME_FACTS');
     var fin = f.final;
@@ -301,7 +312,8 @@
   }
 
   var api = { SCHEMA: SCHEMA, AUTHORITY: AUTHORITY, STATS: STATS, FORBIDDEN: FORBIDDEN, PREGAME_MARGIN_MS: PREGAME_MARGIN_MS,
-    validate: validate, view: view, publishable: publishable, safeUrl: safeUrl, sourceKind: sourceKind };
+    validate: validate, view: view, publishable: publishable, safeUrl: safeUrl, sourceKind: sourceKind, builtUrl: builtUrl,
+    SOURCE_KINDS: SOURCE_KINDS, NBA_STANDINGS_URL: NBA_STANDINGS_URL, ESPN_STANDINGS_URL: ESPN_STANDINGS_URL, INTERNAL_RECORDS: INTERNAL_RECORDS, seasonRecordPick: seasonRecordPick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_PUBLIC_ANALYSIS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

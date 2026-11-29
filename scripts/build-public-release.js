@@ -403,20 +403,103 @@ function officialGate(catalog, teams) {
   return { files, editions, gameBoxes, season, verifiedFinals };
 }
 
-/* Public analysis (mosport-b/public-analysis@1). Release gate, per block:
-   - the file is for the released game (same id, teams, tip-off) and is TEMPLATE_V1; EDITORIAL is
-     never public under the 2026-11-29 L2, so such a file ships nothing;
-   - js/data/public-analysis.js accepts the block;
-   - every sentence deep-equals DATA's canonical rendering of the block's own facts
-     (scripts/nba-analysis.js renderPregameSentences / renderPostgameSentences): no free text;
-   - postgame facts and predictionCheck deep-equal postgameFacts(box, result, pregame) recomputed from
-     this release's verified result and official box, and the receipt equals the result's.
-   A failing block is withheld whole (null, reason in the manifest); a file with nothing left is not
-   shipped. Nothing is repaired. The owner edition is a different input and is never read here. */
-function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}) {
+/* Public analysis (mosport-b/public-analysis@1): REBUILD, never copy (controller design decision after
+   Codex re-review 3 BLOCK 7255181136 / WORLD 7255181764). The input file supplies only its game id and, when
+   present, the frozen pregame block whose digest equals the committed pregame pin (js/data/result-pins.js
+   pregamePins, DATA's pregameDigest). Everything published is re-emitted from fixed code and verified records:
+   - envelope: from the released schedule (teams, tip-off) and fixed constants;
+   - pregame: re-emitted field by field from a whitelist of the pinned block (unknown fields dropped); the
+     research pick is recomputed (Season Record v1); every source is rebuilt by the fixed builder in
+     js/data/public-analysis.js from its kind and the game (a recorded URL the builder would not produce
+     withholds the file); sentences are re-rendered by DATA's renderPregameSentences;
+   - postgame: receipt, sources, facts and predictionCheck from the verified result, the official box and
+     DATA's postgameFacts; sentences from renderPostgameSentences; only generatedAt is taken from the input;
+   - the canonical hash of the rebuilt object must equal the input's, or the file is withheld whole.
+   The rebuilt object (not the input bytes) is what ships. The owner edition is never read here. */
+function loadPregamePins() {
+  const vm = require('node:vm');
+  const sandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(sourceRoot, 'js/data/result-pins.js'), 'utf8'), sandbox, { timeout: 1000 });
+  return { ...(sandbox.window.MOSPORT_PREGAME_PINS || {}) };
+}
+function firstDifference(a, b, at = '') {
+  if (Object.is(a, b)) return null;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return at || '(root)';
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const d = firstDifference(a[k], b[k], at ? at + '.' + k : k);
+    if (d) return d;
+  }
+  return null;
+}
+function rebuildAnalysis(raw, game, { final, box, pin, catalog, verifiedFinals }) {
   const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
+  const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
   const T = require('./nba-analysis.js');
-  const { isDeepStrictEqual } = require('node:util');
+  const fail = reason => ({ reason });
+  const env = { schema: PA.SCHEMA, nbaGameId: game.id, away: game.away, home: game.home, tipoffAt: game.tipoff,
+    origin: 'TEMPLATE_V1', authority: PA.AUTHORITY, pregame: null, postgame: null };
+  const g = { nbaGameId: game.id, away: game.away, home: game.home, tipoffAt: game.tipoff };
+  const prior = ['away', 'home'].map(side => T.previousScheduledGame({ tipoff: game.tipoff }, game[side], catalog.games)).filter(Boolean);
+  const ctx = {
+    scheduleUrls: catalog.sources.map(x => x.url),
+    priorFinalUrls: prior.map(row => verifiedFinals.get(row[0])).filter(Boolean).flatMap(f => [f.confirmations && f.confirmations.nba && f.confirmations.nba.url, f.officialUrl].filter(Boolean))
+  };
+  const src = s => {
+    const url = s && typeof s === 'object' ? PA.builtUrl(s, g, ctx) : null;
+    if (!url) throw Object.assign(Error('SOURCE_URL_NOT_BUILT'), { code: 'SOURCE_URL_NOT_BUILT' });
+    return { label: s.label, url, observedAt: String(s.observedAt) };
+  };
+  const int = v => Number.isSafeInteger(v) && v >= 0;
+  const wl = r => (r && int(r.wins) && int(r.losses) ? { wins: r.wins, losses: r.losses } : undefined);
+  function teamFacts(f) {
+    const o = {};
+    if (!f || typeof f !== 'object') return o;
+    for (const k of ['wins', 'losses', 'confRank', 'restDays']) if (int(f[k])) o[k] = f[k];
+    if (typeof f.gamesBack === 'number' && Number.isFinite(f.gamesBack)) o.gamesBack = f.gamesBack;
+    if (f.conference === 'East' || f.conference === 'West') o.conference = f.conference;
+    if (f.streak && (f.streak.type === 'W' || f.streak.type === 'L') && int(f.streak.count)) o.streak = { type: f.streak.type, count: f.streak.count };
+    for (const k of ['lastTen', 'homeRecord', 'roadRecord']) if (wl(f[k])) o[k] = wl(f[k]);
+    if (typeof f.backToBack === 'boolean') o.backToBack = f.backToBack;
+    return o;
+  }
+  try {
+    if (raw.pregame !== null) {
+      if (!pin || pin !== C.sha256(C.canonical({ ...raw, postgame: null }))) return fail('PREGAME_NOT_PINNED');
+      const P = raw.pregame;
+      const facts = { away: teamFacts(P.facts && P.facts.away), home: teamFacts(P.facts && P.facts.home) };
+      if (P.facts && P.facts.venue && typeof P.facts.venue.name === 'string' && typeof P.facts.venue.city === 'string')
+        facts.venue = { name: P.facts.venue.name, city: P.facts.venue.city };
+      let prediction = null;
+      const R = P.researchPrediction;
+      if (R) {
+        const inputs = { away: R.inputs && R.inputs.away === null ? null : wl(R.inputs && R.inputs.away) || null,
+          home: R.inputs && R.inputs.home === null ? null : wl(R.inputs && R.inputs.home) || null };
+        const pick = R.abstainReason === 'SOURCE_CONFLICT' ? { pick: null, reason: 'SOURCE_CONFLICT' } : PA.seasonRecordPick(inputs.away, inputs.home, g);
+        prediction = { label: { en: 'Research prediction', zh: '研究預測' }, rule: 'season-record@1', pick: pick.pick, abstainReason: pick.reason, inputs,
+          baseline: { rule: 'home-court@1', pick: R.baseline && R.baseline.pick === game.home ? game.home : null },
+          lockedAt: String(R.lockedAt), evidence: src(R.evidence) };
+      }
+      const block = { frozenAt: String(P.frozenAt), sources: (Array.isArray(P.sources) ? P.sources : []).map(src), facts, researchPrediction: prediction };
+      env.pregame = { ...block, sentences: T.renderPregameSentences({ ...block, away: game.away, home: game.home }) };
+    }
+    if (raw.postgame !== null) {
+      if (!final || !box) return fail('FINAL_OR_BOX_MISSING');
+      const boxSrc = { label: 'NBA box score', url: box.officialUrl, observedAt: box.observedAt };
+      const sources = [src(boxSrc)];
+      const espn = final.confirmations && final.confirmations.espn;
+      if (espn && espn.url) sources.push(src({ label: 'ESPN scoreboard', url: espn.url, observedAt: espn.observedAt }));
+      const block = { generatedAt: String(raw.postgame && raw.postgame.generatedAt), receiptRef: final.receiptRef, sources,
+        ...T.postgameFacts(box, final, env.pregame) };
+      env.postgame = { ...block, sentences: T.renderPostgameSentences({ ...block, away: game.away, home: game.home }) };
+    }
+  } catch (e) { return fail(e.code || 'NOT_REBUILDABLE'); }
+  const diff = firstDifference(JSON.parse(C.canonical(env)), JSON.parse(C.canonical(raw)));
+  if (diff) return fail('NOT_REBUILDABLE: ' + diff);
+  return { doc: env };
+}
+function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { pregamePins = loadPregamePins(), catalog } = {}) {
+  const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
+  catalog = catalog || JSON.parse(read('data/nba-season-2026-27.json'));
   const files = new Map(), index = {}, withheld = {};
   if (!fs.existsSync(dir)) return { files, index, withheld };
   const opts = { now, isTeam: code => teams.has(code) };
@@ -428,44 +511,23 @@ function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}) {
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024) { withheld[name] = 'NOT_REGULAR_FILE'; continue; }
     let raw;
     try { raw = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { withheld[name] = 'JSON'; continue; }
-    if (raw && raw.origin === 'EDITORIAL') { withheld[name] = 'EDITORIAL_NOT_PUBLIC'; continue; }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { withheld[name] = 'SHAPE'; continue; }
+    if (raw.origin === 'EDITORIAL') { withheld[name] = 'EDITORIAL_NOT_PUBLIC'; continue; }
     const game = games.get(id);
-    if (!raw || raw.nbaGameId !== id || !game || raw.away !== game.away || raw.home !== game.home || Date.parse(raw.tipoffAt) !== Date.parse(game.tipoff)) {
-      withheld[name] = 'GAME_MISMATCH'; continue;
-    }
-    const drop = (block, reason) => { raw = { ...raw, [block]: null }; withheld[name + '#' + block] = reason; };
-    const env = { away: raw.away, home: raw.home };
-    // 1. Schema, timing, links, wording.
-    const first = PA.publishable(raw, opts);
-    if (!first.file) { withheld[name] = (first.problems[0] && first.problems[0].code) || 'INVALID'; continue; }
-    for (const problem of first.problems) withheld[name + '#' + problem.path] = problem.code;
-    raw = first.file;
-    // 2. Pregame copy is exactly the template rendering of its frozen facts.
-    if (raw.pregame && !isDeepStrictEqual(raw.pregame.sentences, T.renderPregameSentences({ ...raw.pregame, ...env })))
-      drop('pregame', 'PREGAME_SENTENCES_NOT_TEMPLATE');
-    // 3. Postgame facts, check and copy recomputed from the verified result and official box.
-    const post = raw.postgame;
-    if (post) {
-      const final = verifiedFinals.get(id), box = gameBoxes[id];
-      if (!final || post.receiptRef !== final.receiptRef) drop('postgame', 'FINAL_MISMATCH');
-      else if (!box) drop('postgame', 'BOX_MISSING');
-      else {
-        const expected = T.postgameFacts(box, final, raw.pregame);
-        if (!isDeepStrictEqual(post.facts, expected.facts)) drop('postgame', 'FACTS_NOT_FROM_VERIFIED_BOX');
-        else if (!isDeepStrictEqual(post.predictionCheck, expected.predictionCheck)) drop('postgame', 'CHECK_NOT_RECOMPUTED');
-        else if (!isDeepStrictEqual(post.sentences, T.renderPostgameSentences({ ...post, ...env }))) drop('postgame', 'POSTGAME_SENTENCES_NOT_TEMPLATE');
-      }
-    }
-    // 4. Judge what is left once more (a withheld pregame leaves no prediction to score).
-    const out = PA.publishable(raw, opts);
-    if (!out.file) { if (!withheld[name + '#pregame'] && !withheld[name + '#postgame']) withheld[name] = 'INVALID'; continue; }
-    for (const problem of out.problems) withheld[name + '#' + problem.path] = withheld[name + '#' + problem.path] || problem.code;
-    files.set('data/analysis/' + name, Buffer.from(JSON.stringify(out.file, null, 2) + '\n'));
-    index[id] = { pregame: out.pregame, postgame: out.postgame };
+    if (raw.nbaGameId !== id || !game) { withheld[name] = 'GAME_MISMATCH'; continue; }
+    if (!('pregame' in raw) || !('postgame' in raw)) { withheld[name] = 'SHAPE'; continue; }
+    const out = rebuildAnalysis(raw, game, { final: verifiedFinals.get(id), box: gameBoxes[id], pin: pregamePins[id], catalog, verifiedFinals });
+    if (!out.doc) { withheld[name] = out.reason; continue; }
+    // The rebuilt object must also pass every public check (timing, wording, links).
+    const v = PA.validate(out.doc, opts);
+    const problems = [...v.envelope, ...v.pregame, ...v.postgame];
+    if (problems.length) { withheld[name] = problems[0].code; continue; }
+    files.set('data/analysis/' + name, Buffer.from(JSON.stringify(out.doc, null, 2) + '\n'));
+    index[id] = { pregame: out.doc.pregame !== null, postgame: out.doc.postgame !== null };
   }
   return { files, index, withheld };
 }
-function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR } = {}) {
+function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null } = {}) {
   const destination = path.resolve(outDir);
   if (destination === sourceRoot || destination === root || destination.startsWith(sourceRoot+path.sep))
     throw Error('UNSAFE_OUTPUT');
@@ -481,7 +543,8 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const dailyFiles = dailyGate();
   const releasedGames = new Map([...editions, ...season.seasonEditions].map(e => [e.id, e]));
   const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
-    new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes) : { files: new Map(), index: null, withheld: {} };
+    new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes,
+    { pregamePins: pregamePins || loadPregamePins() }) : { files: new Map(), index: null, withheld: {} };
   const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output
@@ -548,4 +611,4 @@ if (require.main === module) {
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }
 }
-module.exports = { build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };
+module.exports = { build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, ALLOW, GAME_ID, PUBLIC_ANALYSIS };

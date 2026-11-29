@@ -21,16 +21,20 @@
      record is named in plain text with its time, never linked. */
   /* Display text comes only from the canonical table in public-analysis.js (never the raw label).
      A source the table does not know renders nothing. Private Mosport-NBA records are plain text. */
-  function kind(s) { return root.MOSPORT_PUBLIC_ANALYSIS.sourceKind(s); }
-  function internal(s) { var k = kind(s); return !!(k && k.internal); }
-  function sourceRef(c, s) {
-    var k = kind(s);
+  /* game = the view model (nbaGameId, away, home, tipoffAt). The href is the fixed builder's URL for this kind and
+     game (public-analysis.js sourceKind/builtUrl), never the recorded string; a source the builder does not
+     reproduce is not shown. Display text comes only from the kind table. */
+  function kind(s, game) { return root.MOSPORT_PUBLIC_ANALYSIS.sourceKind(s, game); }
+  function internal(s, game) { var k = kind(s, game); return !!(k && k.internal); }
+  function sourceRef(c, s, game) {
+    var k = kind(s, game);
     if (!k) return '';
-    if (k.internal) return '<span class="pa-internal">' + c.esc(k[c.lang === 'zh' ? 'zh' : 'en']) + '</span>';
-    return '<a class="source" href="' + c.esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + c.esc(k[c.lang === 'zh' ? 'zh' : 'en']) + ' ↗</a>';
+    var label = c.esc(k[c.lang === 'zh' ? 'zh' : 'en']);
+    if (!k.href) return '<span class="pa-internal">' + label + '</span>';
+    return '<a class="source" href="' + c.esc(k.href) + '" target="_blank" rel="noopener noreferrer">' + label + ' ↗</a>';
   }
-  function sourceLinks(c, list) {
-    return list.filter(kind).map(function (s) { return sourceRef(c, s) + ' · ' + time(c, s.observedAt); }).join('<br>');
+  function sourceLinks(c, list, game) {
+    return list.filter(function (s) { return kind(s, game); }).map(function (s) { return sourceRef(c, s, game) + ' · ' + time(c, s.observedAt); }).join('<br>');
   }
   function lines(c, list, id) {
     if (!list.length) return '';
@@ -103,8 +107,8 @@
       '<p class="pa-rule">' + tr(c, 'Rule: the team with the better season record gets the pick. Level or missing records abstain.',
         '規則：本季戰績較佳的一隊得到這一票；戰績相同或缺漏則棄權。') + '</p>' +
       '<p class="pa-baseline">' + baselineText(c, p.baseline.pick) + '</p>' +
-      '<p class="pa-meta">' + tr(c, 'Locked ', '鎖定 ') + time(c, p.lockedAt) + ' · ' + sourceRef(c, p.evidence) +
-        (internal(p.evidence) ? ' · ' + time(c, p.evidence.observedAt) : '') + '</p>' +
+      '<p class="pa-meta">' + tr(c, 'Locked ', '鎖定 ') + time(c, p.lockedAt) + ' · ' + sourceRef(c, p.evidence, vm) +
+        (internal(p.evidence, vm) ? ' · ' + time(c, p.evidence.observedAt) : '') + '</p>' +
       '<p class="pa-meta">' + tr(c, 'A fixed research rule, kept apart from the MOSPORT World read.', '固定研究規則，與 MOSPORT World 判讀分開。') + '</p></aside>';
   }
 
@@ -118,7 +122,7 @@
     return '<section class="pa-card pa-pregame" id="analysis-pregame" aria-labelledby="pa-pre-h"><div class="pa-head"><h2 id="pa-pre-h">' +
       tr(c, 'Pregame', '賽前看點') + '</h2><p class="pa-meta">' + tr(c, 'Frozen ', '凍結於 ') + time(c, pre.frozenAt) + '</p></div>' +
       facts + venue + lines(c, pre.sentences, 'pa-pre-lines') + predictionCard(c, vm) +
-      '<p class="pa-sources">' + sourceLinks(c, pre.sources) + '</p></section>';
+      '<p class="pa-sources">' + sourceLinks(c, pre.sources, vm) + '</p></section>';
   }
 
   var CHECK = {
@@ -167,7 +171,7 @@
       '<h2 id="pa-rv-h">' + finalLine(c, vm) + '</h2><p class="pa-meta">' + c.T('final') + ' · ' + tr(c, 'Written ', '產生於 ') + time(c, post.generatedAt) + '</p>' +
       (facts.length ? '<dl class="pa-dl">' + facts.join('') + '</dl>' : '') + lines(c, post.sentences, 'pa-post-lines') + '</header>' +
       diffs + checkBlock(c, vm) + (links || '') +
-      '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources) + '</footer></article>';
+      '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources, vm) + '</footer></article>';
   }
   /* Today card chips (labels inside the card link, which opens the match page). flags come from the build's validated index. */
   function chips(c, flags) {

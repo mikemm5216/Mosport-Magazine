@@ -188,7 +188,18 @@ const visibleText = (page, sel) => page.evaluate((s) => [...document.querySelect
     const { ctx, page } = await open(browser, 'index.html?lang=en&theme=dark', 1440, 900);
     for (const sel of ['.topbar .tb-nav a[href^="schedule.html"]', '.topbar .tb-nav a[href^="review.html"]', 'BACK_TO_INDEX', '.lead .cta']) {
       // Review is on the Reader V3 shell (header.nav, no classic topbar): leave it by URL with the same query.
-      if (sel === 'BACK_TO_INDEX') { await page.goto(page.url().replace('/review.html', '/index.html')); await page.locator('.topbar .tb-nav').waitFor({ state: 'visible' }); continue; }
+      if (sel === 'BACK_TO_INDEX') {
+        // Real link on the V3 review header: Today keeps the reader's language and theme.
+        const reviewUrl = page.url();
+        const today = page.locator('header.nav nav a').first();
+        await Promise.all([page.waitForURL(await today.evaluate(el => el.href), { waitUntil: 'load' }), today.click()]);
+        await page.locator('header.nav').waitFor({ state: 'visible' });
+        const t = await page.evaluate(() => [document.documentElement.lang, document.documentElement.dataset.theme]);
+        check('nav keeps en + dark: Review V3 header Today link', t[0] === 'en' && t[1] === 'dark', t.join(','));
+        await page.goto(reviewUrl.replace('/review.html', '/index.html'));
+        await page.locator('.topbar .tb-nav').waitFor({ state: 'visible' });
+        continue;
+      }
       const link = page.locator(sel);
       const destination = await link.evaluate(el => el.href);
       await Promise.all([page.waitForURL(destination, { waitUntil: 'load' }), link.click()]);

@@ -11,13 +11,13 @@
     "frozenAt": "2026-11-28T22:00:00.000Z",
     "sources": [
       {
-        "label": "NBA standings",
-        "url": "https://www.nba.com/standings",
+        "label": "Official standings cross-check",
+        "url": "https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular%20Season",
         "observedAt": "2026-11-28T21:55:00.000Z"
       },
       {
-        "label": "ESPN standings",
-        "url": "https://www.espn.com/nba/standings",
+        "label": "Official standings cross-check",
+        "url": "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027",
         "observedAt": "2026-11-28T21:56:00.000Z"
       }
     ],
@@ -55,8 +55,8 @@
       },
       "lockedAt": "2026-11-28T21:50:00.000Z",
       "evidence": {
-        "label": "NBA standings",
-        "url": "https://www.nba.com/standings",
+        "label": "Official standings cross-check",
+        "url": "https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular%20Season",
         "observedAt": "2026-11-28T21:55:00.000Z"
       }
     },

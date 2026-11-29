@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Live-shaped pregame generated with DATA scripts/nba-analysis.js (9446af5) research()+pregameDocument(): sources observed, then locked. Fixture records; never copy into site/data/analysis/.",
+  "_fixture": "TEST ONLY. Live-shaped pregame generated with DATA scripts/nba-analysis.js research()+pregameDocument() using the live source kinds (NBA game page, ESPN scoreboard): sources observed, then locked. Fixture records; never copy into site/data/analysis/.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600301",
   "away": "PHI",
@@ -11,8 +11,8 @@
     "frozenAt": "2026-11-28T22:00:03.010Z",
     "sources": [
       {
-        "label": "NBA scoreboard",
-        "url": "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json",
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phi-vs-hou-0022600301",
         "observedAt": "2026-11-28T22:00:01.120Z"
       },
       {
@@ -55,8 +55,8 @@
       },
       "lockedAt": "2026-11-28T22:00:03.010Z",
       "evidence": {
-        "label": "NBA scoreboard",
-        "url": "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json",
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phi-vs-hou-0022600301",
         "observedAt": "2026-11-28T22:00:01.120Z"
       }
     },

@@ -21,7 +21,12 @@ test('public analysis renders only from valid data, labelled, without percent, i
   fs.mkdirSync(src);
   for (const [name, id] of [['full-0022600301.json', '0022600301'], ['postgame-only-0022600300.json', '0022600300'], ['abstain-0022600299.json', '0022600299'], ['real-0022600274.json', '0022600274']])
     fs.writeFileSync(path.join(src, id + '.json'), JSON.stringify(fx(name)));
-  execFileSync(process.execPath, [path.resolve(__dirname, '../../scripts/build-public-release.js'), out, '--reader-v3-home', '--analysis-dir', src]);
+  // Synthetic pregames carry their own pins here (in production DATA commits them to result-pins.js).
+  const { build, loadPregamePins } = require('../../scripts/build-public-release.js');
+  const C = require('../../site/js/contracts/contracts.js');
+  const pins = loadPregamePins();
+  for (const n of fs.readdirSync(src)) { const r = JSON.parse(fs.readFileSync(path.join(src, n))); if (r.pregame) pins[r.nbaGameId] = C.sha256(C.canonical({ ...r, postgame: null })); }
+  build(out, { readerV3Home: true, analysisDir: src, pregamePins: pins });
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
