@@ -174,3 +174,28 @@ test('a 10-final, 7-game slate still fits Threads and keeps the shared ISO marke
   assert.match(copy.threads, /MOSPORT daily report · 2026-11-29/);
   assert.match(copy.instagram, /MOSPORT daily report · 2026-11-29/);
 });
+
+test('checkPublish allows a generated JPEG report and rejects a PNG path', () => {
+  const ok = {
+    schema: 'mosport-media/daily-report-run@1',
+    leagueDay: '2026-11-29',
+    publish: true,
+    publishFiles: [
+      'site/data/daily/2026-11-29.json',
+      'site/data/daily/2026-11-29-ig.jpg',
+      'site/data/daily/index.json'
+    ]
+  };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-publish-'));
+  try {
+    const okPath = path.join(tmp, 'ok.json');
+    fs.writeFileSync(okPath, JSON.stringify(ok));
+    assert.equal(R.checkPublish(okPath, 'base').code, 0);
+    const bad = { ...ok, publishFiles: ['site/data/daily/2026-11-29.json', 'site/data/daily/2026-11-29-ig.png', 'site/data/daily/index.json'] };
+    const badPath = path.join(tmp, 'bad.json');
+    fs.writeFileSync(badPath, JSON.stringify(bad));
+    assert.throws(() => R.checkPublish(badPath, 'base'), err => err.code === 'PUBLISH_PATH_NOT_ALLOWED');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

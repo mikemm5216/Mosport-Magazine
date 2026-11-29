@@ -201,7 +201,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
           trusted="$RUNNER_TEMP/trusted/scripts"
           paths=$(git apply --numstat --binary -z "$in/data.patch" | tr '\0' '\n' | awk -F'\t' 'NF==3{print $3} NF!=3 && $0!=""{print "BAD_NUMSTAT"}')
-          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/daily/index\.json|site/data/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.png))$' || [ $? = 1 ]; })
+          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/daily/index\.json|site/data/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg))$' || [ $? = 1 ]; })
           [ -n "$paths" ] && [ -z "$bad" ] || { echo "PATCH_PATHS_NOT_ALLOWED:"; echo "$bad"; exit 1; }
           git apply --index --binary "$in/data.patch"
           node "$trusted/nba-daily-report.js" --check-publish "$in/report.json" --publish-base "$BASE"

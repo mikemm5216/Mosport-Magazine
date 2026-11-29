@@ -393,7 +393,7 @@ function checkPublish(reportPath, base) {
     throw new Blocked('PUBLISH_REPORT_INVALID');
   const allowed = new Set(run.publishFiles);
   // validated by the workflow path allowlist too
-  if (![...allowed].every(f => /^site\/data\/daily\/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.png)$/.test(f) || f === 'site/data/daily/index.json'))
+  if (![...allowed].every(f => /^site\/data\/daily\/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg)$/.test(f) || f === 'site/data/daily/index.json'))
     throw new Blocked('PUBLISH_PATH_NOT_ALLOWED');
   console.log('PUBLISH_CHECK_OK base=' + (base || '') + ' files=' + run.publishFiles.length);
   return { code: 0 };
@@ -424,7 +424,7 @@ module.exports = {
   useSiteRoot, buildReport, writeReport, alreadySame, qualifyingFinals, tonightSlate,
   buildCopy, defaultFinalsDay, addEtDays, etDate, pageUrl, SCHEMA, INDEX_SCHEMA,
   emptyIndex, main, Blocked, RECEIPT_PREFIX, officialUrl, cardRel, reportRel, sha256,
-  prTitle, prBody
+  prTitle, prBody, checkPublish
 };
 
 if (require.main === module) {

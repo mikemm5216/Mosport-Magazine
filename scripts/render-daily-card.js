@@ -80,7 +80,7 @@ li .t{color:#DCEAFF;font-family:Barlow;font-weight:700}
 <h2>Tonight</h2>
 <ol>${slate || '<li class="slate"><span>None listed</span><span></span></li>'}</ol>
 <div class="note">Facts only. Official NBA result agreed by ESPN. No analysis.</div>
-<div class="foot"><div class="url">mosport.app/daily</div><div>Source: NBA.com · ESPN</div></div>
+<div class="foot"><div class="url">mosport.app/daily.html</div><div>Source: NBA.com · ESPN</div></div>
 </div></body></html>`;
 }
 
