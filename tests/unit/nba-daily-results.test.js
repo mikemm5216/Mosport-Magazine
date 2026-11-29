@@ -1,0 +1,243 @@
+'use strict';
+/* scripts/nba-daily-results.js: pregame capture and two-source FINAL gates, offline with fixtures. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const D = require('../../scripts/nba-daily-results.js');
+const C = require('../../site/js/contracts/contracts.js');
+
+const SITE = path.join(__dirname, '../../site');
+// Fixture day precedes the automation start; tests opt in explicitly (the floor has its own test).
+const R = (day, o) => D.results(day, Object.assign({ fromDay: '0000-00-00' }, o));
+const ID = '0022600297', DAY = '2026-11-28', TIP = '2026-11-28T22:00:00Z';
+
+function scratchSite() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-daily-'));
+  for (const rel of ['js/teams.nba.js', 'js/data/result-pins.js', 'data/nba-season-2026-27.json', 'data/nba-game-boxes.json']) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.copyFileSync(path.join(SITE, rel), path.join(dir, rel));
+    fs.chmodSync(path.join(dir, rel), 0o644);   // the workflow keeps the real data read-only during tests
+  }
+  fs.mkdirSync(path.join(dir, 'data/schedules'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'data/results'), { recursive: true });
+  D.useSiteRoot(dir);
+  return dir;
+}
+const page = props => '<html><script id="__NEXT_DATA__" type="application/json">' +
+  JSON.stringify({ props: { pageProps: props } }) + '</script></html>';
+function team(code, score, periods, numbers) {
+  // Shooting chosen so 2*FGM + 3PM + FTM equals the points.
+  const ftm = 10 + (score % 2), tpm = 10, fgm = (score - ftm - tpm) / 2;
+  return {
+    teamTricode: code, score, periods: periods.map((s, i) => ({ period: numbers ? numbers[i] : i + 1, score: s })),
+    statistics: { fieldGoalsMade: fgm, fieldGoalsAttempted: fgm + 40, threePointersMade: tpm, threePointersAttempted: 30,
+      freeThrowsMade: ftm, freeThrowsAttempted: 14, reboundsTotal: 44, assists: 25, points: score }
+  };
+}
+function world(o = {}) {
+  const status = o.status ?? 3;
+  const away = o.away ?? 116, home = o.home ?? 91;
+  const card = { gameId: ID, gameStatus: status, gameTimeUtc: o.cardTip ?? TIP,
+    awayTeam: { teamTricode: 'ORL', score: away }, homeTeam: { teamTricode: 'WAS', score: home } };
+  const listing = page({ selectedDate: o.selectedDate ?? DAY, gameCardFeed: { nextPageToken: null, modules: [{ cards: [{ cardData: card }] }] } });
+  const game = { gameId: ID, gameStatus: o.boxStatus ?? status, gameTimeUTC: TIP,
+    awayTeam: team('ORL', away, o.awayPeriods ?? [30, 28, 30, 28], o.awayPeriodNumbers), homeTeam: team('WAS', home, [21, 17, 30, 23]) };
+  const espn = JSON.stringify({ events: [{ id: '401910046', date: o.espnTip ?? '2026-11-28T22:00Z',
+    status: { type: { name: o.espnFinal === false ? 'STATUS_IN_PROGRESS' : 'STATUS_FINAL', completed: o.espnFinal !== false } },
+    competitions: [{ competitors: [
+      { homeAway: 'home', team: { abbreviation: 'WSH' }, score: String(o.espnHome ?? home) },
+      { homeAway: 'away', team: { abbreviation: 'ORL' }, score: String(away) }] }] }] });
+  const routes = {
+    ['https://www.nba.com/games?date=' + DAY]: listing,
+    ['https://www.nba.com/game/orl-vs-was-' + ID]: page({ game }),
+    ['https://www.nba.com/game/' + ID + '/box-score']: page({ game }),
+    'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261128&limit=200': espn
+  };
+  return async url => {
+    const body = routes[url];
+    return { status: body === undefined ? 404 : 200, arrayBuffer: async () => Buffer.from(body ?? 'missing') };
+  };
+}
+function clock(start) { let t = Date.parse(start); return () => new Date(t += 1000).toISOString(); }
+
+async function capturePregame(dir) {
+  const r = await D.pregame(DAY, { fetchImpl: world({ status: 1 }), now: clock('2026-11-28T12:00:00Z') });
+  assert.equal(r.games[0].state, 'CAPTURED', JSON.stringify(r.games[0]));
+  assert.deepEqual(D.apply(r), ['data/schedules/' + ID + '.json']);
+  return JSON.parse(fs.readFileSync(path.join(dir, 'data/schedules', ID + '.json'), 'utf8'));
+}
+
+test('pregame saves a real pre-tipoff observation that passes the schedule contract', async () => {
+  const dir = scratchSite();
+  const entry = await capturePregame(dir);
+  assert.equal(entry.validUntil, TIP);
+  assert.equal(entry.source.originalUrl, 'https://www.nba.com/game/orl-vs-was-' + ID);
+  assert.ok(Date.parse(entry.source.observedAt) < Date.parse(TIP));
+  assert.deepEqual(C.validateSchedule(entry, { now: '2026-11-28T12:05:00Z' }), []);
+  const again = await D.pregame(DAY, { fetchImpl: world({ status: 1 }), now: clock('2026-11-28T13:00:00Z') });
+  assert.equal(again.games[0].state, 'ALREADY_SAVED');
+});
+
+test('pregame refuses to save within ten minutes of tip-off or after it', async () => {
+  scratchSite();
+  const r = await D.pregame(DAY, { fetchImpl: world({ status: 1 }), now: clock('2026-11-28T21:55:00Z') });
+  assert.equal(r.games[0].state, 'BLOCKED');
+  assert.match(r.games[0].reason, /TOO_CLOSE_TO_TIPOFF/);
+  assert.deepEqual(D.apply(r), []);
+});
+
+test('two-source FINAL writes result, pin and box that the public validators accept', async () => {
+  const dir = scratchSite();
+  const entry = await capturePregame(dir);
+  const r = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
+  const row = r.games[0];
+  assert.equal(row.state, 'VERIFIED', JSON.stringify(row));
+  assert.equal(row.write.result.receiptRef, D.RECEIPT_PREFIX + ID + '-R1');
+  D.apply(r);
+  const pinsPath = path.join(dir, 'js/data/result-pins.js');
+  delete require.cache[require.resolve(pinsPath)];
+  const pins = require(pinsPath);
+  const result = JSON.parse(fs.readFileSync(path.join(dir, 'data/results', ID + '.json'), 'utf8'));
+  const boxes = JSON.parse(fs.readFileSync(path.join(dir, 'data/nba-game-boxes.json'), 'utf8'));
+  assert.equal(Object.keys(pins).length, 5);
+  assert.deepEqual(C.validateGameResult(result, entry, pins[ID], '2026-11-29T03:00:00Z'), []);
+  assert.deepEqual(C.validateGameBox(boxes[ID], result, '2026-11-29T03:00:00Z'), []);
+  const rerun = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T03:00:00Z') });
+  assert.equal(rerun.games[0].state, 'ALREADY_PINNED');
+});
+
+const blocked = [
+  ['no pregame observation', {}, /PREGAME_SCHEDULE_MISSING/, false],
+  ['ESPN score disagrees', { espnHome: 92 }, /SCORE_MISMATCH/, true],
+  ['ESPN not final', { espnFinal: false }, /ESPN_NOT_FINAL/, true],
+  ['ESPN tip-off instant differs', { espnTip: '2026-11-28T22:30Z' }, /ESPN_GAME_MISSING_OR_CONFLICTING/, true],
+  ['NBA box page not final', { boxStatus: 2 }, /OFFICIAL_GAME_NOT_FINAL/, true],
+  ['periods do not sum to the score', { awayPeriods: [30, 28, 30, 27] }, /BOX_PERIODS_DO_NOT_SUM/, true],
+  ['periods out of order', { awayPeriodNumbers: [1, 3, 2, 4] }, /BOX_PERIODS_OUT_OF_ORDER/, true],
+  ['teams report different period counts', { awayPeriods: [30, 28, 30, 20, 8] }, /BOX_PERIOD_COUNT_MISMATCH/, true]
+];
+for (const [name, opts, reason, withPregame] of blocked) {
+  test('results fail closed: ' + name, async () => {
+    const dir = scratchSite();
+    if (withPregame) await capturePregame(dir);
+    const r = await R(DAY, { fetchImpl: world(opts), now: clock('2026-11-29T02:00:00Z') });
+    assert.equal(r.games[0].state, 'BLOCKED');
+    assert.match(r.games[0].reason, reason);
+    assert.deepEqual(D.apply(r), []);
+    assert.equal(fs.existsSync(path.join(dir, 'data/results', ID + '.json')), false);
+  });
+}
+
+test('a listing for another date or a non-200 source stops the run', async () => {
+  scratchSite();
+  await assert.rejects(R(DAY, { fetchImpl: world({ selectedDate: '2026-11-27' }), now: clock('2026-11-29T02:00:00Z') }), /LISTING_DATE_MISMATCH/);
+  await assert.rejects(R('2026-11-30', { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }), /SOURCE_HTTP_404/);
+});
+
+test('results never accept a game that is not final yet', async () => {
+  const dir = scratchSite();
+  await capturePregame(dir);
+  const r = await R(DAY, { fetchImpl: world({ status: 2 }), now: clock('2026-11-28T23:00:00Z') });
+  assert.equal(r.games[0].state, 'NOT_FINAL_YET');
+});
+
+test('a season-catalog row saved as the game file never counts as a pregame observation', async () => {
+  const dir = scratchSite();
+  const game = { gameId: ID, away: 'ORL', home: 'WAS', status: 'SCHEDULED', tipoff: TIP };
+  const url = 'https://www.nba.com/wizards/schedule', observedAt = '2026-11-29T01:00:00.000Z'; // after tip-off
+  const season = { schema: C.SCHEMAS.seasonSchedule, mode: 'LIVE', game, source: {
+    schema: C.SCHEMAS.source, id: 'NBA-SEASON-' + ID, kind: 'OFFICIAL_FACT', originalUrl: url, publisher: 'NBA', observedAt,
+    rightsStatus: 'LINK_ONLY', accessMethod: 'OFFICIAL_PAGE', contentFingerprint: C.sha256(C.canonical({ game, originalUrl: url, observedAt })),
+    language: 'en', verificationState: 'CONFIRMED', demo: false } };
+  assert.deepEqual(C.validateSchedule(season, { now: '2026-11-29T02:00:00Z' }), []);
+  fs.writeFileSync(path.join(dir, 'data/schedules', ID + '.json'), JSON.stringify(season));
+  const r = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
+  assert.equal(r.games[0].state, 'BLOCKED');
+  assert.match(r.games[0].reason, /PREGAME_SCHEDULE_NOT_PER_GAME_PREGAME/);
+  assert.deepEqual(D.apply(r), []);
+});
+
+test('the box read must strictly follow the listing read', async () => {
+  const dir = scratchSite();
+  await capturePregame(dir);
+  const frozen = () => '2026-11-29T02:00:00.000Z';
+  const r = await R(DAY, { fetchImpl: world(), now: frozen });
+  assert.equal(r.games[0].state, 'BLOCKED');
+  assert.match(r.games[0].reason, /BOX_MUST_FOLLOW_LISTING/);
+});
+
+test('a bot branch pin file is accepted only as append-only pin lines in the exact written form', async () => {
+  const dir = scratchSite();
+  const pinsPath = path.join(dir, 'js/data/result-pins.js');
+  const base = fs.readFileSync(pinsPath, 'utf8');
+  await capturePregame(dir);
+  D.apply(await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
+  const written = fs.readFileSync(pinsPath, 'utf8');
+  assert.deepEqual(D.checkPinsAppendOnly(base, written), [ID]);
+  assert.deepEqual(D.checkPinsAppendOnly(base, base), []);
+  const evil = written.replace("receiptRef: 'MAG-AUTO-" + ID + "-R1' })", "receiptRef: 'MAG-AUTO-" + ID + "-R1' }), x: require('child_process')");
+  assert.throws(() => D.checkPinsAppendOnly(base, evil), /PIN_FILE_NOT_APPEND_ONLY/);
+  const edited = written.replace("'0022600051': Object.freeze({ digest: '3", "'0022600051': Object.freeze({ digest: '4");
+  assert.throws(() => D.checkPinsAppendOnly(base, edited), /PIN_FILE_NOT_APPEND_ONLY/);
+  const prefixed = '/* x */ ' + written;
+  assert.throws(() => D.checkPinsAppendOnly(base, prefixed), /PIN_FILE_NOT_APPEND_ONLY/);
+});
+
+test('a result carried by a resumed bot branch is re-verified and a tampered one is refused', async () => {
+  const dir = scratchSite();
+  await capturePregame(dir);
+  D.apply(await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
+  const ok = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T05:00:00Z'), recheck: new Set([ID]) });
+  assert.equal(ok.games[0].state, 'RECHECKED', JSON.stringify(ok.games[0]));
+  // Sources now disagree with the carried file (e.g. it was edited): refused.
+  const bad = await R(DAY, { fetchImpl: world({ away: 117, awayPeriods: [30, 28, 30, 29] }), now: clock('2026-11-29T05:00:00Z'), recheck: new Set([ID]) });
+  assert.equal(bad.games[0].state, 'BLOCKED');
+  assert.match(bad.games[0].reason, /CARRIED_RESULT_MISMATCH/);
+  const skip = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T05:00:00Z'), recheck: new Set(['0022600999']), recheckOnly: true });
+  assert.equal(skip.games[0].state, 'SKIPPED_RECHECK_ONLY');
+});
+
+test('days before the automation start stay schedule-only (no backfill)', async () => {
+  const dir = scratchSite();
+  await capturePregame(dir);
+  assert.ok(DAY < D.RESULTS_FROM_DAY);
+  const r = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
+  assert.equal(r.games[0].state, 'BEFORE_AUTOMATION_START');
+  assert.equal(D.apply(r).length, 0);
+});
+
+test('games already in an open bot PR are not produced twice; results wait for the pregame merge', async () => {
+  scratchSite();
+  const p = await D.pregame(DAY, { fetchImpl: world({ status: 1 }), now: clock('2026-11-28T12:00:00Z'), pendingSchedules: new Set([ID]) });
+  assert.equal(p.games[0].state, 'PENDING_IN_OPEN_PR');
+  const w = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z'), pendingSchedules: new Set([ID]) });
+  assert.equal(w.games[0].state, 'WAITING_PREGAME_MERGE');
+  const q = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z'), pendingResults: new Set([ID]) });
+  assert.equal(q.games[0].state, 'PENDING_IN_OPEN_PR');
+  assert.equal(D.apply(w).length + D.apply(q).length, 0);
+});
+
+test('the publish job accepts only the exact files this run reported, as additions', async () => {
+  const dir = scratchSite();
+  const read = rel => fs.readFileSync(path.join(dir, rel), 'utf8');
+  const baseBoxes = read('data/nba-game-boxes.json'), basePins = read('js/data/result-pins.js');
+  // Results-only state: the pregame file is treated as already on main.
+  await capturePregame(dir);
+  const written = D.apply(await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
+  const newBoxes = read('data/nba-game-boxes.json'), newPins = read('js/data/result-pins.js');
+  const ok = 'A\tsite/data/results/' + ID + '.json\nM\tsite/data/nba-game-boxes.json\nM\tsite/js/data/result-pins.js\n';
+  const args = { nameStatus: ok, written, baseBoxes, newBoxes, basePins, newPins, resultTexts: { [ID]: read('data/results/' + ID + '.json') } };
+  assert.deepEqual(D.checkPublishDiff(args).results, [ID]);
+  // An extra file, a modified or deleted data file, a rename, or a changed existing box is refused.
+  assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: ok + 'A\tsite/data/schedules/0022600999.json\n' }), /PUBLISH_DIFF_NOT_REPORT/);
+  assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: ok + 'M\tsite/data/schedules/0022600051.json\n' }), /PUBLISH_DIFF_UNEXPECTED/);
+  assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: ok + 'D\tsite/data/results/0022600051.json\n' }), /PUBLISH_DIFF_UNEXPECTED/);
+  assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: 'R100\ta\tb\n' + ok }), /PUBLISH_DIFF_RENAME/);
+  const tampered = JSON.parse(newBoxes); const k = Object.keys(JSON.parse(baseBoxes))[0]; tampered[k].away.assists += 1;
+  assert.throws(() => D.checkPublishDiff({ ...args, newBoxes: JSON.stringify(tampered) }), /PUBLISH_BOX_CHANGED/);
+  assert.throws(() => D.checkPublishDiff({ ...args, newPins: basePins }), /PUBLISH_PIN_SET_MISMATCH/);
+  const swapped = JSON.parse(args.resultTexts[ID]); swapped.awayScore = (swapped.awayScore || 0) + 1;
+  assert.throws(() => D.checkPublishDiff({ ...args, resultTexts: { [ID]: JSON.stringify(swapped) } }), /PUBLISH_PIN_DIGEST_MISMATCH/);
+});

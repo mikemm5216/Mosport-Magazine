@@ -10,7 +10,12 @@ const { compileSeason } = require('./release-nba-season.js');
 const root = path.resolve(__dirname, '..');
 const sourceRoot = path.join(root, 'site');
 const GAME_ID = '0022600051';
-const FOLLOW_UP_GAME_IDS = ['0022600064', '0022600068', '0022600071'];
+/* Every saved per-game schedule observation beyond the first release game, in id order.
+   Each one still passes the same schedule, result-pin and box gates below; a new game is
+   published by its reviewed data files and pin alone, without editing this script. */
+const FOLLOW_UP_GAME_IDS = fs.readdirSync(path.join(sourceRoot, 'data/schedules'))
+  .map(name => /^(\d{10})\.json$/.exec(name))
+  .filter(Boolean).map(m => m[1]).filter(id => id !== GAME_ID).sort();
 const ALLOW = [
   'index.html', 'schedule.html', 'match.html', 'review.html', 'reader-v3.html',
   'css/fonts.css', 'css/tokens.css', 'css/components.css', 'css/home.css', 'css/pages.css', 'css/reader-v3.css',
@@ -233,11 +238,16 @@ function publicHtml(bytes, brandIcon) {
 }
 function officialGate() {
   const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
+  // A saved per-game file must be a pregame observation valid exactly until tip-off, never a season row.
+  const isPerGamePregame = entry => entry.schema === C.SCHEMAS.schedule && entry.game.status === 'SCHEDULED' &&
+    C.parseInstant(entry.source.observedAt) < C.parseInstant(entry.game.tipoff) &&
+    C.parseInstant(entry.validUntil) === C.parseInstant(entry.game.tipoff);
   const pins = require(path.join(sourceRoot, 'js/data/result-pins.js'));
   const schedule = JSON.parse(read(`data/schedules/${GAME_ID}.json`));
   const result = JSON.parse(read(`data/results/${GAME_ID}.json`));
   const now = new Date().toISOString();
   if (C.validateSchedule(schedule, { now }).length) throw Error('OFFICIAL_SCHEDULE_REJECTED');
+  if (!isPerGamePregame(schedule)) throw Error('NOT_A_PER_GAME_PREGAME_SCHEDULE: ' + GAME_ID);
   if (C.validateGameResult(result, schedule, pins[GAME_ID], now).length) throw Error('OFFICIAL_FINAL_REJECTED');
   if (schedule.contextSnapshot != null) throw Error('PRIVATE_SNAPSHOT_MUST_NOT_SHIP');
   if (result.receiptRef !== 'NBA-0022600051-R1' || result.awayScore !== 104 || result.homeScore !== 106)
@@ -262,6 +272,7 @@ function officialGate() {
     const entry = JSON.parse(read(schedulePath));
     if (C.validateSchedule(entry, { now }).length || entry.game.gameId !== id)
       throw Error('OFFICIAL_SCHEDULE_REJECTED: ' + id);
+    if (!isPerGamePregame(entry)) throw Error('NOT_A_PER_GAME_PREGAME_SCHEDULE: ' + id);
     if (entry.contextSnapshot != null) throw Error('PRIVATE_SNAPSHOT_MUST_NOT_SHIP: ' + id);
     if (entry.editorial != null || entry.source.rightsStatus !== 'LINK_ONLY' ||
         Object.keys(entry).some(key => !['schema', 'mode', 'validUntil', 'game', 'source', 'editorial', 'contextSnapshot'].includes(key)) ||
@@ -277,6 +288,12 @@ function officialGate() {
       throw Error('OFFICIAL_FINAL_REJECTED: ' + id);
     verifiedFinals.set(id, final);
     files.push(resultPath);
+  }
+  // A pin or result file whose game has no saved schedule observation must never be skipped silently.
+  const resultIds = fs.readdirSync(path.join(sourceRoot, 'data/results'))
+    .map(name => /^(\d{10})\.json$/.exec(name)).filter(Boolean).map(m => m[1]);
+  for (const id of [...Object.keys(pins), ...resultIds]) {
+    if (id !== GAME_ID && !FOLLOW_UP_GAME_IDS.includes(id)) throw Error('OFFICIAL_SCHEDULE_MISSING: ' + id);
   }
   const gameBoxes = JSON.parse(read('data/nba-game-boxes.json'));
   if (!gameBoxes || typeof gameBoxes !== 'object' || Array.isArray(gameBoxes)) throw Error('NBA_GAME_BOX_INDEX_INVALID');
