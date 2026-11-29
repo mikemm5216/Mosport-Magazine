@@ -9,6 +9,8 @@ const D = require('../../scripts/nba-daily-results.js');
 const C = require('../../site/js/contracts/contracts.js');
 
 const SITE = path.join(__dirname, '../../site');
+// Fixture day precedes the automation start; tests opt in explicitly (the floor has its own test).
+const R = (day, o) => D.results(day, Object.assign({ fromDay: '0000-00-00' }, o));
 const ID = '0022600297', DAY = '2026-11-28', TIP = '2026-11-28T22:00:00Z';
 
 function scratchSite() {
@@ -88,7 +90,7 @@ test('pregame refuses to save within ten minutes of tip-off or after it', async 
 test('two-source FINAL writes result, pin and box that the public validators accept', async () => {
   const dir = scratchSite();
   const entry = await capturePregame(dir);
-  const r = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
+  const r = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
   const row = r.games[0];
   assert.equal(row.state, 'VERIFIED', JSON.stringify(row));
   assert.equal(row.write.result.receiptRef, D.RECEIPT_PREFIX + ID + '-R1');
@@ -101,7 +103,7 @@ test('two-source FINAL writes result, pin and box that the public validators acc
   assert.equal(Object.keys(pins).length, 5);
   assert.deepEqual(C.validateGameResult(result, entry, pins[ID], '2026-11-29T03:00:00Z'), []);
   assert.deepEqual(C.validateGameBox(boxes[ID], result, '2026-11-29T03:00:00Z'), []);
-  const rerun = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T03:00:00Z') });
+  const rerun = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T03:00:00Z') });
   assert.equal(rerun.games[0].state, 'ALREADY_PINNED');
 });
 
@@ -117,7 +119,7 @@ for (const [name, opts, reason, withPregame] of blocked) {
   test('results fail closed: ' + name, async () => {
     const dir = scratchSite();
     if (withPregame) await capturePregame(dir);
-    const r = await D.results(DAY, { fetchImpl: world(opts), now: clock('2026-11-29T02:00:00Z') });
+    const r = await R(DAY, { fetchImpl: world(opts), now: clock('2026-11-29T02:00:00Z') });
     assert.equal(r.games[0].state, 'BLOCKED');
     assert.match(r.games[0].reason, reason);
     assert.deepEqual(D.apply(r), []);
@@ -127,14 +129,14 @@ for (const [name, opts, reason, withPregame] of blocked) {
 
 test('a listing for another date or a non-200 source stops the run', async () => {
   scratchSite();
-  await assert.rejects(D.results(DAY, { fetchImpl: world({ selectedDate: '2026-11-27' }), now: clock('2026-11-29T02:00:00Z') }), /LISTING_DATE_MISMATCH/);
-  await assert.rejects(D.results('2026-11-30', { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }), /SOURCE_HTTP_404/);
+  await assert.rejects(R(DAY, { fetchImpl: world({ selectedDate: '2026-11-27' }), now: clock('2026-11-29T02:00:00Z') }), /LISTING_DATE_MISMATCH/);
+  await assert.rejects(R('2026-11-30', { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }), /SOURCE_HTTP_404/);
 });
 
 test('results never accept a game that is not final yet', async () => {
   const dir = scratchSite();
   await capturePregame(dir);
-  const r = await D.results(DAY, { fetchImpl: world({ status: 2 }), now: clock('2026-11-28T23:00:00Z') });
+  const r = await R(DAY, { fetchImpl: world({ status: 2 }), now: clock('2026-11-28T23:00:00Z') });
   assert.equal(r.games[0].state, 'NOT_FINAL_YET');
 });
 
@@ -148,7 +150,7 @@ test('a season-catalog row saved as the game file never counts as a pregame obse
     language: 'en', verificationState: 'CONFIRMED', demo: false } };
   assert.deepEqual(C.validateSchedule(season, { now: '2026-11-29T02:00:00Z' }), []);
   fs.writeFileSync(path.join(dir, 'data/schedules', ID + '.json'), JSON.stringify(season));
-  const r = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
+  const r = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
   assert.equal(r.games[0].state, 'BLOCKED');
   assert.match(r.games[0].reason, /PREGAME_SCHEDULE_NOT_PER_GAME_PREGAME/);
   assert.deepEqual(D.apply(r), []);
@@ -158,7 +160,7 @@ test('the box read must strictly follow the listing read', async () => {
   const dir = scratchSite();
   await capturePregame(dir);
   const frozen = () => '2026-11-29T02:00:00.000Z';
-  const r = await D.results(DAY, { fetchImpl: world(), now: frozen });
+  const r = await R(DAY, { fetchImpl: world(), now: frozen });
   assert.equal(r.games[0].state, 'BLOCKED');
   assert.match(r.games[0].reason, /BOX_MUST_FOLLOW_LISTING/);
 });
@@ -168,7 +170,7 @@ test('a bot branch pin file is accepted only as append-only pin lines in the exa
   const pinsPath = path.join(dir, 'js/data/result-pins.js');
   const base = fs.readFileSync(pinsPath, 'utf8');
   await capturePregame(dir);
-  D.apply(await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
+  D.apply(await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
   const written = fs.readFileSync(pinsPath, 'utf8');
   assert.deepEqual(D.checkPinsAppendOnly(base, written), [ID]);
   assert.deepEqual(D.checkPinsAppendOnly(base, base), []);
@@ -183,13 +185,33 @@ test('a bot branch pin file is accepted only as append-only pin lines in the exa
 test('a result carried by a resumed bot branch is re-verified and a tampered one is refused', async () => {
   const dir = scratchSite();
   await capturePregame(dir);
-  D.apply(await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
-  const ok = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T05:00:00Z'), recheck: new Set([ID]) });
+  D.apply(await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
+  const ok = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T05:00:00Z'), recheck: new Set([ID]) });
   assert.equal(ok.games[0].state, 'RECHECKED', JSON.stringify(ok.games[0]));
   // Sources now disagree with the carried file (e.g. it was edited): refused.
-  const bad = await D.results(DAY, { fetchImpl: world({ away: 117, awayPeriods: [30, 28, 30, 29] }), now: clock('2026-11-29T05:00:00Z'), recheck: new Set([ID]) });
+  const bad = await R(DAY, { fetchImpl: world({ away: 117, awayPeriods: [30, 28, 30, 29] }), now: clock('2026-11-29T05:00:00Z'), recheck: new Set([ID]) });
   assert.equal(bad.games[0].state, 'BLOCKED');
   assert.match(bad.games[0].reason, /CARRIED_RESULT_MISMATCH/);
-  const skip = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T05:00:00Z'), recheck: new Set(['0022600999']), recheckOnly: true });
+  const skip = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T05:00:00Z'), recheck: new Set(['0022600999']), recheckOnly: true });
   assert.equal(skip.games[0].state, 'SKIPPED_RECHECK_ONLY');
+});
+
+test('days before the automation start stay schedule-only (no backfill)', async () => {
+  const dir = scratchSite();
+  await capturePregame(dir);
+  assert.ok(DAY < D.RESULTS_FROM_DAY);
+  const r = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
+  assert.equal(r.games[0].state, 'BEFORE_AUTOMATION_START');
+  assert.equal(D.apply(r).length, 0);
+});
+
+test('games already in an open bot PR are not produced twice; results wait for the pregame merge', async () => {
+  scratchSite();
+  const p = await D.pregame(DAY, { fetchImpl: world({ status: 1 }), now: clock('2026-11-28T12:00:00Z'), pendingSchedules: new Set([ID]) });
+  assert.equal(p.games[0].state, 'PENDING_IN_OPEN_PR');
+  const w = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z'), pendingSchedules: new Set([ID]) });
+  assert.equal(w.games[0].state, 'WAITING_PREGAME_MERGE');
+  const q = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z'), pendingResults: new Set([ID]) });
+  assert.equal(q.games[0].state, 'PENDING_IN_OPEN_PR');
+  assert.equal(D.apply(w).length + D.apply(q).length, 0);
 });

@@ -6,7 +6,8 @@ name: MOSPORT NBA daily verified results
 # pregame: save each game's official schedule observation before tip-off (real observedAt).
 # results: after the official FINAL, publish only NBA + ESPN two-source agreement as a
 #          result projection + B-side pin + reduced official box.
-# Output is a commit on a bot branch and one ready-for-review PR to main.
+# Output: each run that writes something opens ONE new bot branch from main with ONE commit and ONE
+# ready-for-review PR to main. Runs never continue an existing branch.
 # This workflow never merges, never deploys and never writes main. Vercel production deploys
 # only after a human merges the PR. Any gate failure fails the run and is reported in an issue.
 #
@@ -104,79 +105,38 @@ jobs:
           echo "dry=$dry" >> "$GITHUB_OUTPUT"
           echo "date=$date" >> "$GITHUB_OUTPUT"
 
-      - name: Continue the pending bot branch, or start a new one from main
+      - name: Start a fresh bot branch from main and list games already in open bot PRs
         if: steps.mode.outputs.dry == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-          ENABLED: ${{ vars.MOSPORT_DAILY_RESULTS_ENABLED }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git fetch origin '+refs/heads/bot/nba-daily-results/*:refs/remotes/origin/bot/nba-daily-results/*'
-          re='^bot/nba-daily-results/[0-9]{8}T[0-9]{4}$'
-          allowed_re() {
-            if [ "$ENABLED" = all ]; then
-              echo '^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$'
-            else
-              echo '^site/data/schedules/[0-9]{10}\.json$'
-            fi
-          }
-          valid() { [[ "$1" =~ $re ]]; }
-          # Every query is assigned first, so a gh/git failure stops the run instead of reading as "none".
-          # 1) the branch of the single open same-repo bot PR
+          # Every run starts from main and never continues an existing branch, so nothing that this run did
+          # not verify itself (data, commit messages, evidence) can ride along into its PR.
+          # Open bot PRs are read for file NAMES only (to avoid producing the same game twice); their
+          # contents are never used.
+          re='^bot/nba-daily-results/[0-9]{8}T[0-9]{6}$'
           open=$(gh pr list --base main --state open --limit 200 --json headRefName,isCrossRepository \
             --jq "map(select(.isCrossRepository == false and (.headRefName | test(\"$re\")))) | map(.headRefName) | .[]")
-          count=$(printf '%s\n' "$open" | sed '/^$/d' | wc -l)
-          [ "$count" -le 1 ] || { echo "MULTIPLE_OPEN_BOT_PRS"; echo "$open"; exit 1; }
-          branch="$open"
-          # 2) else the newest bot branch that never had a same-repo PR (any state) and still introduces data
-          #    changes since its merge base with main: it was pushed but its PR could not be opened.
-          #    Such a branch is resumed only when it carries schedule observations alone; a branch without a
-          #    PR that carries results/pins is never resumed automatically (see the check below).
-          if [ -z "$branch" ]; then
-            refs=$(git for-each-ref --sort=-committerdate --format='%(refname:short)' "refs/remotes/origin/$BOT_PREFIX")
-            for ref in $refs; do
-              name="${ref#origin/}"
-              valid "$name" || continue
-              had=$(gh pr list --head "$name" --state all --limit 50 --json isCrossRepository --jq 'map(select(.isCrossRepository == false)) | length')
-              [ "$had" = 0 ] || continue
-              base=$(git merge-base origin/main "$ref")
-              set +e; git diff --quiet --no-renames "$base" "$ref" -- site; rc=$?; set -e
-              case "$rc" in 0) ;; 1) branch="$name"; break ;; *) echo "GIT_DIFF_FAILED"; exit 1 ;; esac
+          : > "$RUNNER_TEMP/pending.args"
+          for name in $open; do
+            [[ "$name" =~ $re ]] || { echo "BAD_BOT_BRANCH"; exit 1; }
+            git fetch --no-tags origin "+refs/heads/$name:refs/remotes/origin/$name"
+            files=$(git diff --name-only --no-renames origin/main..."origin/$name")
+            for f in $files; do
+              if [[ "$f" =~ ^site/data/schedules/([0-9]{10})\.json$ ]]; then echo "--pending-schedule ${BASH_REMATCH[1]}" >> "$RUNNER_TEMP/pending.args"; fi
+              if [[ "$f" =~ ^site/data/results/([0-9]{10})\.json$ ]]; then echo "--pending-result ${BASH_REMATCH[1]}" >> "$RUNNER_TEMP/pending.args"; fi
             done
-          fi
-          if [ -n "$branch" ]; then
-            valid "$branch" || { echo "BAD_BOT_BRANCH"; exit 1; }
-            # Check what the branch carries BEFORE running anything from it: only data files may differ from
-            # main (so every script, test and dependency executed below is main's), and with the 'pregame'
-            # switch only schedule observations. Renames are listed as delete + add.
-            carried=$(git diff --name-only --no-renames origin/main..."origin/$branch")
-            bad=$(printf '%s\n' "$carried" | sed '/^$/d' | { grep -Ev "$(allowed_re)" || [ $? = 1 ]; })
-            if [ -n "$bad" ]; then echo "BOT_BRANCH_CARRIES_DISALLOWED_FILES ($branch):"; echo "$bad"; exit 1; fi
-            # Results and pins already on a branch were not verified by this run. Only an open PR (whose whole
-            # diff the Founder reviews before merging) may carry them forward; a PR-less branch must not.
-            if [ -z "$open" ] && grep -qvE '^site/data/schedules/[0-9]{10}\.json$' <<< "$(printf '%s\n' "$carried" | sed '/^$/d')"; then
-              echo "UNREVIEWED_BOT_BRANCH_CARRIES_RESULTS ($branch): a Founder must inspect it; not resumed automatically"; exit 1
-            fi
-            # result-pins.js is JavaScript: prove it is append-only pin lines (checked by main's script, still on main).
-            if grep -qx 'site/js/data/result-pins.js' <<< "$carried"; then
-              base=$(git merge-base origin/main "origin/$branch")
-              git show "$base:site/js/data/result-pins.js" > "$RUNNER_TEMP/pins.base.js"
-              git show "origin/$branch:site/js/data/result-pins.js" > "$RUNNER_TEMP/pins.branch.js"
-              node scripts/nba-daily-results.js --check-pins "$RUNNER_TEMP/pins.base.js" --check-pins "$RUNNER_TEMP/pins.branch.js"
-            fi
-            git checkout -B "$branch" "origin/$branch"
-            git merge --no-edit origin/main   # a conflict fails the run; never force
-          else
-            branch="$BOT_PREFIX$(date -u +%Y%m%dT%H%M)"
-            git checkout -B "$branch" origin/main
-          fi
+          done
+          branch="${BOT_PREFIX}$(date -u +%Y%m%dT%H%M%S)"
+          git ls-remote --exit-code --heads origin "$branch" >/dev/null && { echo "BOT_BRANCH_EXISTS"; exit 1; }
+          git checkout -B "$branch" origin/main
           echo "BOT_BRANCH=$branch" >> "$GITHUB_ENV"
 
       - name: Fetch, verify and (unless dry run) write data files
         id: gate
         env:
-          GH_TOKEN: ${{ github.token }}
           ENABLED: ${{ vars.MOSPORT_DAILY_RESULTS_ENABLED }}
           STEP: ${{ steps.mode.outputs.step }}
           DRY: ${{ steps.mode.outputs.dry }}
@@ -185,13 +145,11 @@ jobs:
           args=(--step "$STEP" --report "$RUNNER_TEMP/report.json")
           [ -n "$DAY" ] && args+=(--date "$DAY")
           [ "$DRY" = true ] || args+=(--write)
-          # Results already carried by a resumed bot branch are re-verified from the sources in this run (exit 4 if not).
-          if [ "$DRY" = false ]; then
-            carried=$(git diff --name-only --no-renames origin/main...HEAD -- site/data/results)
-            for f in $carried; do
-              id=$(basename "$f" .json); [[ "$id" =~ ^[0-9]{10}$ ]] || { echo "BAD_CARRIED_RESULT $f"; exit 1; }
-              args+=(--recheck "$id")
-            done
+          if [ -f "$RUNNER_TEMP/pending.args" ]; then
+            while read -r flag id; do
+              [[ "$flag" =~ ^--pending-(schedule|result)$ && "$id" =~ ^[0-9]{10}$ ]] || { echo "BAD_PENDING_ARG"; exit 1; }
+              args+=("$flag" "$id")
+            done < "$RUNNER_TEMP/pending.args"
           fi
           set +e
           node scripts/nba-daily-results.js "${args[@]}"
@@ -199,30 +157,19 @@ jobs:
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
           node scripts/nba-daily-results-report.js summary "$RUNNER_TEMP/report.json" >> "$GITHUB_STEP_SUMMARY"
-          # 0 = all clear, 3 = some games blocked (verified games are still written),
-          # 4 = a carried result failed re-verification, anything else = hard failure (4 and others stop here)
+          # 0 = all clear, 3 = some games blocked (verified games are still written), anything else = hard failure
           if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
           if [ "$DRY" = true ]; then exit "$code"; fi   # a dry run with blocked games is red, writes nothing
-          # Only data files may change: in this run's working tree and in everything the bot branch carries.
-          # Lists are assigned first (a git failure stops the run) and renames are listed as delete + add.
+          # Only data files may change ('pregame' switch: schedule observations only). Renames show as delete + add.
           if [ "$ENABLED" = all ]; then
             allowed='^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$'
           else
-            allowed='^site/data/schedules/[0-9]{10}\.json$'   # 'pregame' switch: schedule observations only
+            allowed='^site/data/schedules/[0-9]{10}\.json$'
           fi
           tree=$(git status --porcelain --no-renames --untracked-files=all)
-          carried=$(git diff --name-only --no-renames origin/main...HEAD)
-          files=$(printf '%s\n%s\n' "$(printf '%s\n' "$tree" | cut -c4-)" "$carried" | sed '/^$/d')
-          bad=$(printf '%s\n' "$files" | { grep -Ev "$allowed" || [ $? = 1 ]; })
+          bad=$(printf '%s\n' "$tree" | cut -c4- | sed '/^$/d' | { grep -Ev "$allowed" || [ $? = 1 ]; })
           if [ -n "$bad" ]; then echo "UNEXPECTED_FILES_CHANGED:"; echo "$bad"; exit 1; fi
-          data=$(git status --porcelain -- $DATA_PATHS)
-          ahead=$(git rev-list --count origin/main..HEAD)
-          if [ -n "$data" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"
-          elif [ "$ahead" != 0 ]; then
-            pr=$(gh pr list --head "$BOT_BRANCH" --base main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository == false)) | .[0].number // empty')
-            [ -n "$pr" ] || echo "publish=true" >> "$GITHUB_OUTPUT"   # an earlier run pushed this branch but no PR exists yet
-          fi
+          if [ -n "$tree" ]; then echo "publish=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Full tests and public build on the written state
         if: steps.gate.outputs.publish == 'true'
@@ -239,35 +186,26 @@ jobs:
           set +e; grep -RqE 'sourceUrl|(drive|docs)\.google\.com' "$d"; rc=$?; set -e
           case "$rc" in 1) ;; 0) echo 'UNSAFE_PRIVATE_SOURCE_LINK'; exit 1 ;; *) echo 'ARTIFACT_SCAN_FAILED'; exit 1 ;; esac
 
-      - name: Commit to the bot branch and open or update the PR
+      - name: Commit to the new bot branch and open its PR
         id: publish
         if: steps.gate.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          CHANGED: ${{ steps.gate.outputs.changed }}
         run: |
-          if [ "$CHANGED" = true ]; then
-            # The commit message carries this batch's public evidence, so any later PR body can show every batch.
-            node scripts/nba-daily-results-report.js commit "$RUNNER_TEMP/report.json" > "$RUNNER_TEMP/commit.txt"
-            grep -q '^- .*sha256 `[0-9a-f]\{64\}`' "$RUNNER_TEMP/commit.txt" || { echo "EVIDENCE_MISSING"; exit 1; }
-            git add -- $DATA_PATHS
-            git commit -F "$RUNNER_TEMP/commit.txt"
-          fi
-          git push origin "HEAD:refs/heads/$BOT_BRANCH"
+          node scripts/nba-daily-results-report.js commit "$RUNNER_TEMP/report.json" > "$RUNNER_TEMP/commit.txt"
+          grep -q '^- .*sha256 `[0-9a-f]\{64\}`' "$RUNNER_TEMP/commit.txt" || { echo "EVIDENCE_MISSING"; exit 1; }
+          git add -- $DATA_PATHS
+          git commit -F "$RUNNER_TEMP/commit.txt"
+          [ "$(git rev-list --count origin/main..HEAD)" = 1 ] || { echo "UNEXPECTED_COMMITS"; exit 1; }
+          git push origin "HEAD:refs/heads/$BOT_BRANCH"   # new branch; never force
           echo "pushed=true" >> "$GITHUB_OUTPUT"
+          # The PR body is built only from this run's own report (never from branch history).
           node scripts/nba-daily-results-report.js pr "$RUNNER_TEMP/report.json" > "$RUNNER_TEMP/body.md"
-          log=$(git log --reverse --format='%B' origin/main..HEAD)
-          evidence=$(printf '%s\n' "$log" | { grep -E '^(- |  - |NBA daily:)' || [ $? = 1 ]; })
-          [ -n "$evidence" ] || { echo "BRANCH_EVIDENCE_MISSING"; exit 1; }
-          printf '\n## 本分支所有批次的證據（取自各 commit）\n\n%s\n' "$evidence" >> "$RUNNER_TEMP/body.md"
-          # The full tests and public build above ran on exactly this commit. GITHUB_TOKEN pushes/PRs do not start
-          # pull_request workflows, and this job does not dispatch one (a branch dispatch could run a later commit).
+          # GITHUB_TOKEN pushes/PRs do not start pull_request workflows; the full tests ran above on this commit.
           { echo; echo "本次流程已在 commit \`$(git rev-parse HEAD)\` 上跑完整 \`npm test\` 與公開建置（執行紀錄：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}）。"; \
             echo "若要另跑 \`verify-public-vercel.yml\`：關閉再重開本 PR，或在 Actions 手動執行並核對 SHA 與 PR 最新 head 相同。"; } >> "$RUNNER_TEMP/body.md"
-          pr=$(gh pr list --head "$BOT_BRANCH" --base main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository == false)) | .[0].number // empty')
-          if [ -n "$pr" ]; then
-            if [ "$CHANGED" = true ]; then gh pr comment "$pr" --body-file "$RUNNER_TEMP/body.md"; fi
-          elif ! gh pr create --base main --head "$BOT_BRANCH" --title "NBA 每日驗證結果（自動）" --body-file "$RUNNER_TEMP/body.md"; then
+          title=$(node scripts/nba-daily-results-report.js title "$RUNNER_TEMP/report.json")
+          if ! gh pr create --base main --head "$BOT_BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
             # Repository setting may not allow Actions to open PRs; surface the branch instead.
             { echo "自動流程已推送 \`$BOT_BRANCH\`，但**無法開 PR**（請確認 Settings → Actions → General → Allow GitHub Actions to create and approve pull requests）。"; \
               echo "比較：https://github.com/${GITHUB_REPOSITORY}/compare/main...${BOT_BRANCH}"; } > "$RUNNER_TEMP/alert.md"

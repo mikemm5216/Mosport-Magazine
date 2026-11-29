@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const PREAMBLE = '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。';
 const STATE = {
   CAPTURED: '已保存賽前觀測', ALREADY_SAVED: '已有賽前觀測', SKIPPED_NOT_SCHEDULED: '已開賽／非賽前，略過',
-  VERIFIED: '兩源一致，已產生結果', RECHECKED: '分支既有結果，本次重新兩源驗證通過', SKIPPED_RECHECK_ONLY: '（重驗時略過）', ALREADY_PINNED: '已發布', NOT_FINAL_YET: '尚未終場', BLOCKED: '未通過，未發布'
+  VERIFIED: '兩源一致，已產生結果', RECHECKED: '分支既有結果，本次重新兩源驗證通過', PENDING_IN_OPEN_PR: '已在待審的 bot PR 中，本次不重複產生', WAITING_PREGAME_MERGE: '賽前觀測尚在待審 PR，合併後才發布', BEFORE_AUTOMATION_START: '自動化啟用前的比賽，維持只有賽程（不回補）', SKIPPED_RECHECK_ONLY: '（重驗時略過）', ALREADY_PINNED: '已發布', NOT_FINAL_YET: '尚未終場', BLOCKED: '未通過，未發布'
 };
 const tpe = iso => new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }) + '（台北）';
 
@@ -46,9 +46,9 @@ function main() {
     console.log('### NBA daily ' + report.step + ' · ' + report.mode + '\n\n' + table(report) + '\n');
   } else if (mode === 'title' || mode === 'commit') {
     const parts = [];
-    if (captured.length) parts.push('save ' + captured.length + ' pregame schedule observation(s)');
-    if (verified.length) parts.push('publish ' + verified.length + ' two-source verified NBA final(s)');
-    const title = 'NBA daily: ' + (parts.join(', ') || 'no change') + ' (' + report.days.map(d => d.day).join(', ') + ' ET)';
+    if (captured.length) parts.push('保存 ' + captured.length + ' 場賽前觀測');
+    if (verified.length) parts.push('發布 ' + verified.length + ' 場兩源驗證賽果');
+    const title = 'NBA 每日自動：' + (parts.join('、') || '無變更') + '（美東 ' + report.days.map(d => d.day).join('、') + '）';
     if (mode === 'title') console.log(title);
     else {
       const lines = [...captured, ...verified].map(g => '- ' + g.gameId + ' ' + g.matchup + '：' +

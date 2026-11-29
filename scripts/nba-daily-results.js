@@ -33,6 +33,9 @@ const RECEIPT_PREFIX = 'MAG-AUTO-';
 /* ESPN abbreviations that differ from the official NBA tricode. */
 const ESPN_TO_NBA = { GS: 'GSW', NO: 'NOP', NY: 'NYK', SA: 'SAS', UTAH: 'UTA', WSH: 'WAS', PHO: 'PHX', BRK: 'BKN' };
 const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+// Founder 2026-11-29 10:54 Asia/Taipei: games before automation starts stay schedule-only (no backfill).
+// Finals are published automatically only for ET league days on or after this date.
+const RESULTS_FROM_DAY = '2026-11-29';
 
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const listingUrl = day => 'https://www.nba.com/games?date=' + day;
@@ -141,7 +144,7 @@ function scheduleEntry(card, page) {
   };
 }
 
-async function pregame(day, { fetchImpl, now = () => new Date().toISOString(), teams = teamCodes() } = {}) {
+async function pregame(day, { fetchImpl, now = () => new Date().toISOString(), teams = teamCodes(), pendingSchedules = new Set() } = {}) {
   const get = url => fetchSource(url, fetchImpl, now);
   const report = { step: 'pregame', day, listing: null, games: [] };
   const listing = await get(listingUrl(day));
@@ -156,6 +159,8 @@ async function pregame(day, { fetchImpl, now = () => new Date().toISOString(), t
           throw new Blocked('SAVED_SCHEDULE_CONFLICT', 'official listing changed after the saved observation');
         row.state = 'ALREADY_SAVED'; continue;
       }
+      // Already captured in an open bot PR awaiting review: do not capture it a second time.
+      if (pendingSchedules.has(card.gameId)) { row.state = 'PENDING_IN_OPEN_PR'; continue; }
       if (card.status !== 1) { row.state = 'SKIPPED_NOT_SCHEDULED'; continue; }
       const season = seasonRow(card.gameId);
       if (!season) throw new Blocked('SEASON_CATALOG_MISSING');
@@ -215,7 +220,7 @@ function boxTeam(team, points) {
 }
 
 async function results(day, { fetchImpl, now = () => new Date().toISOString(), teams = teamCodes(), diagnosticWithoutPregame = false,
-  recheck = new Set(), recheckOnly = false } = {}) {
+  recheck = new Set(), recheckOnly = false, pendingSchedules = new Set(), pendingResults = new Set(), fromDay = RESULTS_FROM_DAY } = {}) {
   const get = url => fetchSource(url, fetchImpl, now);
   const report = { step: 'results', day, listing: null, espn: null, games: [] };
   const listing = await get(listingUrl(day));
@@ -233,7 +238,13 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
       if (recheckOnly && !rechecking) { row.state = 'SKIPPED_RECHECK_ONLY'; continue; }
       if (pinned && !rechecking) { row.state = 'ALREADY_PINNED'; continue; }
       if (rechecking) row.carried = true;
+      if (!rechecking && day < fromDay) { row.state = 'BEFORE_AUTOMATION_START'; continue; }
+      if (!rechecking && pendingResults.has(card.gameId)) { row.state = 'PENDING_IN_OPEN_PR'; continue; }
       if (card.status !== 3) { row.state = 'NOT_FINAL_YET'; continue; }
+      if (!readJson('data/schedules/' + card.gameId + '.json') && pendingSchedules.has(card.gameId) && !diagnosticWithoutPregame) {
+        // The pregame observation exists only in an open bot PR: publish after the Founder merges it.
+        row.state = 'WAITING_PREGAME_MERGE'; continue;
+      }
       let entry = readJson('data/schedules/' + card.gameId + '.json');
       let diagnostic = false;
       if (!entry && diagnosticWithoutPregame) {
@@ -416,7 +427,9 @@ async function main() {
     'check-pins': { type: 'string', multiple: true },
     step: { type: 'string' }, date: { type: 'string', multiple: true }, write: { type: 'boolean' },
     report: { type: 'string' }, 'diagnostic-without-pregame': { type: 'boolean' },
-    recheck: { type: 'string', multiple: true }
+    recheck: { type: 'string', multiple: true },
+    'pending-schedule': { type: 'string', multiple: true }, 'pending-result': { type: 'string', multiple: true },
+    'allow-before-start': { type: 'boolean' }
   } });
   if (values['check-pins']) {
     const [base, branch] = values['check-pins'];
@@ -433,6 +446,12 @@ async function main() {
   if (!days.every(d => C.isDate(d))) throw new Error('INVALID_DATE');
   const recheck = new Set(values.recheck || []);
   if (![...recheck].every(id => /^\d{10}$/.test(id))) throw new Error('INVALID_RECHECK_ID');
+  const pendingSchedules = new Set(values['pending-schedule'] || []);
+  const pendingResults = new Set(values['pending-result'] || []);
+  if (![...pendingSchedules, ...pendingResults].every(id => /^\d{10}$/.test(id))) throw new Error('INVALID_PENDING_ID');
+  // Dry-run only: diagnose days before the automation start (never writable).
+  if (values['allow-before-start'] && values.write) throw new Error('BEFORE_START_IS_DRY_RUN_ONLY');
+  const fromDay = values['allow-before-start'] ? '0000-00-00' : RESULTS_FROM_DAY;
   // Each carried result is re-verified on its own league day.
   const recheckDays = new Map();
   for (const id of recheck) {
@@ -443,7 +462,7 @@ async function main() {
   }
   const out = { step, mode: values.write ? 'WRITE' : 'DRY_RUN', startedAt: new Date().toISOString(), days: [], written: [] };
   for (const day of days) {
-    const report = await (step === 'pregame' ? pregame(day) : results(day, { diagnosticWithoutPregame, recheck }));
+    const report = await (step === 'pregame' ? pregame(day, { pendingSchedules }) : results(day, { diagnosticWithoutPregame, recheck, pendingSchedules, pendingResults, fromDay }));
     if (values.write) out.written.push(...apply(report));
     out.days.push(publicReport(report));
   }
@@ -468,4 +487,4 @@ async function main() {
 if (require.main === module) {
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + (err && err.message)); process.exitCode = 1; });
 }
-module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX };
+module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY };
