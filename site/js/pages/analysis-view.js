@@ -69,8 +69,12 @@
   }
   function lines(c, list, id, card = false) {
     if (!list.length) return '';
-    return '<ul class="pa-lines" id="' + id + '">' + list.map(function (s) {
-      return '<li data-sentence="' + c.esc(s.id) + '">' + (card ? sentenceIcon(s.id) : '') + c.esc(s[c.lang]) + '</li>';
+    return '<ul class="pa-lines" id="' + id + '"' + (card ? ' role="list"' : '') + '>' + list.map(function (s) {
+      const text = c.esc(s[c.lang]);
+      const content = card
+        ? (sentenceIcon(s.id) || '<span class="card-line-dot" aria-hidden="true"></span>') + '<span>' + text + '</span>'
+        : text;
+      return '<li data-sentence="' + c.esc(s.id) + '">' + content + '</li>';
     }).join('') + '</ul>';
   }
   function period(c, n) { return tr(c, 'Q' + n, '第 ' + n + ' 節'); }

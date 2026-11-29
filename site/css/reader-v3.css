@@ -277,7 +277,9 @@ html[data-theme="dark"] .cards .card-icon[data-icon="miss"] {color:#ec9195}
 .card-analysis[inert] {grid-template-rows:0fr}
 .card-analysis > div {overflow:hidden;min-height:0}
 .card-analysis-content {margin:0 var(--card-gutter);padding:10px 2px 10px;border-top:1px solid var(--rule);overflow-wrap:anywhere}
-.card-analysis-content .pa-lines {margin:0 0 10px}
-.card-analysis-content .pa-lines li:has(> .card-icon) {list-style-type:none}
+.card-analysis-content .pa-lines {margin:0 0 10px;padding-inline-start:0;list-style:none}
+.card-analysis-content .pa-lines li {display:grid;grid-template-columns:1em minmax(0,1fr);column-gap:.3em}
+.card-analysis-content .pa-lines .card-icon {margin:.25em 0 0}
+.card-line-dot {width:.3em;height:.3em;margin-block-start:.6em;justify-self:center;border-radius:50%;background:currentColor}
 .card-analysis-content .action {display:inline-block}
 @media (prefers-reduced-motion: reduce) {.card-analysis {transition:none}}

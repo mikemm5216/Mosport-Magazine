@@ -145,9 +145,34 @@ test('public analysis renders only from valid data, labelled, without percent, i
         ['final', 'score'], ['decisive-quarter', 'quarter'], ['biggest-lead', 'lead'], ['assists', 'assists']]) {
         await assertIcon(sentence(missed, id), type);
       }
-      for (const id of ['away-rank', 'away-streak', 'away-last-ten', 'fast-break-points']) {
+      for (const id of ['away-rank', 'away-streak', 'away-last-ten', 'fast-break-points', 'points-in-paint']) {
         assert.equal(await sentence(missed, id).count(), 1);
         assert.equal(await sentence(missed, id).locator('svg').count(), 0);
+        assert.equal(await sentence(missed, id).locator('.card-line-dot[aria-hidden="true"]').count(), 1);
+      }
+      const rows = await missed.locator('.pa-lines li').evaluateAll(items => items.map(li => {
+        const style = getComputedStyle(li);
+        const marker = li.firstElementChild;
+        const text = li.lastElementChild;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return {
+          id: li.dataset.sentence,
+          markerVisible: marker.getBoundingClientRect().width > 0,
+          columns: style.gridTemplateColumns.split(' '),
+          listStyle: style.listStyleType,
+          textStarts: Array.from(range.getClientRects(), rect => rect.left)
+        };
+      }));
+      const textStart = rows[0].textStarts[0];
+      const markerWidth = rows[0].columns[0];
+      assert.ok(parseFloat(markerWidth) > 0);
+      for (const row of rows) {
+        assert.equal(row.listStyle, 'none', row.id);
+        assert.equal(row.columns.length, 2, row.id);
+        assert.equal(row.columns[0], markerWidth, row.id);
+        assert.ok(row.markerVisible && row.textStarts.length > 0, row.id);
+        assert.ok(row.textStarts.every(left => Math.abs(left - textStart) < 1), row.id);
       }
       const cta = missed.getByRole('link', { name: 'Read the full analysis →', exact: true });
       assert.match(await cta.getAttribute('href'), /^reader-v3\.html\?.*game=0022600301/);
