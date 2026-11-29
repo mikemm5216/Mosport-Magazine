@@ -236,7 +236,13 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
         entry = { game: { gameId: card.gameId, away: card.away, home: card.home, status: 'SCHEDULED', tipoff: card.tipoff }, contextSnapshot: null };
       }
       if (!entry) throw new Blocked('PREGAME_SCHEDULE_MISSING', 'no saved pregame observation; a result cannot be published');
-      if (!diagnostic && C.validateSchedule(entry, { now: now() }).length) throw new Blocked('PREGAME_SCHEDULE_REJECTED');
+      if (!diagnostic) {
+        // Only a per-game pregame observation qualifies; a season-catalog entry never does.
+        if (entry.schema !== C.SCHEMAS.schedule || entry.game.status !== 'SCHEDULED' ||
+            !(instant(entry.source && entry.source.observedAt) < instant(entry.game.tipoff)) ||
+            instant(entry.validUntil) !== instant(entry.game.tipoff)) throw new Blocked('PREGAME_SCHEDULE_NOT_PER_GAME_PREGAME');
+        if (C.validateSchedule(entry, { now: now() }).length) throw new Blocked('PREGAME_SCHEDULE_REJECTED');
+      }
       if (entry.game.away !== card.away || entry.game.home !== card.home || instant(entry.game.tipoff) !== instant(card.tipoff))
         throw new Blocked('PREGAME_IDENTITY_MISMATCH');
       if (readJson('data/results/' + card.gameId + '.json')) throw new Blocked('UNPINNED_RESULT_FILE_EXISTS');

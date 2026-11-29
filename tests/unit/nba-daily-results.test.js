@@ -137,3 +137,28 @@ test('results never accept a game that is not final yet', async () => {
   const r = await D.results(DAY, { fetchImpl: world({ status: 2 }), now: clock('2026-11-28T23:00:00Z') });
   assert.equal(r.games[0].state, 'NOT_FINAL_YET');
 });
+
+test('a season-catalog row saved as the game file never counts as a pregame observation', async () => {
+  const dir = scratchSite();
+  const game = { gameId: ID, away: 'ORL', home: 'WAS', status: 'SCHEDULED', tipoff: TIP };
+  const url = 'https://www.nba.com/wizards/schedule', observedAt = '2026-11-29T01:00:00.000Z'; // after tip-off
+  const season = { schema: C.SCHEMAS.seasonSchedule, mode: 'LIVE', game, source: {
+    schema: C.SCHEMAS.source, id: 'NBA-SEASON-' + ID, kind: 'OFFICIAL_FACT', originalUrl: url, publisher: 'NBA', observedAt,
+    rightsStatus: 'LINK_ONLY', accessMethod: 'OFFICIAL_PAGE', contentFingerprint: C.sha256(C.canonical({ game, originalUrl: url, observedAt })),
+    language: 'en', verificationState: 'CONFIRMED', demo: false } };
+  assert.deepEqual(C.validateSchedule(season, { now: '2026-11-29T02:00:00Z' }), []);
+  fs.writeFileSync(path.join(dir, 'data/schedules', ID + '.json'), JSON.stringify(season));
+  const r = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
+  assert.equal(r.games[0].state, 'BLOCKED');
+  assert.match(r.games[0].reason, /PREGAME_SCHEDULE_NOT_PER_GAME_PREGAME/);
+  assert.deepEqual(D.apply(r), []);
+});
+
+test('the box read must strictly follow the listing read', async () => {
+  const dir = scratchSite();
+  await capturePregame(dir);
+  const frozen = () => '2026-11-29T02:00:00.000Z';
+  const r = await D.results(DAY, { fetchImpl: world(), now: frozen });
+  assert.equal(r.games[0].state, 'BLOCKED');
+  assert.match(r.games[0].reason, /BOX_MUST_FOLLOW_LISTING/);
+});

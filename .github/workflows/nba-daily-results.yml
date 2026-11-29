@@ -44,7 +44,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BOT_BRANCH: bot/nba-daily-results
+  BOT_PREFIX: bot/nba-daily-results/
   ALERT_TITLE: 'NBA 每日自動結果：需要處理'
 
 jobs:
@@ -79,32 +79,45 @@ jobs:
           else
             step="$IN_STEP"; dry="$IN_DRY"; date="$IN_DATE"
           fi
-          case "$step" in pregame|results) ;; *) echo "BAD_STEP"; exit 1;; esac
-          if [ -n "$date" ] && ! echo "$date" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then echo "BAD_DATE"; exit 1; fi
+          # Whole-value checks (bash =~ anchors the entire string), so no extra output line can be smuggled in.
+          [[ "$step" =~ ^(pregame|results)$ ]] || { echo "BAD_STEP"; exit 1; }
+          [[ "$dry" =~ ^(true|false)$ ]] || { echo "BAD_DRY_RUN"; exit 1; }
+          if [ -n "$date" ] && ! [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "BAD_DATE"; exit 1; fi
           echo "step=$step" >> "$GITHUB_OUTPUT"
           echo "dry=$dry" >> "$GITHUB_OUTPUT"
           echo "date=$date" >> "$GITHUB_OUTPUT"
 
-      - name: Continue the open bot branch, or start it from main
+      - name: Continue the pending bot branch, or start a new one from main
         if: steps.mode.outputs.dry != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if git ls-remote --exit-code --heads origin "$BOT_BRANCH" >/dev/null; then
-            git fetch origin "$BOT_BRANCH"
-            if git merge-base --is-ancestor "origin/$BOT_BRANCH" origin/main; then
-              git checkout -B "$BOT_BRANCH" origin/main
-            else
-              git checkout -B "$BOT_BRANCH" "origin/$BOT_BRANCH"
-              git merge --no-edit origin/main   # a conflict fails the run; never force
-            fi
-          else
-            git checkout -B "$BOT_BRANCH" origin/main
+          git fetch origin '+refs/heads/bot/nba-daily-results/*:refs/remotes/origin/bot/nba-daily-results/*' || true
+          # 1) the branch of an open bot PR; 2) else the newest bot branch whose data still differs from main
+          #    (pushed earlier but its PR could not be opened); 3) else a new branch from main.
+          branch=$(gh pr list --base main --state open --json headRefName \
+            --jq "map(select(.headRefName | startswith(\"$BOT_PREFIX\"))) | .[0].headRefName // empty")
+          if [ -z "$branch" ]; then
+            for ref in $(git for-each-ref --sort=-committerdate --format='%(refname:short)' "refs/remotes/origin/$BOT_PREFIX"); do
+              if ! git diff --quiet origin/main "$ref" -- site; then branch="${ref#origin/}"; break; fi
+            done
           fi
+          if [ -n "$branch" ]; then
+            git checkout -B "$branch" "origin/$branch"
+            git merge --no-edit origin/main   # a conflict fails the run; never force
+          else
+            branch="$BOT_PREFIX$(date -u +%Y%m%dT%H%M)"
+            git checkout -B "$branch" origin/main
+          fi
+          [[ "$branch" =~ ^bot/nba-daily-results/[0-9]{8}T[0-9]{4}$ ]] || { echo "BAD_BOT_BRANCH"; exit 1; }
+          echo "BOT_BRANCH=$branch" >> "$GITHUB_ENV"
 
       - name: Fetch, verify and (unless dry run) write data files
         id: gate
         env:
+          GH_TOKEN: ${{ github.token }}
           STEP: ${{ steps.mode.outputs.step }}
           DRY: ${{ steps.mode.outputs.dry }}
           DAY: ${{ steps.mode.outputs.date }}
@@ -120,13 +133,21 @@ jobs:
           node scripts/nba-daily-results-report.js summary "$RUNNER_TEMP/report.json" >> "$GITHUB_STEP_SUMMARY"
           # 0 = all clear, 3 = some games blocked (verified games are still written), anything else = hard failure
           if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
+          if [ "$DRY" = true ]; then exit "$code"; fi   # a dry run with blocked games is red, writes nothing
           if [ -n "$(git status --porcelain -- site/data site/js/data)" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+          # Publish when this run wrote files, or when an earlier run pushed the bot branch but no PR exists yet.
+          if [ -n "$(git status --porcelain -- site/data site/js/data)" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [ "$(git rev-list --count origin/main..HEAD)" != 0 ] && \
+               [ -z "$(gh pr list --head "$BOT_BRANCH" --base main --state open --json number --jq '.[0].number // empty')" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
           if [ -n "$(git status --porcelain -- ':!site/data/schedules' ':!site/data/results' ':!site/data/nba-game-boxes.json' ':!site/js/data/result-pins.js')" ]; then
             echo "UNEXPECTED_FILES_CHANGED"; git status --porcelain; exit 1
           fi
 
       - name: Full tests and public build on the written state
-        if: steps.gate.outputs.changed == 'true'
+        if: steps.gate.outputs.publish == 'true'
         run: |
           npx playwright install --with-deps chromium
           npm test
@@ -138,18 +159,20 @@ jobs:
 
       - name: Commit to the bot branch and open or update the PR
         id: publish
-        if: steps.gate.outputs.changed == 'true'
+        if: steps.gate.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          STEP: ${{ steps.mode.outputs.step }}
+          CHANGED: ${{ steps.gate.outputs.changed }}
         run: |
-          git add site/data/schedules site/data/results site/data/nba-game-boxes.json site/js/data/result-pins.js
-          git commit -m "$(node scripts/nba-daily-results-report.js title "$RUNNER_TEMP/report.json")"
+          if [ "$CHANGED" = true ]; then
+            git add site/data/schedules site/data/results site/data/nba-game-boxes.json site/js/data/result-pins.js
+            git commit -m "$(node scripts/nba-daily-results-report.js title "$RUNNER_TEMP/report.json")"
+          fi
           git push origin "HEAD:refs/heads/$BOT_BRANCH"
           node scripts/nba-daily-results-report.js pr "$RUNNER_TEMP/report.json" > "$RUNNER_TEMP/body.md"
           pr=$(gh pr list --head "$BOT_BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -n "$pr" ]; then
-            gh pr comment "$pr" --body-file "$RUNNER_TEMP/body.md"
+            if [ "$CHANGED" = true ]; then gh pr comment "$pr" --body-file "$RUNNER_TEMP/body.md"; fi
           elif ! gh pr create --base main --head "$BOT_BRANCH" --title "NBA 每日驗證結果（自動）" --body-file "$RUNNER_TEMP/body.md"; then
             # Repository setting may not allow Actions to open PRs; surface the branch instead.
             { echo "自動流程已推送 \`$BOT_BRANCH\`，但無法開 PR（請確認 Settings → Actions → Allow GitHub Actions to create pull requests）。"; \
@@ -174,7 +197,7 @@ jobs:
           {
             echo '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。'
             echo
-            if [ "$JOB_FAILED" = true ]; then echo "**自動流程失敗**，本次沒有發布任何新資料。執行紀錄：$RUN_URL"; else echo "部分比賽未通過驗證，這些比賽未發布。執行紀錄：$RUN_URL"; fi
+            if [ "$JOB_FAILED" = true ]; then echo "**自動流程失敗**。失敗步驟之後的資料沒有推送；已推送到 \`$BOT_BRANCH\` 的內容仍只在待審 PR，不會自動合併。執行紀錄：$RUN_URL"; else echo "部分比賽未通過驗證，這些比賽未發布。執行紀錄：$RUN_URL"; fi
             echo
             if [ -f "$RUNNER_TEMP/alert.md" ]; then cat "$RUNNER_TEMP/alert.md"; echo; fi
             if [ -f "$RUNNER_TEMP/report.json" ]; then node scripts/nba-daily-results-report.js blocked "$RUNNER_TEMP/report.json"; fi

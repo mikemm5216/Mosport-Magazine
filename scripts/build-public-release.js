@@ -267,6 +267,11 @@ function officialGate() {
     const entry = JSON.parse(read(schedulePath));
     if (C.validateSchedule(entry, { now }).length || entry.game.gameId !== id)
       throw Error('OFFICIAL_SCHEDULE_REJECTED: ' + id);
+    // A saved per-game file must be a pregame observation valid exactly until tip-off, never a season row.
+    if (entry.schema !== C.SCHEMAS.schedule || entry.game.status !== 'SCHEDULED' ||
+        !(C.parseInstant(entry.source.observedAt) < C.parseInstant(entry.game.tipoff)) ||
+        C.parseInstant(entry.validUntil) !== C.parseInstant(entry.game.tipoff))
+      throw Error('NOT_A_PER_GAME_PREGAME_SCHEDULE: ' + id);
     if (entry.contextSnapshot != null) throw Error('PRIVATE_SNAPSHOT_MUST_NOT_SHIP: ' + id);
     if (entry.editorial != null || entry.source.rightsStatus !== 'LINK_ONLY' ||
         Object.keys(entry).some(key => !['schema', 'mode', 'validUntil', 'game', 'source', 'editorial', 'contextSnapshot'].includes(key)) ||
