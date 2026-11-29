@@ -69,6 +69,7 @@ jobs:
       code: ${{ steps.gate.outputs.code }}
       publish: ${{ steps.gate.outputs.publish }}
       digest: ${{ steps.gate.outputs.digest }}
+      report_digest: ${{ steps.gate.outputs.report_digest }}
       base: ${{ steps.gate.outputs.base }}
     steps:
       - uses: actions/checkout@v4
@@ -158,6 +159,8 @@ jobs:
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          # Fingerprint the report now (before npm ci), so the alert job only uses an untouched report.
+          if [ -f "$RUNNER_TEMP/out/report.json" ]; then echo "report_digest=$(sha256sum "$RUNNER_TEMP/out/report.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"; fi
           node scripts/nba-daily-results-report.js summary "$RUNNER_TEMP/out/report.json" >> "$GITHUB_STEP_SUMMARY"
           # 0 = all clear, 3 = some games blocked (verified games are still written), anything else = hard failure
           if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
@@ -319,9 +322,16 @@ jobs:
           PUSHED: ${{ needs.publish.outputs.pushed == 'true' }}
           PR_FAILED: ${{ needs.publish.outputs.pr_failed == 'true' }}
           BOT_BRANCH: ${{ needs.publish.outputs.branch }}
+          REPORT_DIGEST: ${{ needs.verify.outputs.report_digest }}
         run: |
           body="$RUNNER_TEMP/issue.md"
           report="$RUNNER_TEMP/in/report.json"
+          # Use the report only if it is byte-identical to what the gate fingerprinted; otherwise fixed text only.
+          integrity=ok
+          if [ -f "$report" ]; then
+            got=$(sha256sum "$report" | cut -d' ' -f1)
+            if ! [[ "$REPORT_DIGEST" =~ ^[0-9a-f]{64}$ && "$got" = "$REPORT_DIGEST" ]]; then integrity=bad; report=/nonexistent; fi
+          fi
           [[ -z "$BOT_BRANCH" || "$BOT_BRANCH" =~ ^bot/nba-daily-results/[0-9]{8}T[0-9]{6}$ ]] || BOT_BRANCH='(invalid)'
           if [ "$JOB_FAILED" = true ] || [ ! -f "$report" ]; then
             key="<!-- mosport-daily-failure:$(date -u +%F) -->"   # one comment per UTC day for hard failures
@@ -337,6 +347,7 @@ jobs:
               else echo "**自動流程失敗**，本次沒有推送任何資料。"; fi
             fi
             if [ "$BLOCKED" = true ]; then echo "部分比賽未通過驗證，這些比賽沒有發布。"; fi
+            if [ "$integrity" = bad ]; then echo "**報告完整性檢查失敗**（artifact 與驗證步驟的指紋不符），未使用其內容；請查看執行紀錄。"; fi
             if [ "$PR_FAILED" = true ]; then
               echo "自動流程已推送 \`$BOT_BRANCH\`，但**無法開 PR**（請確認 Settings → Actions → General → Allow GitHub Actions to create and approve pull requests）。"
               echo "比較：https://github.com/${GITHUB_REPOSITORY}/compare/main...${BOT_BRANCH}"

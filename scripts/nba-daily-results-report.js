@@ -9,14 +9,17 @@ const STATE = {
   CAPTURED: '已保存賽前觀測', ALREADY_SAVED: '已有賽前觀測', SKIPPED_NOT_SCHEDULED: '已開賽／非賽前，略過',
   VERIFIED: '兩源一致，已產生結果', RECHECKED: '分支既有結果，本次重新兩源驗證通過', PENDING_IN_OPEN_PR: '已在待審的 bot PR 中，本次不重複產生', WAITING_PREGAME_MERGE: '賽前觀測尚在待審 PR，合併後才發布', BEFORE_AUTOMATION_START: '自動化啟用前的比賽，維持只有賽程（不回補）', SKIPPED_RECHECK_ONLY: '（重驗時略過）', ALREADY_PINNED: '已發布', NOT_FINAL_YET: '尚未終場', BLOCKED: '未通過，未發布'
 };
+// Every report-derived value is reduced to a plain character set before it reaches Markdown (no links,
+// HTML, code fences, table breaks or @mentions can be produced from report text).
+const safe = v => String(v == null ? '' : v).replace(/[^A-Za-z0-9 _:.,()=+\-\/–?&%#@]/g, '?').replace(/@(?! )/g, '?').slice(0, 300);
 const tpe = iso => new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }) + '（台北）';
 
 function rows(report) { return report.days.flatMap(d => d.games.map(g => Object.assign({ day: d.day }, g))); }
 function table(report) {
   const out = ['| 聯盟日 (ET) | 比賽 | 開賽 | 狀態 | 說明 |', '|---|---|---|---|---|'];
   for (const g of rows(report)) {
-    out.push('| ' + [g.day, g.gameId + ' ' + g.matchup, tpe(g.tipoff), STATE[g.state] || g.state,
-      (g.verification && g.verification.score) || g.reason || ''].join(' | ') + ' |');
+    out.push('| ' + [safe(g.day), safe(g.gameId + ' ' + g.matchup), tpe(g.tipoff), STATE[g.state] || safe(g.state),
+      safe((g.verification && g.verification.score) || g.reason || '')].join(' | ') + ' |');
   }
   return out.join('\n');
 }
@@ -25,12 +28,12 @@ function evidenceLines(report, writtenOnly) {
   for (const d of report.days) {
     if (writtenOnly && !d.games.some(g => g.state === 'VERIFIED' || g.state === 'CAPTURED')) continue;
     for (const [k, e] of [['NBA 當日列表', d.listing], ['ESPN 記分板', d.espn]]) {
-      if (e) out.push('- ' + d.day + ' ' + k + '：' + e.url + ' · ' + e.observedAt + ' · sha256 `' + e.sha256 + '`');
+      if (e) out.push('- ' + safe(d.day) + ' ' + k + '：' + safe(e.url) + ' · ' + safe(e.observedAt) + ' · sha256 `' + safe(e.sha256) + '`');
     }
     for (const g of d.games) {
       const e = g.box || g.page;
-      if (e && (g.state === 'VERIFIED' || g.state === 'CAPTURED')) out.push('- ' + g.gameId + '：' + e.url + ' · ' + e.observedAt + ' · sha256 `' + e.sha256 + '`');
-      if (g.write && g.write.pin) out.push('  - pin `' + g.write.pin.digest + '` · ' + g.write.pin.receiptRef);
+      if (e && (g.state === 'VERIFIED' || g.state === 'CAPTURED')) out.push('- ' + safe(g.gameId) + '：' + safe(e.url) + ' · ' + safe(e.observedAt) + ' · sha256 `' + safe(e.sha256) + '`');
+      if (g.write && g.write.pin) out.push('  - pin `' + safe(g.write.pin.digest) + '` · ' + safe(g.write.pin.receiptRef));
     }
   }
   return out.join('\n');
@@ -51,8 +54,8 @@ function main() {
     const title = 'NBA 每日自動：' + (parts.join('、') || '無變更') + '（美東 ' + report.days.map(d => d.day).join('、') + '）';
     if (mode === 'title') console.log(title);
     else {
-      const lines = [...captured, ...verified].map(g => '- ' + g.gameId + ' ' + g.matchup + '：' +
-        (g.verification ? g.verification.score + '（NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH）' : '賽前觀測'));
+      const lines = [...captured, ...verified].map(g => '- ' + safe(g.gameId + ' ' + g.matchup) + '：' +
+        (g.verification ? safe(g.verification.score) + '（NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH）' : '賽前觀測'));
       console.log(title + '\n\n' + lines.join('\n') + '\n\n' + evidenceLines(report, true) + '\n');
     }
   } else if (mode === 'pr') {
@@ -68,7 +71,7 @@ function main() {
       'receiptRef 為 `MAG-AUTO-<id>-R1`：Magazine 端兩源驗證，不是 NBA A 端私有收據。'
     ].join('\n'));
   } else if (mode === 'blocked') {
-    console.log(blocked.length ? '未通過的比賽：\n' + blocked.map(g => '- ' + g.day + ' ' + g.gameId + ' ' + g.matchup + '：`' + g.reason + '`').join('\n') : '（沒有未通過的比賽）');
+    console.log(blocked.length ? '未通過的比賽：\n' + blocked.map(g => '- ' + safe(g.day) + ' ' + safe(g.gameId + ' ' + g.matchup) + '：`' + safe(g.reason) + '`').join('\n') : '（沒有未通過的比賽）');
   } else if (mode === 'alert-key') {
     const key = crypto.createHash('sha256').update(JSON.stringify(blocked.map(g => [g.day, g.gameId, String(g.reason).split(':')[0]]))).digest('hex').slice(0, 16);
     console.log('<!-- mosport-daily-blocked:' + key + ' -->');
