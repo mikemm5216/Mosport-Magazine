@@ -24,7 +24,15 @@
     var t = root.MOSPORT_TEAMS && root.MOSPORT_TEAMS.get(code);
     return t ? t.city.en + ' ' + t.name.en : code;
   }
-  function link(c, extra) { return c.href('daily.html', extra || {}); }
+  function hrefWithout(c, path, extra, drop) {
+    var k = new URLSearchParams(c.keepQuery().slice(1));
+    (drop || []).forEach(function (key) { k.delete(key); });
+    Object.keys(extra || {}).forEach(function (key) { k.set(key, extra[key]); });
+    var s = k.toString();
+    return path + (s ? '?' + s : '');
+  }
+  function link(c, extra) { return hrefWithout(c, 'daily.html', extra || {}, ['schedule', 'game']); }
+  function matchHref(c, date, game) { return hrefWithout(c, 'reader-v3.html', { date: date, game: game }, ['schedule']); }
 
   root.MOSPORT_PAGE = {
     id: 'daily',
@@ -49,13 +57,13 @@
           rootEl.innerHTML = heading(c, idx, day) +
             '<p class="lede">Official verified NBA finals for ' + c.esc(etLong(day)) + ' (ET), plus tonight\'s slate. Facts only.</p>' +
             '<h2>Official finals</h2><ul>' + report.finals.map(function (g) {
-              return '<li><a href="' + c.esc(c.href('reader-v3.html', { date: report.leagueDay, game: g.nbaGameId })) + '">' +
+              return '<li><a href="' + c.esc(matchHref(c, report.leagueDay, g.nbaGameId)) + '">' +
                 c.esc(team(c, g.away)) + ' @ ' + c.esc(team(c, g.home)) + '</a>' +
                 '<span class="score">' + c.esc(String(g.awayScore)) + '–' + c.esc(String(g.homeScore)) + '</span></li>';
             }).join('') + '</ul>' +
             '<h2>Tonight (ET ' + c.esc(report.slateDay) + ')</h2><ul>' +
             (report.slate.length ? report.slate.map(function (g) {
-              return '<li><a href="' + c.esc(c.href('reader-v3.html', { date: report.slateDay, game: g.nbaGameId })) + '">' +
+              return '<li><a href="' + c.esc(matchHref(c, report.slateDay, g.nbaGameId)) + '">' +
                 c.esc(team(c, g.away)) + ' @ ' + c.esc(team(c, g.home)) + '</a>' +
                 '<span class="time">' + c.esc(etTime(g.tipoff)) + ' ET</span></li>';
             }).join('') : '<li>None listed.</li>') + '</ul>' +

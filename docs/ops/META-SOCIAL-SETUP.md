@@ -97,7 +97,7 @@ curl -sS "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh
 
 ## 5. How posting works
 
-- The 16:30 Taipei job writes `site/data/daily/YYYY-MM-DD.json` and `site/data/daily/YYYY-MM-DD-ig.jpg`, opens a bot PR, and squash-merges it. Vercel then deploys `https://www.mosport.app/daily.html?date=YYYY-MM-DD`.
+- The 16:30 Taipei job waits for `nba-daily-results.yml` to finish merging, then writes `site/data/daily/YYYY-MM-DD.json` and `site/data/daily/YYYY-MM-DD-ig.jpg`, opens a bot PR, and squash-merges it. Vercel then deploys `https://www.mosport.app/daily.html?date=YYYY-MM-DD`.
 - The 17:30 Taipei job waits until that JSON and PNG are live, then:
   - Threads: `POST /{user-id}/threads` (`media_type=TEXT`) then `POST /{user-id}/threads_publish`
   - Instagram: `POST /{user-id}/media` with public `image_url=https://www.mosport.app/data/daily/YYYY-MM-DD-ig.jpg (JPEG only; Instagram rejects PNG)` and caption, then `POST /{user-id}/media_publish`

@@ -4,7 +4,8 @@ name: MOSPORT NBA daily report and social
 # Founder L2 + W1 ALLOW 2026-11-29 12:41 Asia/Taipei, amended 12:43 (Meta official APIs, daily posts).
 # https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7250825504
 #
-# report: after the results window, open one bot PR with the English daily page data
+# report: after the results window (16:30 Taipei), wait for nba-daily-results.yml
+#         to be idle, then open one bot PR with the English daily page data
 #         (MAG-AUTO finals + tonight's slate) and squash-merge it.
 # social: after the page is live on www.mosport.app, post the same facts to Threads
 #         and Instagram via Meta official APIs. Skip cleanly when secrets are absent.
@@ -12,7 +13,7 @@ name: MOSPORT NBA daily report and social
 
 on:
   schedule:
-    # 16:30 Asia/Taipei — daily report from already-merged main data
+    # 16:30 Asia/Taipei — daily report; the job waits for the 16:23 results run to merge
     - cron: '30 8 * * *'
     # 17:30 Asia/Taipei — social post + token expiry check (after Vercel production)
     - cron: '30 9 * * *'
@@ -55,6 +56,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       dry: ${{ steps.mode.outputs.dry }}
       publish: ${{ steps.gate.outputs.publish }}
@@ -67,6 +69,29 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Wait for the last results run, then refresh main
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Last results cron is 08:23 UTC (16:23 Taipei). Do not generate until that
+          # workflow is idle so origin/main can include its merge.
+          # checkout persist-credentials is false; use the job token only to fetch main.
+          gh auth setup-git
+          for i in $(seq 1 15); do
+            inflight=$(gh run list --workflow nba-daily-results.yml --limit 20 --json status --jq '[.[] | select(.status=="in_progress" or .status=="queued" or .status=="waiting" or .status=="pending" or .status=="requested")] | length')
+            if [ "$inflight" = 0 ]; then
+              git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+              git reset --hard origin/main
+              echo "Results workflow idle; generating from $(git rev-parse HEAD)"
+              exit 0
+            fi
+            echo "Waiting for nba-daily-results.yml ($inflight in flight), try $i/15"
+            sleep 60
+          done
+          echo "RESULTS_WORKFLOW_STILL_RUNNING"
+          exit 1
 
       - name: Decide mode
         id: mode
@@ -131,9 +156,20 @@ jobs:
           npm test
           node scripts/build-public-release.js "$RUNNER_TEMP/dist-public" --reader-v3-home
           d="$RUNNER_TEMP/dist-public"
+          # Same public-artifact gates as verify-public-vercel.yml (M6). GITHUB_TOKEN
+          # squash-merges do not start that workflow, so this job must be equivalent.
+          test -f "$d/index.html"
           test -f "$d/daily.html"
           test -f "$d/public-release-manifest.json"
           test ! -d "$d/internal"
+          test ! -d "$d/js/fixtures"
+          test ! -d "$d/assets/teams"
+          test ! -f "$d/js/data/owner-edition.js"
+          if grep -Rq 'js/fixtures/' "$d"/*.html; then echo 'UNSAFE_FIXTURE_REFERENCE'; exit 1; fi
+          if grep -Rq 'owner-edition.js' "$d"/*.html; then echo 'UNSAFE_OWNER_REFERENCE'; exit 1; fi
+          if grep -RqE 'internal/' "$d"/*.html; then echo 'UNSAFE_INTERNAL_REFERENCE'; exit 1; fi
+          set +e; grep -RqE 'sourceUrl|(drive|docs)\.google\.com' "$d"; rc=$?; set -e
+          case "$rc" in 1) ;; 0) echo 'UNSAFE_PRIVATE_SOURCE_LINK'; exit 1 ;; *) echo 'ARTIFACT_SCAN_FAILED'; exit 1 ;; esac
 
       - name: Confirm the tested data is still exactly the frozen change
         if: steps.gate.outputs.publish == 'true'
@@ -314,6 +350,21 @@ jobs:
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
         run: |
           set +e
+          if [ -z "${THREADS_USER_ID}${THREADS_ACCESS_TOKEN}" ] || [ -z "$THREADS_USER_ID" ] || [ -z "$THREADS_ACCESS_TOKEN" ]; then
+            threads_ready=0
+          else
+            threads_ready=1
+          fi
+          if [ -z "${IG_USER_ID}${IG_ACCESS_TOKEN}" ] || [ -z "$IG_USER_ID" ] || [ -z "$IG_ACCESS_TOKEN" ]; then
+            ig_ready=0
+          else
+            ig_ready=1
+          fi
+          if [ "$threads_ready" != 1 ] && [ "$ig_ready" != 1 ]; then
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            echo "Meta secrets are not set; social skipped (site report is independent)."
+            exit 0
+          fi
           date="${DATE}"
           if [ -z "$date" ]; then
             date=$(node -e "const R=require('./scripts/nba-daily-report.js'); process.stdout.write(R.defaultFinalsDay(new Date().toISOString()))")
@@ -323,21 +374,20 @@ jobs:
             echo "failed=true" >> "$GITHUB_OUTPUT"
             exit 1
           fi
-          args=(--date "$date")
-          [ "$DRY" = true ] && args+=(--dry-run)
           report="site/data/daily/${date}.json"
-          expected=0
-          if [ -f "$report" ]; then
-            expected=1
-            expected_sha=$(node -e "const fs=require('fs'),c=require('crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'))" "$report")
-            args+=(--sha "$expected_sha")
+          if [ ! -f "$report" ]; then
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            echo "No report on main for $date (likely no qualifying finals)."
+            exit 0
           fi
+          expected_sha=$(node -e "const fs=require('fs'),c=require('crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'))" "$report")
+          args=(--date "$date" --sha "$expected_sha")
+          [ "$DRY" = true ] && args+=(--dry-run)
           # Wait for the checked-out revision to be live on Vercel (live runs only).
           if [ "$DRY" != true ]; then
             for i in 1 2 3 4 5 6; do
               code=$(curl -s -o /tmp/daily.json -w '%{http_code}' "https://www.mosport.app/data/daily/${date}.json" || true)
               if [ "$code" = 200 ]; then
-                if [ "$expected" != 1 ]; then break; fi
                 got=$(sha256sum /tmp/daily.json | awk '{print $1}')
                 [ "$got" = "$expected_sha" ] && break
               fi
@@ -356,13 +406,6 @@ jobs:
           fi
           if [ $rc -eq 0 ]; then
             echo "skipped=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # 404 is a skip only when this date was never published. A merged report
-          # that is still missing (or stale) on production is a failure.
-          if [ "$reason" = PAGE_HTTP_404 ] && [ "$expected" != 1 ]; then
-            echo "skipped=true" >> "$GITHUB_OUTPUT"
-            echo "No live daily report for $date (likely no qualifying finals)."
             exit 0
           fi
           echo "failed=true" >> "$GITHUB_OUTPUT"
