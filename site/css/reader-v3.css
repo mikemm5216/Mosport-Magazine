@@ -267,11 +267,17 @@ html[data-theme="dark"] .side-list b.streak-w {color:#ff9d4d}
 .card-toggle[aria-expanded="true"] span {transform:rotate(225deg)}
 .card-pick,.card-hook {margin:6px 0 0;overflow-wrap:anywhere}
 .card-pick {font-weight:650}
+.cards .card-icon {display:inline-block;width:1em;height:1em;margin-inline-end:.3em;vertical-align:-.125em}
+.cards .card-icon[data-icon="hit"] {color:#1f7a3f}
+.cards .card-icon[data-icon="miss"] {color:#9b1c22}
+html[data-theme="dark"] .cards .card-icon[data-icon="hit"] {color:#80bd93}
+html[data-theme="dark"] .cards .card-icon[data-icon="miss"] {color:#ec9195}
 .card-hook {color:var(--ink2)}
 .card-analysis {display:grid;grid-template-rows:1fr;transition:grid-template-rows .2s ease}
 .card-analysis[inert] {grid-template-rows:0fr}
 .card-analysis > div {overflow:hidden;min-height:0}
 .card-analysis-content {margin:0 var(--card-gutter);padding:10px 2px 10px;border-top:1px solid var(--rule);overflow-wrap:anywhere}
 .card-analysis-content .pa-lines {margin:0 0 10px}
+.card-analysis-content .pa-lines li:has(> .card-icon) {list-style-type:none}
 .card-analysis-content .action {display:inline-block}
 @media (prefers-reduced-motion: reduce) {.card-analysis {transition:none}}

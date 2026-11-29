@@ -57,6 +57,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(),
         ['Record', 'Conference rank', 'Games back', 'Streak', 'Last 10', 'Home', 'Road', 'Rest days', 'Back-to-back']);
       assert.equal(await page.locator('#pa-pre-lines li').count(), fx('full-0022600301.json').pregame.sentences.length);
+      assert.equal(await page.locator('#pa-pre-lines svg.card-icon').count(), 0);
       assert.match(await page.locator('#analysis-postgame-entry').innerText(), /Rockets 131–93 76ers[\s\S]*Miss/);
       assert.match(await page.locator('#analysis-postgame-entry a').getAttribute('href'), /^review\.html\?.*game=0022600301/);
       // The research card is its own aside, apart from team stats; no percent anywhere in analysis.
@@ -110,10 +111,27 @@ test('public analysis renders only from valid data, labelled, without percent, i
       const card = id => page.locator('.cards [data-game="' + id + '"]');
       const toggle = id => card(id).getByRole('button');
       const list = (lang, date) => page.goto(base + 'reader-v3.html' + q(lang) + '&date=' + date, { waitUntil: 'networkidle' });
+      const assertIcon = async (parent, type) => {
+        const icon = parent.locator('svg[data-icon="' + type + '"]');
+        assert.equal(await icon.count(), 1, type);
+        assert.equal(await icon.getAttribute('aria-hidden'), 'true');
+        assert.equal(await icon.locator('title').count(), 0);
+        assert.equal(await icon.getAttribute('stroke'), 'currentColor');
+        assert.equal(await icon.getAttribute('stroke-width'), '2');
+        assert.equal(await icon.getAttribute('stroke-linecap'), 'round');
+        assert.equal(await icon.getAttribute('stroke-linejoin'), 'round');
+        return icon;
+      };
+      const sentence = (gameCard, id) => gameCard.locator('.pa-lines li[data-sentence="' + id + '"]');
       const full = fx('full-0022600301.json');
       await list('en', '2026-11-29');
       const missed = card('0022600301');
       assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport: 76ers · Miss');
+      await assertIcon(missed.locator('.card-pick'), 'target');
+      const missIcon = await assertIcon(missed.locator('.card-pick'), 'miss');
+      assert.equal(await missIcon.evaluate(el => getComputedStyle(el).color), theme === 'dark' ? 'rgb(236, 145, 149)' : 'rgb(155, 28, 34)');
+      await assertIcon(missed.locator('.card-meta b'), 'flag');
+      assert.equal(await page.locator('.lead .card-icon, .side .card-icon, .rail .card-icon').count(), 0);
       assert.equal(await missed.locator('.card-hook').count(), 0);
       assert.equal(await toggle('0022600301').getAttribute('aria-expanded'), 'false');
       assert.equal(await missed.getByRole('link').count(), 0);
@@ -123,7 +141,17 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.equal(await toggle('0022600301').getAttribute('aria-expanded'), 'true');
       assert.deepEqual(await missed.locator('.pa-lines li').allTextContents(),
         [...full.pregame.sentences, ...full.postgame.sentences].map(line => line.en));
-      assert.match(await missed.getByRole('link', { name: 'Read the full analysis →' }).getAttribute('href'), /^reader-v3\.html\?.*game=0022600301/);
+      for (const [id, type] of [['away-record', 'record'], ['away-rest', 'rest'], ['venue', 'venue'],
+        ['final', 'score'], ['decisive-quarter', 'quarter'], ['biggest-lead', 'lead'], ['assists', 'assists']]) {
+        await assertIcon(sentence(missed, id), type);
+      }
+      for (const id of ['away-rank', 'away-streak', 'away-last-ten', 'fast-break-points']) {
+        assert.equal(await sentence(missed, id).count(), 1);
+        assert.equal(await sentence(missed, id).locator('svg').count(), 0);
+      }
+      const cta = missed.getByRole('link', { name: 'Read the full analysis →', exact: true });
+      assert.match(await cta.getAttribute('href'), /^reader-v3\.html\?.*game=0022600301/);
+      await assertIcon(cta, 'article');
       assert.ok(await noOverflow(page));
       await toggle('0022600301').press('Enter');
       assert.equal(await toggle('0022600301').getAttribute('aria-expanded'), 'false');
@@ -137,6 +165,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
         assert.equal(await card(id).locator('.card-pick').count(), 0);
         await toggle(id).press('Space');
         assert.deepEqual(await card(id).locator('.card-pick-status').allTextContents(), status ? [status] : []);
+        assert.equal(await card(id).locator('svg[data-icon="hit"], svg[data-icon="miss"]').count(), 0);
       }
       assert.equal(await card('0022600300').locator('[id^="card-pre-"]').count(), 0);
       assert.equal(await card('0022600297').locator('.pa-lines').count(), 0);
@@ -146,10 +175,19 @@ test('public analysis renders only from valid data, labelled, without percent, i
       const real = card('0022600274');
       assert.equal(await real.locator('.card-hook').innerText(), 'Ware 補進了那一球，公鹿為什麼還是差三分？');
       assert.equal(await real.locator('.card-pick').innerText(), 'Mosport：76人 · 命中');
+      const hitIcon = await assertIcon(real.locator('.card-pick'), 'hit');
+      assert.equal(await hitIcon.evaluate(el => getComputedStyle(el).color), theme === 'dark' ? 'rgb(128, 189, 147)' : 'rgb(31, 122, 63)');
+      await toggle('0022600274').click();
+      await assertIcon(sentence(real, 'points-off-turnovers'), 'turnovers');
+      await assertIcon(sentence(real, 'rebounds'), 'rebounds');
+      await assertIcon(real.getByRole('link', { name: '看完整分析 →', exact: true }), 'article');
+      assert.ok(await noOverflow(page));
 
       await page.clock.setFixedTime(new Date('2026-11-29T01:00:00Z'));
       await list('en', '2026-11-29');
       assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport: 76ers');
+      await assertIcon(missed.locator('.card-meta'), 'clock');
+      assert.equal(await missed.locator('svg[data-icon="hit"], svg[data-icon="miss"], svg[data-icon="flag"]').count(), 0);
       await page.clock.setFixedTime(new Date('2026-11-29T16:00:00Z'));
       await list('zh', '2026-11-30');
       assert.equal(await page.locator('.cards .card').count(), 10);

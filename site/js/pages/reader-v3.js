@@ -395,13 +395,17 @@
       const id = c.esc(g.gameId);
       const panel = 'card-analysis-' + id;
       const matchup = [g.away, g.home].map(code => c.teamName(code, 'nick')).join(' · ');
+      const upcoming = !stale && g.status === 'SCHEDULED' && Date.parse(g.tipoff) > Date.parse(now);
+      const tip = (upcoming ? A.cardIcon('clock') : '') + c.esc(tipTime(c,g));
+      const venueName = venue(g)?.name;
       return '<article class="card' + (final ? ' is-final' : '') + '" data-game="' + id + '"><div class="card-overview"><div class="card-meta">' +
-        (label ? '<b>' + c.esc(label) + '</b>' : '') + '<span>' + c.esc([venue(g)?.name, tipTime(c,g)].filter(Boolean).join(' · ')) + '</span></div>' +
+        (label ? '<b>' + (final && !stale ? A.cardIcon('flag') : '') + c.esc(label) + '</b>' : '') +
+        '<span>' + (venueName ? c.esc(venueName) + ' · ' : '') + tip + '</span></div>' +
         scoreTable(c,g,{logos:true,pts:true,records:true}) + summary +
         '<button class="card-toggle" type="button" data-act="card-analysis" aria-expanded="false" aria-controls="' + panel +
         '" aria-label="' + c.esc(tr(c,'Analysis','分析') + ' · ' + matchup) + '"><span aria-hidden="true"></span></button></div>' +
         '<div class="card-analysis" id="' + panel + '" inert aria-hidden="true"><div><div class="card-analysis-content">' + analysis +
-        '<a class="action" href="' + pathTo(c,g.gameId) + '">' + tr(c,'Read the full analysis','看完整分析') + ' →</a></div></div></div></article>';
+        '<a class="action" href="' + pathTo(c,g.gameId) + '">' + A.cardIcon('article') + tr(c,'Read the full analysis','看完整分析') + ' →</a></div></div></div></article>';
     });
     const message = tr(c,'No games on this date.','這天沒有比賽。');
     const side = sideRail(c,games);
