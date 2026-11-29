@@ -28,10 +28,14 @@ function withDir(files, fn) {
 }
 const gate = (files, pins = loadPregamePins()) => withDir(files, d => analysisGate(games, finals, teams, NOW, d, boxes, { pregamePins: pins, catalog }));
 
-test('rebuild: all 17 real files are reproduced exactly from fixed code and verified records; what ships is the rebuilt object', () => {
+test('rebuild: every real file is reproduced exactly from fixed code and verified records; what ships is the rebuilt object', () => {
+  // The daily capture appends real files, so count them instead of fixing a number, and judge them at the real
+  // clock the release build uses (a fixed NOW would call tonight's frozen previews 'from the future').
   const dir = path.join(__dirname, '../../site/data/analysis');
-  const out = analysisGate(games, finals, teams, NOW, dir, boxes, { pregamePins: loadPregamePins(), catalog });
-  assert.equal(out.files.size, 17);
+  const real = fs.readdirSync(dir).filter(n => /^\d{10}\.json$/.test(n));
+  assert.ok(real.length >= 17, 'the 17 files present at review time are still there');
+  const out = analysisGate(games, finals, teams, new Date().toISOString(), dir, boxes, { pregamePins: loadPregamePins(), catalog });
+  assert.equal(out.files.size, real.length);
   assert.deepEqual(out.withheld, {});
   for (const [rel, bytes] of out.files) {
     const shipped = JSON.parse(bytes), input = JSON.parse(fs.readFileSync(path.join(dir, path.basename(rel))));
