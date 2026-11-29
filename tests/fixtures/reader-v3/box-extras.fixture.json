@@ -1,0 +1,13 @@
+{
+  "_fixture": "TEST ONLY - optional game-box@2 fields from the v3 visual reference, not verified",
+  "0022600064": {
+    "arena": { "name": "Madison Square Garden", "city": "New York" },
+    "away": { "record": { "wins": 11, "losses": 7 }, "steals": 13, "blocks": 3, "turnovers": 10, "pointsOffTurnovers": 13, "pointsInPaint": 46, "fastBreakPoints": 10, "biggestLead": 23 },
+    "home": { "record": { "wins": 12, "losses": 7 }, "steals": 7, "blocks": 1, "turnovers": 17, "pointsOffTurnovers": 20, "pointsInPaint": 42, "fastBreakPoints": 17, "biggestLead": 1 }
+  },
+  "0022600068": {
+    "arena": { "name": "TD Garden", "city": "Boston" },
+    "away": { "record": { "wins": 12, "losses": 6 } },
+    "home": { "record": { "wins": 12, "losses": 7 } }
+  }
+}

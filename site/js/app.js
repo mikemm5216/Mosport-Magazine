@@ -190,6 +190,28 @@
     '</header>';
   }
 
+  /* Reader V3 header, shared by the Reader V3 pages and the daily report.
+     active: 'today' | 'schedule' | 'daily' | 'review'. opts.date keeps the Schedule link on that day. */
+  function readerNav(active, opts) {
+    opts = opts || {};
+    function to(path, extra, drop) {
+      var k = new URLSearchParams(keepQuery().slice(1));
+      if (drop) { k.delete('schedule'); k.delete('game'); }
+      Object.keys(extra || {}).forEach(function (x) { k.set(x, extra[x]); });
+      var s = k.toString();
+      return esc(path + (s ? '?' + s : ''));
+    }
+    var home = to('reader-v3.html', {}, true);
+    function item(id, href) { return '<a href="' + href + '"' + (id === active ? ' aria-current="page"' : '') + '>' + T(id) + '</a>'; }
+    return '<header class="nav"><div class="nav-inner"><a href="' + home + '" class="brand">' +
+      '<mo-brand-logo tone="on-dark"></mo-brand-logo>MOSPORT</a><nav aria-label="' + esc(T('navLabel')) + '">' +
+      item('today', home) + item('schedule', to('reader-v3.html', opts.date ? { date: opts.date } : {}, true) + '#season-calendar') +
+      item('daily', to('daily.html')) + item('review', to('review.html')) + '</nav>' +
+      '<div class="sports"><span>NBA</span><button type="button" data-act="note" data-note="note_sport">MLB <small>' + T('comingSoon') +
+      '</small></button><button type="button" data-act="note" data-note="note_sport">CPBL <small>' + T('comingSoon') +
+      '</small></button></div>' + utilButtons() + '</div></header>';
+  }
+
   /* Keep the address bar in step with a toggled choice, so reload and sharing agree. */
   function syncUrl() {
     /* Read the address bar as it is now: the reader may have changed ?zoom= since load. */
@@ -205,7 +227,7 @@
     root.dataset.theme = state.theme;
     var page = window.MOSPORT_PAGE;
     if (!data.model) {
-      document.getElementById('app').innerHTML = topbar(page.id) + '<main class="sheet state-msg" aria-busy="true"><p>' + esc(T('loading')) + '</p></main>';
+      document.getElementById('app').innerHTML = (page.readerNav ? readerNav(page.id === 'daily' ? 'daily' : 'today') : topbar(page.id)) + '<main class="sheet state-msg" aria-busy="true"><p>' + esc(T('loading')) + '</p></main>';
       return;
     }
     var model = data.model;
@@ -219,7 +241,7 @@
       href: function (path, extra) { var k = new URLSearchParams(keepQuery().slice(1)); Object.keys(extra || {}).forEach(function (x) { k.set(x, extra[x]); }); var s = k.toString(); return path + (s ? '?' + s : ''); },
       editions: model.meta && model.meta.scheduleOnly ? editionsAt(Date.now()) : [],
       get moreMatchups() { return owner && page.id !== 'schedule' ? '' : moreMatchups(this); },
-      topbar: topbar(page.id), navLinks: navLinks, sportButtons: sportButtons, utilButtons: utilButtons, keepQuery: keepQuery,
+      topbar: topbar(page.id), readerNav: readerNav, navLinks: navLinks, sportButtons: sportButtons, utilButtons: utilButtons, keepQuery: keepQuery,
       percentOf: function (g) { return g.hasRead && g.world ? g.world.percent : null; },
       onMagazine: function (g) { return !!(g && g.hasRead); }
     };

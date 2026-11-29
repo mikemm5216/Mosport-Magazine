@@ -1,0 +1,13 @@
+{
+  "_fixture": "TEST ONLY - shape of mosport-media/daily-report@1 for layout checks, scores copied from site/data/results",
+  "schema": "mosport-media/daily-report@1",
+  "leagueDay": "2026-11-27",
+  "slateDay": "2026-11-28",
+  "finals": [
+    { "nbaGameId": "0022600064", "away": "MIA", "home": "NYK", "awayScore": 108, "homeScore": 105, "officialUrl": "https://www.nba.com/game/0022600064" },
+    { "nbaGameId": "0022600068", "away": "ATL", "home": "BOS", "awayScore": 87, "homeScore": 86, "officialUrl": "https://www.nba.com/game/0022600068" }
+  ],
+  "slate": [
+    { "nbaGameId": "0022600297", "away": "LAL", "home": "SAS", "tipoff": "2026-11-29T01:30:00Z" }
+  ]
+}

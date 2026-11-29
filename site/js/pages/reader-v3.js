@@ -1,6 +1,91 @@
+/* Reader v3 facts: pure functions over the validated public model and the
+   standings file. Nothing here invents a value: a missing input yields no item. */
+(function (root) {
+  'use strict';
+  const isCount = v => Number.isInteger(v) && v >= 0;
+  const safeUrl = v => typeof v === 'string' && /^https:\/\/[^\s"<>]+$/.test(v);
+  const instant = v => typeof v === 'string' && Number.isFinite(Date.parse(v));
+  const periodLabel = i => i < 4 ? 'Q' + (i + 1) : 'OT' + (i > 4 ? i - 3 : '');
+  // Highest value wins; every tied team is named, never one picked silently.
+  function leaders(entries) {
+    const usable = entries.filter(e => Number.isFinite(e.measure));
+    if (!usable.length) return null;
+    const top = Math.max(...usable.map(e => e.measure));
+    const tied = usable.filter(e => e.measure === top);
+    const seen = new Set();
+    return tied.filter(e => !seen.has(e.team + '|' + (e.period ?? '')) && seen.add(e.team + '|' + (e.period ?? '')));
+  }
+  /** Team-level numbers across the day's games that have an official box. */
+  function teamNumbers(boxes) {
+    boxes = boxes.filter(b => b && b.away && b.home);
+    if (!boxes.length) return null;
+    const sides = boxes.flatMap(b => ['away', 'home'].map(side => b[side]));
+    const items = [];
+    const quarter = leaders(sides.flatMap(t => (t.periods || []).map((pts, i) => ({ team: t.team, measure: pts, period: i }))));
+    if (quarter) items.push({ key: 'quarter', leaders: quarter, value: String(quarter[0].measure) });
+    const points = leaders(sides.map(t => ({ team: t.team, measure: (t.periods || []).reduce((a, b) => a + b, 0) })));
+    if (points) items.push({ key: 'points', leaders: points, value: String(points[0].measure) });
+    const three = leaders(sides.filter(t => Array.isArray(t.threePointers) && t.threePointers[1] > 0)
+      .map(t => ({ team: t.team, measure: t.threePointers[0] / t.threePointers[1], made: t.threePointers })));
+    if (three) items.push({ key: 'three', leaders: three, value: Math.round(three[0].measure * 100) + '%' });
+    const boards = leaders(sides.filter(t => isCount(t.rebounds)).map(t => ({ team: t.team, measure: t.rebounds })));
+    if (boards) items.push({ key: 'rebounds', leaders: boards, value: String(boards[0].measure) });
+    return items.length ? { games: boxes.length, items } : null;
+  }
+  /** Validated standings, or null. A conference with any malformed row is dropped whole. */
+  function readStandings(raw, isTeam) {
+    if (!raw || typeof raw !== 'object' || raw.schema !== 'mosport-b/standings@1' || !raw.conferences ||
+        typeof raw.conferences !== 'object' || !instant(raw.observedAt)) return null;
+    const source = (Array.isArray(raw.sources) ? raw.sources : []).find(x => x && safeUrl(x.url) && instant(x.observedAt));
+    if (!source) return null;
+    const rowOk = r => r && typeof r === 'object' && isTeam(r.team) && isCount(r.wins) && isCount(r.losses) &&
+      (r.gamesBack === undefined || (Number.isFinite(r.gamesBack) && r.gamesBack >= 0)) &&
+      (r.streak === undefined || (r.streak && ['W', 'L'].includes(r.streak.type) && Number.isInteger(r.streak.count) && r.streak.count > 0));
+    const conferences = {};
+    for (const conf of ['East', 'West']) {
+      const rows = raw.conferences[conf];
+      if (Array.isArray(rows) && rows.length && rows.every(rowOk)) conferences[conf] = rows;
+    }
+    if (!Object.keys(conferences).length) return null;
+    return { conferences, observedAt: raw.observedAt, source: { url: source.url, observedAt: source.observedAt } };
+  }
+  /** Active streaks of at least `min` games, longest first. */
+  function streakWatch(standings, min = 3, limit = 5) {
+    if (!standings) return [];
+    return Object.entries(standings.conferences).flatMap(([conf, rows]) => rows.map((r, i) => ({ ...r, conf, seed: i + 1 })))
+      .filter(r => r.streak && r.streak.count >= min)
+      .sort((a, b) => b.streak.count - a.streak.count || (a.streak.type === b.streak.type ? 0 : a.streak.type === 'W' ? -1 : 1) ||
+        a.conf.localeCompare(b.conf) || a.seed - b.seed)
+      .slice(0, limit);
+  }
+  const record = (box, side) => {
+    const r = box && box[side] && box[side].record;
+    return r && isCount(r.wins) && isCount(r.losses) ? r.wins + '-' + r.losses : null;
+  };
+  const arena = box => {
+    const a = box && box.arena;
+    if (!a || typeof a.name !== 'string' || !a.name.trim()) return null;
+    return { name: a.name.trim(), city: typeof a.city === 'string' && a.city.trim() ? a.city.trim() : null };
+  };
+  // Team totals the official box may carry. A row renders only with both sides present.
+  const STAT_ROWS = [
+    ['steals', 'Steals', '抄截'], ['blocks', 'Blocks', '阻攻'], ['turnovers', 'Turnovers', '失誤', true],
+    ['pointsOffTurnovers', 'Points off turnovers', '失誤得分'], ['pointsInPaint', 'Points in the paint', '禁區得分'],
+    ['fastBreakPoints', 'Fast-break points', '快攻得分'], ['biggestLead', 'Largest lead', '最大領先']
+  ];
+  const countRows = box => STAT_ROWS.filter(([key]) => box && box.away && box.home && isCount(box.away[key]) && isCount(box.home[key]));
+  /** Each tied 3PT leader with its own makes–attempts, never another team's line. */
+  const shootingLines = leaders => leaders.map(e => ({ team: e.team, line: e.made[0] + '–' + e.made[1] }));
+  const api = { shootingLines, teamNumbers, readStandings, streakWatch, record, arena, countRows, periodLabel, STAT_ROWS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.MOSPORT_READER_FACTS = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
 /* Reader v3 preview. Read the release catalog and the same validated models as the other pages. */
 (function (root) {
   'use strict';
+  if (typeof document === 'undefined') return;
+  const F = root.MOSPORT_READER_FACTS;
   const p = new URLSearchParams(location.search);
   const requested = p.get('game');
   const config = root.MOSPORT_CONFIG;
@@ -43,6 +128,19 @@
     });
   }
 
+  // Standings are optional: a 404, a network error, `conferences: null` or a
+  // malformed file all mean the standings and STREAK WATCH blocks are absent.
+  let standings = null;
+  if (!p.has('fixture') && !p.has('issue')) {
+    fetch('data/nba-standings.json', { cache: 'no-store' })
+      .then(res => res.ok ? res.json() : null)
+      .then(raw => {
+        standings = F.readStandings(raw, code => !!root.MOSPORT_TEAMS.get(code));
+        if (standings) patchStandings();
+      })
+      .catch(() => {});
+  }
+
   function record(model, id, finalSource) {
     const g = model.meta?.scheduleOnly && model.schedule[0];
     if (!g || g.gameId !== id) return null;
@@ -74,17 +172,8 @@
   const tipTime = (c, g) => clock(c,g.tipoff) + ' ' + c.T('taipei');
   const other = side => side === 'away' ? 'home' : 'away';
   const periodName = i => i < 4 ? String(i+1) : 'OT' + (i > 4 ? i-3 : '');
-  function nav(c, detail) {
-    return '<header class="nav"><div class="nav-inner"><a href="' + link(c) + '" class="brand">' +
-      '<mo-brand-logo tone="on-dark"></mo-brand-logo>MOSPORT</a><nav aria-label="' + c.esc(c.T('navLabel')) +
-      '"><a href="' + link(c) + '"' + (detail ? '' : ' aria-current="page"') + '>' + c.T('today') +
-      '</a><a href="' + link(c,{date}) + '#season-calendar">' + c.T('schedule') +
-      '</a><a href="' + c.esc(c.href('daily.html')) + '">' + c.T('daily') + '</a>' +
-      '<a href="' + c.esc(c.href('review.html')) + '">' + c.T('review') + '</a></nav>' +
-      '<div class="sports"><span>NBA</span><button type="button" data-act="note" data-note="note_sport">MLB <small>' + c.T('comingSoon') +
-      '</small></button><button type="button" data-act="note" data-note="note_sport">CPBL <small>' + c.T('comingSoon') +
-      '</small></button></div>' + c.utilButtons() + '</div></header>';
-  }
+  // The shared Reader V3 header (app.js). Match detail sits under Schedule.
+  const nav = (c, detail) => c.readerNav(detail ? 'schedule' : 'today', { date });
   function boardRow(c, g, side) {
     const pts = c.isFinal(g) ? '<b class="pts ' + (g.score[side] > g.score[other(side)] ? 'winner' : '') + '">' + g.score[side] + '</b>' : '';
     return '<div class="team-row">' + mark(c, g[side], 'xs') + '<span>' + team(c, g[side]) + '</span>' + pts + '</div>';
@@ -102,12 +191,16 @@
     const head = box ? '<thead><tr><td></td>' + box.away.periods.map((_, i) => '<th scope="col">' + periodName(i) + '</th>').join('') +
       '<th scope="col">' + tr(c,'T','總') + '</th></tr></thead>' : '';
     const rows = ['away','home'].map(side => '<tr><th scope="row">' + (opts.logos ? mark(c, g[side], 'sm') : '') + '<span>' + team(c, g[side]) +
-      '</span></th>' + (box ? box[side].periods.map(points => '<td' + (points === top ? ' class="hot"' : '') + '>' + points + '</td>').join('') : '') +
+      (opts.records && recordOf(g,side) ? '<small class="rec">' + recordOf(g,side) + '</small>' : '') + '</span></th>' + (box ? box[side].periods.map(points => '<td' + (points === top ? ' class="hot"' : '') + '>' + points + '</td>').join('') : '') +
       (final ? '<td class="total"><b class="' + (opts.pts ? 'pts ' : '') + (g.score[side] > g.score[other(side)] ? 'winner' : '') + '">' + g.score[side] + '</b></td>' : '') +
       '</tr>').join('');
-    return '<div class="ls-wrap"><table class="ls' + (box ? ' has-periods' : '') + '"><caption class="sr-only">' +
+    // --periods lets a narrow card stack names above numbers; .ot marks overtime.
+    return '<div class="ls-wrap"><table class="ls' + (box ? ' has-periods' + (box.away.periods.length > 5 ? ' ot ot2' : box.away.periods.length > 4 ? ' ot' : '') + '" style="--periods:' + box.away.periods.length : '') +
+      '"><caption class="sr-only">' +
       (box ? tr(c,'Quarter scores','逐節比分') : tr(c,'Matchup','對戰')) + '</caption>' + head + '<tbody>' + rows + '</tbody></table></div>';
   }
+  const recordOf = (g, side) => F.record(g.box, side);
+  const venue = g => F.arena(g.box);
   function source(c, record, label) {
     return '<a class="source" href="' + c.esc(record.source.url) + '" target="_blank" rel="noopener noreferrer">' +
       c.esc(label || 'NBA') + ' ↗</a> · ' +
@@ -124,9 +217,10 @@
     const final = c.isFinal(g);
     const mid = final ? '<span class="' + (g.score.away>g.score.home?'win':'') + '">' + g.score.away + '</span><i>–</i><span class="' + (g.score.home>g.score.away?'win':'') + '">' + g.score.home + '</span>'
       : '<span>' + clock(c,g.tipoff) + '</span>';
-    return '<div class="duo"><div class="duo-team">' + mark(c,g.away,'lg') + '<b>' + team(c,g.away) + '</b><small>' + tr(c,'Away','客隊') +
-      '</small></div><div class="duo-mid"><strong>' + mid + '</strong><small>' + (final ? c.T('final') : tr(c,'Taipei tip-off','台北開球')) +
-      '</small></div><div class="duo-team">' + mark(c,g.home,'lg') + '<b>' + team(c,g.home) + '</b><small>' + tr(c,'Home','主隊') + '</small></div></div>';
+    const label = (side, text) => '<small>' + (recordOf(g,side) ? recordOf(g,side) + ' · ' : '') + text + '</small>';
+    return '<div class="duo"><div class="duo-team">' + mark(c,g.away,'lg') + '<b>' + team(c,g.away) + '</b>' + label('away',tr(c,'Away','客隊')) +
+      '</div><div class="duo-mid"><strong>' + mid + '</strong><small>' + (final ? c.T('final') : tr(c,'Taipei tip-off','台北開球')) +
+      '</small></div><div class="duo-team">' + mark(c,g.home,'lg') + '<b>' + team(c,g.home) + '</b>' + label('home',tr(c,'Home','主隊')) + '</div></div>';
   }
   function calendar(c, date, today, now) {
     const dates = [...new Set(editions.filter(e => Date.parse(e.availableAt) <= Date.parse(now)).map(e => dateKey(e.tipoff)))].sort();
@@ -157,6 +251,118 @@
       heading + '</h2></div><div class="cards">' + cards + '</div></section>';
   }
 
+  const timeOf = (c, at) => '<time datetime="' + c.esc(at) + '">' +
+    c.esc(fmt(c,at,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})) + ' ' + c.T('taipei') + '</time>';
+  const boxed = (c, games) => games.filter(r => c.isFinal(r.g) && r.g.box);
+
+  // Side rail. Each block exists only when its data does; none means no rail.
+  function teamNumbersBlock(c, games) {
+    const facts = F.teamNumbers(boxed(c,games).map(r => r.g.box));
+    if (!facts) return '';
+    const names = list => list.map(e => team(c,e.team)).join(' / ');
+    const text = {
+      quarter: l => l.map(e => team(c,e.team) + ' ' + F.periodLabel(e.period)).join(' / ') + ' · ' + tr(c,'best quarter','單節最高'),
+      points: l => names(l) + ' · ' + tr(c,'most points','最多得分'),
+      // A tie names each team with its own makes and attempts.
+      three: l => F.shootingLines(l).map(e => team(c,e.team) + ' (' + e.line + ')').join(' / ') + ' · ' + tr(c,'best 3PT%','三分命中率最高'),
+      rebounds: l => names(l) + ' · ' + tr(c,'most rebounds','最多籃板')
+    };
+    return '<section class="side-block" aria-labelledby="side-numbers"><h2 id="side-numbers">' + tr(c,"Today's team numbers",'今日球隊數字') +
+      '</h2><ul class="side-list">' + facts.items.map(item => '<li>' + mark(c,item.leaders[0].team,'xs') + '<span>' + text[item.key](item.leaders) +
+      '</span><b>' + c.esc(item.value) + '</b></li>').join('') + '</ul><p class="side-note">' +
+      tr(c,'From ' + facts.games + ' official NBA box ' + (facts.games === 1 ? 'score' : 'scores'), '取自 ' + facts.games + ' 場 NBA 官方技術統計') + '</p></section>';
+  }
+  function streakBlock(c) {
+    const rows = F.streakWatch(standings);
+    if (!rows.length) return '';
+    return '<section class="side-block" aria-labelledby="side-streaks"><h2 id="side-streaks">STREAK WATCH</h2><ul class="side-list">' +
+      rows.map(r => '<li>' + mark(c,r.team,'xs') + '<span>' + team(c,r.team) + '</span><b class="streak streak-' + r.streak.type.toLowerCase() + '">' +
+        r.streak.type + r.streak.count + '</b></li>').join('') + '</ul><p class="side-note">' + standingsSource(c) + '</p></section>';
+  }
+  function standingsSource(c) {
+    return '<a class="source" href="' + c.esc(standings.source.url) + '" target="_blank" rel="noopener noreferrer">' +
+      tr(c,'NBA standings','NBA 戰績') + ' ↗</a> · ' + timeOf(c,standings.source.observedAt);
+  }
+  function standingsBlock(c) {
+    if (!standings) return '';
+    const confs = [['East', tr(c,'East','東區')], ['West', tr(c,'West','西區')]].filter(([k]) => standings.conferences[k]);
+    const gb = r => r.gamesBack === undefined ? '' : r.gamesBack === 0 ? '–' : String(r.gamesBack);
+    return '<section class="side-block" aria-labelledby="side-standings"><h2 id="side-standings">' + tr(c,'Standings','戰績') + '</h2>' +
+      confs.map(([key, label]) => '<table class="standings"><caption>' + label + '</caption><thead><tr><th scope="col"><span class="sr-only">' +
+        tr(c,'Seed','排名') + '</span></th><th scope="col"><span class="sr-only">' + tr(c,'Team','球隊') + '</span></th><th scope="col">' +
+        tr(c,'W-L','勝-敗') + '</th><th scope="col">GB</th></tr></thead><tbody>' +
+        standings.conferences[key].slice(0,6).map((r, i) => '<tr><td>' + (i+1) + '</td><th scope="row"><div class="tm">' + mark(c,r.team,'xs') + '<span>' + team(c,r.team) +
+          '</span></div></th><td>' + r.wins + '-' + r.losses + '</td><td>' + gb(r) + '</td></tr>').join('') + '</tbody></table>').join('') +
+      '<p class="side-note">' + standingsSource(c) + '</p></section>';
+  }
+  function sideRail(c, games) {
+    const blocks = teamNumbersBlock(c,games) + streakBlock(c) + standingsBlock(c);
+    return blocks ? '<aside class="side" aria-label="' + tr(c,'Numbers and standings','數字與戰績') + '">' + blocks + '</aside>' : '';
+  }
+
+  // Cover lines: facts only, at most three. A STREAK WATCH line from standings,
+  // then the closest finals other than the featured game.
+  function coverLines(c, games, lead) {
+    const lines = [];
+    const top = F.streakWatch(standings, 3, 1)[0];
+    if (top) {
+      const conf = top.conf === 'East' ? tr(c,'East','東區') : tr(c,'West','西區');
+      lines.push({ label: 'STREAK WATCH', kind: 'streak',
+        head: tr(c, team(c,top.team) + ': ' + top.streak.count + (top.streak.type === 'W' ? ' straight wins' : ' straight losses'),
+          team(c,top.team) + ' ' + top.streak.count + (top.streak.type === 'W' ? ' 連勝' : ' 連敗')),
+        deck: tr(c, top.wins + '-' + top.losses + ' · ' + conf + ' No. ' + top.seed, top.wins + '-' + top.losses + '，' + conf + '第 ' + top.seed) });
+    }
+    const finals = games.filter(r => c.isFinal(r.g) && r.g.gameId !== lead?.gameId && r.g.score.away !== r.g.score.home)
+      .sort((a,b) => Math.abs(a.g.score.away - a.g.score.home) - Math.abs(b.g.score.away - b.g.score.home) || a.g.gameId.localeCompare(b.g.gameId));
+    for (const {g} of finals) {
+      if (lines.length >= 3) break;
+      const win = g.score.away > g.score.home ? 'away' : 'home', lose = other(win);
+      let deck = '';
+      if (g.box) {
+        const periods = g.box[win].periods, best = Math.max(...periods), at = periods.indexOf(best);
+        deck = tr(c, team(c,g[win]) + ' scored ' + best + ' in ' + F.periodLabel(at) + '.', team(c,g[win]) + ' ' + F.periodLabel(at) + ' 攻下 ' + best + ' 分。');
+      }
+      lines.push({ label: c.T('final'), kind: 'final', href: pathTo(c,g.gameId),
+        head: team(c,g[win]) + ' ' + g.score[win] + '–' + g.score[lose] + ' ' + team(c,g[lose]), deck });
+    }
+    if (!lines.length) return '';
+    return '<ul class="cover-lines">' + lines.map(l => '<li class="cl-' + l.kind + '">' + (l.href ? '<a href="' + l.href + '">' : '') +
+      '<b class="cl-label">' + c.esc(l.label) + '</b><span class="cl-head">' + l.head + '</span>' + (l.deck ? '<span class="cl-deck">' + l.deck + '</span>' : '') +
+      (l.href ? '</a>' : '') + '</li>').join('') + '</ul>';
+  }
+
+  // Standings arrive after the page is drawn. Replace only the side rail and
+  // the cover lines so keyboard focus elsewhere on the page is kept.
+  let shownToday = null;
+  function swap(parent, selector, html, place) {
+    const old = parent.querySelector(selector);
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const next = tpl.content.firstElementChild;
+    const focused = old && old.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    if (old && next) old.replaceWith(next);
+    else if (old) old.remove();
+    else if (next) place(next);
+    if (next) root.MOSPORT_REFRESH_SLOTS?.(next);
+    if (focused) {
+      // The focused link survives: keep it. If it was pushed out, go to the same
+      // game's board card, else to the replacing region itself.
+      const same = el => [...el.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === focused);
+      const target = (next && same(next)) || same(document.querySelector('.cards') || document.createElement('i')) || next;
+      if (target === next && next) next.setAttribute('tabindex', '-1');
+      target?.focus();
+    }
+    return !!next;
+  }
+  function patchStandings() {
+    const board = document.querySelector('section.board > .board-main')?.parentElement;
+    const mastCol = document.querySelector('.cover .mast-col');
+    if (!shownToday || !board || !mastCol) return;
+    const { c, games, lead } = shownToday;
+    board.classList.toggle('has-side', swap(board, ':scope > aside.side', sideRail(c,games), el => board.append(el)));
+    swap(mastCol, ':scope > .cover-lines', coverLines(c,games,lead), el => mastCol.append(el));
+  }
+
   function today(c, games, date, currentDay, now) {
     const lead = games[0]?.g;
     const categories = { all: tr(c,'All','全部'), live: c.T('live'), final: c.T('final') };
@@ -169,7 +375,7 @@
       ' · ' + c.T('taipei') + '</div><h1>MOSPORT</h1><p class="slogan">MORE THAN SPORT</p>' +
       '<p class="coach">BE YOUR OWN COACH</p></div>';
     const featured = lead ? '<a class="lead" href="' + pathTo(c,lead.gameId) + '"><div class="lead-top"><b>' + tr(c,'Featured matchup','本期焦點') +
-      '</b><span>' + c.esc(status(c,lead,games[0].stale) || tipTime(c,lead)) + '</span></div>' + duo(c,lead) +
+      '</b><span>' + c.esc([status(c,lead,games[0].stale) || tipTime(c,lead), venue(lead)?.name].filter(Boolean).join(' · ')) + '</span></div>' + duo(c,lead) +
       (lead.box ? scoreTable(c,lead,{}) : '') +
       '<span class="action">' + (c.isFinal(lead) ? tr(c,'Game stats','看比賽數據') : tr(c,'Open matchup','進入比賽')) + ' →</span></a>' : '';
     const heading = '<h2>' + (date === currentDay ? 'TODAY' : 'GAME DAY') + (games.length ? ' <small>' +
@@ -182,14 +388,17 @@
     const listing = cards.map(({g, stale}) => {
       const label = status(c,g,stale);
       return '<a class="card' + (c.isFinal(g) ? ' is-final' : '') + '" href="' + pathTo(c,g.gameId) + '"><div class="card-meta">' +
-        (label ? '<b>' + c.esc(label) + '</b>' : '') + '<span>' + tipTime(c,g) + '</span></div>' + scoreTable(c,g,{logos:true,pts:true}) +
+        (label ? '<b>' + c.esc(label) + '</b>' : '') + '<span>' + c.esc([venue(g)?.name, tipTime(c,g)].filter(Boolean).join(' · ')) + '</span></div>' +
+        scoreTable(c,g,{logos:true,pts:true,records:true}) +
         (c.isFinal(g) ? '<div class="card-foot">' + tr(c,'Game stats','比賽數據') + ' →</div>' : '') + '</a>';
     });
     const message = tr(c,'No games on this date.','這天沒有比賽。');
+    const side = sideRail(c,games);
+    shownToday = { c, games, lead };
     return nav(c,false) + (games.length ? rail(c,games) : '') + '<main><section class="cover"><div class="cover-inner">' +
-      mast + featured + '</div></section><section class="board"><div class="board-head">' +
+      '<div class="mast-col">' + mast + coverLines(c,games,lead) + '</div>' + featured + '</div></section><section class="board' + (side ? ' has-side' : '') + '"><div class="board-main"><div class="board-head">' +
       heading + filters + '</div>' + calendar(c,date,currentDay,now) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
-      '</div></section>' + (date === currentDay ? '' : cupSchedule(c,now)) + '</main>' + footer(c,games);
+      '</div></div>' + side + '</section>' + (date === currentDay ? '' : cupSchedule(c,now)) + '</main>' + footer(c,games);
   }
 
   // Team totals as mirrored bars. Shooting rows compare by percentage, counts by value.
@@ -204,14 +413,17 @@
       ['threePointers', tr(c,'3-pointers','三分球'), shooting, pct],
       ['freeThrows', tr(c,'Free throws','罰球'), shooting, pct],
       ['rebounds', tr(c,'Rebounds','籃板'), String, Number],
-      ['assists', tr(c,'Assists','助攻'), String, Number]
+      ['assists', tr(c,'Assists','助攻'), String, Number],
+      ...F.countRows(box).map(([key, en, zhLabel, lower]) => [key, tr(c,en,zhLabel), String, Number, lower])
     ];
-    const rows = metrics.map(([key, label, format, measure]) => {
+    // Turnovers: fewer is better, so the lower side is the one emphasised.
+    const rows = metrics.map(([key, label, format, measure, lower]) => {
       const a = measure(box.away[key]), h = measure(box.home[key]), max = Math.max(a || 0, h || 0) || 1;
       const both = a !== null && h !== null;
+      const aLead = both && (lower ? a < h : a > h), hLead = both && (lower ? h < a : h > a);
       const cell = (side, v, lead) => '<td class="val' + (lead ? ' ahead' : '') + '">' + format(box[side][key]) + '</td>';
       const bar = (v, lead, side) => '<td class="bar bar-' + side + (lead ? ' ahead' : '') + '" aria-hidden="true"><i style="width:' + Math.round((v || 0) / max * 100) + '%"></i></td>';
-      return '<tr>' + cell('away',a,both && a>h) + bar(a,both && a>h,'away') + '<th scope="row">' + label + '</th>' + bar(h,both && h>a,'home') + cell('home',h,both && h>a) + '</tr>';
+      return '<tr>' + cell('away',a,aLead) + bar(a,aLead,'away') + '<th scope="row">' + label + '</th>' + bar(h,hLead,'home') + cell('home',h,hLead) + '</tr>';
     }).join('');
     return '<section class="match-box" aria-labelledby="box-heading"><div class="box-head"><h2 id="box-heading">' +
       tr(c,'Team stats','球隊數據') + '</h2><div class="box-teams" aria-hidden="true"><span>' + mark(c,game.away,'xs') + team(c,game.away) +
@@ -226,7 +438,7 @@
     const others = games.filter(r => r.g.gameId !== g.gameId);
     const stale = status(c,g,entry.stale);
     const hero = '<section class="match-hero"><div class="match-inner"><div class="match-meta"><a href="' +
-      link(c,{date}) + '">‹ ' + c.T('schedule') + '</a><span>' + c.esc(c.tipLine(g)) + '</span></div><h1 class="sr-only">' +
+      link(c,{date}) + '">‹ ' + c.T('schedule') + '</a><span>' + c.esc([venue(g) && [venue(g).name, venue(g).city].filter(Boolean).join(', '), c.tipLine(g)].filter(Boolean).join(' · ')) + '</span></div><h1 class="sr-only">' +
       c.esc(c.teamName(g.away) + ' @ ' + c.teamName(g.home)) + '</h1>' + duo(c,g) +
       (g.box ? scoreTable(c,g,{}) : '') +
       (entry.stale ? '<p class="margin">' + c.esc(stale) + '</p>' : '') + '</div></section>';
@@ -243,6 +455,7 @@
     id: 'today',
     defaultSchedule: () => activeId,
     render(c) {
+      shownToday = null;
       const now = new Date().toISOString();
       const currentDay = dateKey(now);
       if (p.has('fixture') || p.has('issue')) return nav(c,false) + c.stateMessage(c.issue,{ scheduleLink:false });
@@ -271,4 +484,4 @@
     next.set('theme',root.MOSPORT_APP.state.theme);
     location.search = next.toString();
   });
-})(window);
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,25 @@
+{
+  "_fixture": "TEST ONLY - values from the v3 visual reference, not verified standings",
+  "schema": "mosport-b/standings@1",
+  "observedAt": "2026-11-28T04:31:00Z",
+  "sources": [{ "url": "https://www.nba.com/standings", "observedAt": "2026-11-28T04:31:00Z" }],
+  "conferences": {
+    "East": [
+      { "team": "PHI", "wins": 16, "losses": 4, "gamesBack": 0, "streak": { "type": "W", "count": 2 } },
+      { "team": "ATL", "wins": 12, "losses": 6, "gamesBack": 3, "streak": { "type": "W", "count": 5 } },
+      { "team": "DET", "wins": 12, "losses": 6, "gamesBack": 3, "streak": { "type": "W", "count": 1 } },
+      { "team": "BOS", "wins": 12, "losses": 7, "gamesBack": 3.5, "streak": { "type": "L", "count": 1 } },
+      { "team": "NYK", "wins": 12, "losses": 7, "gamesBack": 3.5, "streak": { "type": "L", "count": 1 } },
+      { "team": "MIA", "wins": 11, "losses": 7, "gamesBack": 4, "streak": { "type": "W", "count": 1 } },
+      { "team": "MIL", "wins": 2, "losses": 18, "gamesBack": 14, "streak": { "type": "L", "count": 6 } }
+    ],
+    "West": [
+      { "team": "LAL", "wins": 15, "losses": 3, "gamesBack": 0, "streak": { "type": "W", "count": 2 } },
+      { "team": "SAS", "wins": 15, "losses": 4, "gamesBack": 0.5 },
+      { "team": "MEM", "wins": 15, "losses": 5, "gamesBack": 1, "streak": { "type": "W", "count": 3 } },
+      { "team": "HOU", "wins": 14, "losses": 5, "gamesBack": 1.5 },
+      { "team": "MIN", "wins": 14, "losses": 6, "gamesBack": 2, "streak": { "type": "L", "count": 1 } },
+      { "team": "POR", "wins": 12, "losses": 6, "gamesBack": 3, "streak": { "type": "W", "count": 4 } }
+    ]
+  }
+}
