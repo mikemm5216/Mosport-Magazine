@@ -61,7 +61,7 @@ function main() {
   } else if (mode === 'pr') {
     console.log([
       PREAMBLE, '',
-      '自動流程（`.github/workflows/nba-daily-results.yml`）產生的資料更新。**本 PR 不會自動合併**：需 Founder 驗收後手動合併，合併後 Vercel 才會部署到 www.mosport.app。', '',
+      '自動流程（`.github/workflows/nba-daily-results.yml`）產生的資料更新。通過全部 verify 閘門後，同一 publish job 會 squash 合併本 PR；合併後 Vercel 部署到 www.mosport.app。若合併失敗，會開或更新告警 Issue。', '',
       '## 本次結果', table(report), '',
       '## 驗證關卡（全部通過才寫入）',
       '- 賽前：NBA 官方當日列表與單場頁面同一場、同隊、同開賽時刻；與季賽程一致；觀測時間為真實讀取時間且至少早於開賽 10 分鐘；`validateSchedule` 通過。',
