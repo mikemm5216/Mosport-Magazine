@@ -187,7 +187,7 @@ mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
 @media(max-width:360px){.match-box .val{white-space:normal;width:auto;max-width:60px}}
 
 /* Side rail: team numbers, STREAK WATCH, standings. Each block only with data. */
-.board.has-side {display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,330px);gap:22px;align-items:start}
+.board.has-side {display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
 .board-main {min-width:0}
 .side {display:grid;gap:16px;min-width:0}
 .side-block {background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:16px 18px 12px;min-width:0}
@@ -223,20 +223,52 @@ html[data-theme="dark"] .side-list b.streak-w {color:#ff9d4d}
 .cl-streak .cl-label {background:#f18c37;color:#14213f}
 .cl-head {display:block;font:700 22px/1.2 var(--f-text);margin-top:8px}
 .cl-deck {display:block;font-size:15px;color:#cdd6ea;margin-top:5px;line-height:1.4}
-@media(min-width:621px) and (max-width:1180px){
-  .cards {grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media(min-width:1181px) and (max-width:1400px){
-  .board.has-side .cards {grid-template-columns:repeat(2,minmax(0,1fr))}
-}
 @media(max-width:1180px){
   .board.has-side {grid-template-columns:minmax(0,1fr)}
   .side {grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start}
 }
 @media(max-width:620px){
-  .board.has-side .cards {grid-template-columns:minmax(0,1fr)}
   .side {grid-template-columns:minmax(0,1fr)}
   .cover-lines {grid-template-columns:minmax(0,1fr);gap:12px;margin-top:20px}
   .cl-head {font-size:19px}
 }
 .mast-col {min-width:0}
+
+/* Game cards: as many columns as fit. A card never clips a total, period or
+   name; names wrap only between words. */
+.cards {grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.card {container-type:inline-size}
+.card .ls th[scope="row"] {gap:7px;font-size:15px}
+.card .ls th[scope="row"] span {overflow:visible;text-overflow:clip;white-space:normal;word-break:keep-all;overflow-wrap:normal}
+.card .ls th[scope="row"] .rec {white-space:nowrap}
+.card .ls td {padding-inline:4px}
+.card .ls td.total {padding-inline:6px 0}
+.card mo-team-logo[size="sm"] {--size:28px}
+/* A card too narrow for its line score on one row stacks each team's name
+   above its numbers. Measured need for the widest name (Timberwolves) with a
+   3-digit total: ~302px of content for four quarters, +28px per extra period
+   (.ot2 covers two or more overtimes, up to four). */
+@container (max-width:303px){
+  .card .ls.has-periods, .card .ls.has-periods :is(thead,tbody) {display:block}
+  .card .ls.has-periods tr {display:grid;grid-template-columns:repeat(var(--periods),minmax(0,1fr)) minmax(max-content,1.3fr);align-items:center}
+  .card .ls.has-periods thead td:first-child {display:none}
+  .card .ls.has-periods tbody th[scope="row"] {grid-column:1/-1;min-height:0;padding-top:4px}
+  .card .ls.has-periods td,.card .ls.has-periods thead th {width:auto;padding:0;text-align:center}
+  .card .ls.has-periods td.total,.card .ls.has-periods thead th:last-child {text-align:right}
+}
+@container (max-width:333px){
+  .card .ls.has-periods.ot, .card .ls.has-periods.ot :is(thead,tbody) {display:block}
+  .card .ls.has-periods.ot tr {display:grid;grid-template-columns:repeat(var(--periods),minmax(0,1fr)) minmax(max-content,1.3fr);align-items:center}
+  .card .ls.has-periods.ot thead td:first-child {display:none}
+  .card .ls.has-periods.ot tbody th[scope="row"] {grid-column:1/-1;min-height:0;padding-top:4px}
+  .card .ls.has-periods.ot td,.card .ls.has-periods.ot thead th {width:auto;padding:0;text-align:center}
+  .card .ls.has-periods.ot td.total,.card .ls.has-periods.ot thead th:last-child {text-align:right}
+}
+@container (max-width:429px){
+  .card .ls.has-periods.ot2, .card .ls.has-periods.ot2 :is(thead,tbody) {display:block}
+  .card .ls.has-periods.ot2 tr {display:grid;grid-template-columns:repeat(var(--periods),minmax(0,1fr)) minmax(max-content,1.3fr);align-items:center}
+  .card .ls.has-periods.ot2 thead td:first-child {display:none}
+  .card .ls.has-periods.ot2 tbody th[scope="row"] {grid-column:1/-1;min-height:0;padding-top:4px}
+  .card .ls.has-periods.ot2 td,.card .ls.has-periods.ot2 thead th {width:auto;padding:0;text-align:center}
+  .card .ls.has-periods.ot2 td.total,.card .ls.has-periods.ot2 thead th:last-child {text-align:right}
+}

@@ -1,5 +1,6 @@
 /*
- * Public English daily report. Facts only: MAG-AUTO verified finals + tonight's slate.
+ * Public English daily report. Facts only: official NBA finals + tonight's slate.
+ * Reader copy never states verification status (Issue #50 D3).
  * Does not use the World / issue pipeline (skipPipeline).
  */
 (function (root) {
@@ -40,7 +41,7 @@
     readerNav: true,
     defaultSchedule: function () { return null; },
     render: function (c) {
-      return c.readerNav('daily') + '<main class="daily" id="daily-root"><p>' + c.esc(c.T('loading')) + '</p></main>';
+      return c.readerNav('daily') + '<main class="daily" id="daily-root" lang="en"><p>Loading…</p></main>';
     },
     after: function (c) {
       var rootEl = document.getElementById('daily-root');
@@ -49,14 +50,14 @@
       fetchJson('data/daily/index.json').then(function (idx) {
         var day = wanted || idx.latest;
         if (!day || !idx.days || idx.days.indexOf(day) < 0) {
-          rootEl.innerHTML = heading(c, idx, day) + '<p class="empty">No daily report is available for this date. A report is published only when at least one official final has been two-source verified.</p>';
+          rootEl.innerHTML = heading(c, idx, day) + '<p class="empty">No daily report yet for this date.</p>';
           return;
         }
         return fetchJson('data/daily/' + day + '.json').then(function (report) {
           if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== day)
             throw new Error('SCHEMA');
           rootEl.innerHTML = heading(c, idx, day) +
-            '<p class="lede">Official verified NBA finals for ' + c.esc(etLong(day)) + ' (ET), plus tonight\'s slate. Facts only.</p>' +
+            '<p class="lede">Official NBA finals for ' + c.esc(etLong(day)) + ' (ET), plus tonight\'s slate. Facts only.</p>' +
             '<h2>Official finals</h2><ul>' + report.finals.map(function (g) {
               return '<li><a href="' + c.esc(matchHref(c, report.leagueDay, g.nbaGameId)) + '">' +
                 c.esc(team(c, g.away)) + ' @ ' + c.esc(team(c, g.home)) + '</a>' +
@@ -68,7 +69,7 @@
                 c.esc(team(c, g.away)) + ' @ ' + c.esc(team(c, g.home)) + '</a>' +
                 '<span class="time">' + c.esc(etTime(g.tipoff)) + ' ET</span></li>';
             }).join('') : '<li>None listed.</li>') + '</ul>' +
-            '<p class="src">Sources: official NBA result pages, confirmed by ESPN. MOSPORT does not invent scores. ' +
+            '<p class="src">Source: official NBA result pages. MOSPORT does not invent scores. ' +
             (report.finals[0] ? '<a href="' + c.esc(report.finals[0].officialUrl) + '" rel="noopener noreferrer">NBA.com</a>' : '') +
             '</p>';
         });

@@ -30,6 +30,10 @@ test('team numbers come only from official boxes and name every tied team', () =
   const tie = clone(Object.values(gameBoxes)[0]);
   tie.home.rebounds = tie.away.rebounds;
   assert.equal(F.teamNumbers([tie]).items.find(i => i.key === 'rebounds').leaders.length, 2);
+  // A tied 3PT% keeps each team's own makes and attempts (10–20 and 15–30 are both 50%).
+  const tied3 = clone(tie); tied3.away.threePointers = [10, 20]; tied3.home.threePointers = [15, 30];
+  const three = F.teamNumbers([tied3]).items.find(i => i.key === 'three');
+  assert.deepEqual(F.shootingLines(three.leaders), [{ team: tied3.away.team, line: '10–20' }, { team: tied3.home.team, line: '15–30' }]);
   // No attempts means no 3PT% item, never 0%.
   const none = clone(tie); none.away.threePointers = [0, 0]; none.home.threePointers = [0, 0];
   assert.equal(F.teamNumbers([none]).items.some(i => i.key === 'three'), false);
@@ -77,6 +81,45 @@ test('records, venue and the extra stat rows appear only when the box carries th
   assert.equal(F.countRows(rich).length, 6);
 });
 
+// Real standings may or may not be in this tree (DATA's #57 adds them). The
+// missing-data cases intercept the request; the real-data case reads what the
+// build actually ships, so the test holds both standalone and merged.
+const standingsPath = path.join(__dirname, '../../site/data/nba-standings.json');
+const realStandings = fs.existsSync(standingsPath) ? F.readStandings(JSON.parse(fs.readFileSync(standingsPath, 'utf8')), isTeam) : null;
+const CLOCK = new Date('2026-11-29T08:00:00Z');
+const DAY = date => 'index.html?lang=en&date=' + date;
+
+// Every score cell, name and total stays inside its card. A synthetic card with
+// the widest names, two overtimes and 3-digit totals is added to the real ones.
+async function cardOverflow(page) {
+  return page.evaluate(() => {
+    const card = document.querySelector('.cards .card.is-final');
+    if (card) {
+      const t = card.querySelector('table');
+      t.classList.add('ot', 'ot2');
+      t.style.setProperty('--periods', String(t.querySelectorAll('thead th').length + 1));
+      const head = t.querySelectorAll('thead th');
+      head[head.length - 1].insertAdjacentHTML('beforebegin', '<th scope="col">OT2</th>');
+      t.querySelectorAll('tbody tr').forEach((tr, i) => {
+        tr.querySelector('th span').firstChild.textContent = ['Timberwolves', 'Trail Blazers'][i];
+        tr.querySelector('td.total').insertAdjacentHTML('beforebegin', '<td>12</td>');
+        tr.querySelector('td.total b').textContent = ['128', '131'][i];
+      });
+    }
+    const bad = [];
+    for (const c of document.querySelectorAll('.cards .card')) {
+      const box = c.getBoundingClientRect();
+      for (const wrap of c.querySelectorAll('.ls-wrap')) if (wrap.scrollWidth > wrap.clientWidth + 1) bad.push('scroll ' + c.getAttribute('href'));
+      for (const el of c.querySelectorAll('.ls th, .ls td, .ls b')) {
+        const r = el.getBoundingClientRect();
+        if (r.width && (r.right > box.right + 0.5 || r.left < box.left - 0.5)) bad.push('edge ' + el.textContent.trim());
+      }
+      for (const name of c.querySelectorAll('.ls th[scope="row"] span')) if (name.scrollWidth > name.clientWidth + 1) bad.push('name ' + name.textContent);
+    }
+    return { cards: document.querySelectorAll('.cards .card').length, bad };
+  });
+}
+
 test('Reader V3 side rail, cover lines, records and stat rows in a browser; daily uses the V3 nav', async () => {
   const { chromium } = require('playwright');
   const http = require('node:http');
@@ -99,38 +142,59 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
   await Promise.all(servers.map(s => new Promise(r => s.listen(0, '127.0.0.1', r))));
   const [plainBase, fxBase] = servers.map(s => 'http://127.0.0.1:' + s.address().port + '/');
   const browser = await chromium.launch();
+  const open = async (page, url) => { await page.goto(url, { waitUntil: 'networkidle' }); await page.locator('.cards .card').first().waitFor(); };
   try {
     for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
       const ctx = await browser.newContext({ viewport: { width, height: 900 } });
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
-      await page.clock.setFixedTime(new Date('2026-11-28T12:00:00Z'));
-      const day = 'index.html?lang=en&date=2026-11-28&theme=' + theme;
+      await page.clock.setFixedTime(CLOCK);
+      const day = DAY('2026-11-28') + '&theme=' + theme;
 
-      // No standings file (404): team numbers only, no STREAK WATCH, no standings, no streak cover line.
-      await page.goto(plainBase + day);
-      await page.waitForFunction(() => document.querySelectorAll('.cards .pts').length === 6);
+      // Missing standings (404): team numbers only, no STREAK WATCH, no standings, no streak cover line.
+      await page.route('**/data/nba-standings.json', r => r.fulfill({ status: 404, body: '' }));
+      await open(page, plainBase + day);
+      const finals = await page.locator('.cards .card.is-final').count();
+      assert.ok(finals >= 3, 'the 2026-11-28 board has finals');
       assert.deepEqual(await page.locator('.side-block h2').allTextContents(), ["Today's team numbers"]);
       assert.equal(await page.locator('.cl-streak').count(), 0);
-      assert.equal(await page.locator('.cover-lines li').count(), 2); // finals other than the featured game
-      assert.equal(await page.locator('.cards .rec').count(), 0); // no record in the @1 boxes
+      assert.equal(await page.locator('.cover-lines li').count(), Math.min(3, finals - 1)); // finals other than the featured game
+      // A record appears exactly where the official box carries one.
+      for (const card of await page.locator('.cards .card.is-final').all()) {
+        const id = /game=(\d{10})/.exec(await card.getAttribute('href'))[1];
+        assert.equal(await card.locator('.rec').count(), F.record(gameBoxes[id], 'away') ? 2 : 0, id);
+      }
       assert.equal(await page.getByText(/verified|win prob|%.*win/i).count(), 0);
       // `conferences: null` also hides both blocks.
+      await page.unroute('**/data/nba-standings.json');
       await page.route('**/data/nba-standings.json', r => r.fulfill({ contentType: 'application/json',
         body: JSON.stringify({ ...standingsFixture, conferences: null }) }));
-      await page.reload();
-      await page.waitForFunction(() => document.querySelectorAll('.cards .pts').length === 6);
+      await open(page, plainBase + day);
       assert.deepEqual(await page.locator('.side-block h2').allTextContents(), ["Today's team numbers"]);
+      // A day without finals and without standings: no side rail at all.
       await page.unroute('**/data/nba-standings.json');
-      // A day without finals: no team numbers and, without standings, no side rail at all.
-      await page.goto(plainBase + 'index.html?lang=en&date=2026-12-20&theme=' + theme);
-      await page.locator('.cards .card').first().waitFor();
+      await page.route('**/data/nba-standings.json', r => r.fulfill({ status: 404, body: '' }));
+      await open(page, plainBase + DAY('2026-12-20') + '&theme=' + theme);
       assert.equal(await page.locator('aside.side').count(), 0);
       assert.equal(await page.locator('.cover-lines').count(), 0);
+      await page.unroute('**/data/nba-standings.json');
+
+      // Whatever standings this build really ships (none standalone, DATA's file when merged).
+      await open(page, plainBase + day);
+      if (realStandings) {
+        await page.locator('#side-standings').waitFor();
+        const rows = Object.values(realStandings.conferences).reduce((n, conf) => n + Math.min(6, conf.length), 0);
+        assert.equal(await page.locator('.standings tbody tr').count(), rows);
+        assert.equal(await page.locator('#side-streaks').count(), F.streakWatch(realStandings).length ? 1 : 0);
+        assert.equal(await page.locator('.cl-streak').count(), F.streakWatch(realStandings).length ? 1 : 0);
+      } else {
+        assert.deepEqual(await page.locator('.side-block h2').allTextContents(), ["Today's team numbers"]);
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
       // Fixture build: all three blocks, records, venue, 12 stat rows.
-      await page.goto(fxBase + day);
+      await open(page, fxBase + day);
       await page.waitForFunction(() => document.querySelectorAll('.side-block').length === 3);
       assert.deepEqual(await page.locator('.side-block h2').allTextContents(), ["Today's team numbers", 'STREAK WATCH', 'Standings']);
       assert.equal(await page.locator('.standings').count(), 2);
@@ -151,22 +215,63 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       assert.match(await page.locator('.match-meta span').innerText(), /^Madison Square Garden, New York · /);
       assert.equal(await page.locator('.nav nav a[aria-current="page"]').innerText(), 'Schedule');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-      // The game without the extra fields keeps the five rows.
+      // A game without the extra fields renders exactly the rows its box carries.
       await page.goto(fxBase + 'reader-v3.html?lang=en&schedule=0022600071&game=0022600071&theme=' + theme);
       await page.locator('.match-box').waitFor();
-      assert.equal(await page.locator('.match-box tbody tr').count(), 5);
+      assert.equal(await page.locator('.match-box tbody tr').count(), 5 + F.countRows(gameBoxes['0022600071']).length);
 
-      // Daily: Reader V3 nav, Daily active, no old topbar.
-      await page.goto(plainBase + 'daily.html?lang=en&theme=' + theme);
-      await page.locator('header.nav').waitFor();
-      assert.equal(await page.locator('.topbar').count(), 0);
-      assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), ['Today', 'Schedule', 'Daily', 'Review']);
-      assert.equal(await page.locator('header.nav nav a[aria-current="page"]').innerText(), 'Daily');
-      assert.equal(await page.getByText(/Almanac|Soccer|zoom/i).count(), 0);
-      await page.locator('#daily-root h1, #daily-root .empty').first().waitFor();
-      assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      // Daily: Reader V3 nav, Daily active, no old topbar, no verification wording, English body under 繁中.
+      for (const base of [plainBase, fxBase]) {
+        await page.goto(base + 'daily.html?lang=zh&theme=' + theme);
+        await page.locator('header.nav').waitFor();
+        await page.locator('#daily-root h1').waitFor();
+        assert.equal(await page.locator('.topbar').count(), 0);
+        assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), ['今日', '賽程', '日報', '檢討']);
+        assert.equal(await page.locator('header.nav nav a[aria-current="page"]').innerText(), '日報');
+        assert.equal(await page.locator('#daily-root').getAttribute('lang'), 'en');
+        assert.equal(await page.evaluate(() => document.documentElement.lang), 'zh-Hant');
+        assert.equal(await page.getByText(/verif|confirmed|Almanac|Soccer|zoom/i).count(), 0);
+        assert.doesNotMatch(await page.locator('meta[name="description"]').getAttribute('content'), /verif/i);
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      }
       assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+
+    // Standings arriving late replace only the rail and cover lines; focus stays put.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await ctx.newPage();
+      await page.clock.setFixedTime(CLOCK);
+      let release;
+      const held = new Promise(r => { release = r; });
+      await page.route('**/data/nba-standings.json', async r => { await held; await r.fulfill({ contentType: 'application/json', body: JSON.stringify(standingsFixture) }); });
+      await page.goto(plainBase + DAY('2026-11-28'));
+      await page.locator('.cards .card.is-final').first().waitFor();
+      await page.waitForLoadState('networkidle').catch(() => {});
+      const schedule = page.locator('header.nav nav a', { hasText: 'Schedule' });
+      await schedule.focus();
+      const marker = await page.evaluate(() => { document.activeElement.dataset.probe = '1'; return document.activeElement.textContent; });
+      assert.equal(marker, 'Schedule');
+      release();
+      await page.locator('#side-standings').waitFor();
+      await page.locator('.cl-streak').waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset.probe), '1');
+      await ctx.close();
+    }
+
+    // No card clips a total, period or name, with a synthetic two-overtime, long-name card.
+    for (const width of [1920, 1440, 1400, 1280, 1024, 390, 320]) for (const lang of ['en', 'zh']) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+      const page = await ctx.newPage();
+      await page.clock.setFixedTime(CLOCK);
+      await open(page, plainBase + 'index.html?lang=' + lang + '&date=2026-11-28');
+      await page.locator('.cards .card.is-final').first().waitFor();
+      const result = await cardOverflow(page);
+      assert.ok(result.cards >= 3);
+      assert.deepEqual(result.bad, [], width + ' ' + lang);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await ctx.close();
     }
   } finally {

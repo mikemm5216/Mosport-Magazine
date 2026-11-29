@@ -74,7 +74,9 @@
     ['fastBreakPoints', 'Fast-break points', '快攻得分'], ['biggestLead', 'Largest lead', '最大領先']
   ];
   const countRows = box => STAT_ROWS.filter(([key]) => box && box.away && box.home && isCount(box.away[key]) && isCount(box.home[key]));
-  const api = { teamNumbers, readStandings, streakWatch, record, arena, countRows, periodLabel, STAT_ROWS };
+  /** Each tied 3PT leader with its own makes–attempts, never another team's line. */
+  const shootingLines = leaders => leaders.map(e => ({ team: e.team, line: e.made[0] + '–' + e.made[1] }));
+  const api = { shootingLines, teamNumbers, readStandings, streakWatch, record, arena, countRows, periodLabel, STAT_ROWS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_READER_FACTS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -134,7 +136,7 @@
       .then(res => res.ok ? res.json() : null)
       .then(raw => {
         standings = F.readStandings(raw, code => !!root.MOSPORT_TEAMS.get(code));
-        if (standings) root.MOSPORT_APP?.render();
+        if (standings) patchStandings();
       })
       .catch(() => {});
   }
@@ -192,7 +194,9 @@
       (opts.records && recordOf(g,side) ? '<small class="rec">' + recordOf(g,side) + '</small>' : '') + '</span></th>' + (box ? box[side].periods.map(points => '<td' + (points === top ? ' class="hot"' : '') + '>' + points + '</td>').join('') : '') +
       (final ? '<td class="total"><b class="' + (opts.pts ? 'pts ' : '') + (g.score[side] > g.score[other(side)] ? 'winner' : '') + '">' + g.score[side] + '</b></td>' : '') +
       '</tr>').join('');
-    return '<div class="ls-wrap"><table class="ls' + (box ? ' has-periods' : '') + '"><caption class="sr-only">' +
+    // --periods lets a narrow card stack names above numbers; .ot marks overtime.
+    return '<div class="ls-wrap"><table class="ls' + (box ? ' has-periods' + (box.away.periods.length > 5 ? ' ot ot2' : box.away.periods.length > 4 ? ' ot' : '') + '" style="--periods:' + box.away.periods.length : '') +
+      '"><caption class="sr-only">' +
       (box ? tr(c,'Quarter scores','逐節比分') : tr(c,'Matchup','對戰')) + '</caption>' + head + '<tbody>' + rows + '</tbody></table></div>';
   }
   const recordOf = (g, side) => F.record(g.box, side);
@@ -259,7 +263,8 @@
     const text = {
       quarter: l => l.map(e => team(c,e.team) + ' ' + F.periodLabel(e.period)).join(' / ') + ' · ' + tr(c,'best quarter','單節最高'),
       points: l => names(l) + ' · ' + tr(c,'most points','最多得分'),
-      three: l => names(l) + ' · ' + tr(c,'best 3PT%','三分命中率最高') + ' (' + l[0].made[0] + '–' + l[0].made[1] + ')',
+      // A tie names each team with its own makes and attempts.
+      three: l => F.shootingLines(l).map(e => team(c,e.team) + ' (' + e.line + ')').join(' / ') + ' · ' + tr(c,'best 3PT%','三分命中率最高'),
       rebounds: l => names(l) + ' · ' + tr(c,'most rebounds','最多籃板')
     };
     return '<section class="side-block" aria-labelledby="side-numbers"><h2 id="side-numbers">' + tr(c,"Today's team numbers",'今日球隊數字') +
@@ -326,6 +331,31 @@
       (l.href ? '</a>' : '') + '</li>').join('') + '</ul>';
   }
 
+  // Standings arrive after the page is drawn. Replace only the side rail and
+  // the cover lines so keyboard focus elsewhere on the page is kept.
+  let shownToday = null;
+  function swap(parent, selector, html, place) {
+    const old = parent.querySelector(selector);
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const next = tpl.content.firstElementChild;
+    const focused = old && old.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    if (old && next) old.replaceWith(next);
+    else if (old) old.remove();
+    else if (next) place(next);
+    if (next) root.MOSPORT_REFRESH_SLOTS?.(next);
+    if (focused && next) [...next.querySelectorAll('a[href]')].find(a => a.getAttribute('href') === focused)?.focus();
+    return !!next;
+  }
+  function patchStandings() {
+    const board = document.querySelector('section.board > .board-main')?.parentElement;
+    const mastCol = document.querySelector('.cover .mast-col');
+    if (!shownToday || !board || !mastCol) return;
+    const { c, games, lead } = shownToday;
+    board.classList.toggle('has-side', swap(board, ':scope > aside.side', sideRail(c,games), el => board.append(el)));
+    swap(mastCol, ':scope > .cover-lines', coverLines(c,games,lead), el => mastCol.append(el));
+  }
+
   function today(c, games, date, currentDay, now) {
     const lead = games[0]?.g;
     const categories = { all: tr(c,'All','全部'), live: c.T('live'), final: c.T('final') };
@@ -357,6 +387,7 @@
     });
     const message = tr(c,'No games on this date.','這天沒有比賽。');
     const side = sideRail(c,games);
+    shownToday = { c, games, lead };
     return nav(c,false) + (games.length ? rail(c,games) : '') + '<main><section class="cover"><div class="cover-inner">' +
       '<div class="mast-col">' + mast + coverLines(c,games,lead) + '</div>' + featured + '</div></section><section class="board' + (side ? ' has-side' : '') + '"><div class="board-main"><div class="board-head">' +
       heading + filters + '</div>' + calendar(c,date,currentDay,now) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
@@ -417,6 +448,7 @@
     id: 'today',
     defaultSchedule: () => activeId,
     render(c) {
+      shownToday = null;
       const now = new Date().toISOString();
       const currentDay = dateKey(now);
       if (p.has('fixture') || p.has('issue')) return nav(c,false) + c.stateMessage(c.issue,{ scheduleLink:false });
