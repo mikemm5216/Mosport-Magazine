@@ -17,12 +17,12 @@ const FOLLOW_UP_GAME_IDS = fs.readdirSync(path.join(sourceRoot, 'data/schedules'
   .map(name => /^(\d{10})\.json$/.exec(name))
   .filter(Boolean).map(m => m[1]).filter(id => id !== GAME_ID).sort();
 const ALLOW = [
-  'index.html', 'schedule.html', 'match.html', 'review.html', 'reader-v3.html',
-  'css/fonts.css', 'css/tokens.css', 'css/components.css', 'css/home.css', 'css/pages.css', 'css/reader-v3.css',
+  'index.html', 'schedule.html', 'match.html', 'review.html', 'reader-v3.html', 'daily.html',
+  'css/fonts.css', 'css/tokens.css', 'css/components.css', 'css/home.css', 'css/pages.css', 'css/reader-v3.css', 'css/daily.css',
   'js/teams.nba.js', 'js/assets/registry.js', 'js/assets/loader.js',
   'js/components.js', 'js/i18n.js', 'js/contracts/contracts.js',
   'js/editorial/eligibility.js', 'js/reader.js',
-  'js/pages/home.js', 'js/pages/schedule.js', 'js/pages/match.js', 'js/pages/review.js', 'js/pages/reader-v3.js',
+  'js/pages/home.js', 'js/pages/schedule.js', 'js/pages/match.js', 'js/pages/review.js', 'js/pages/reader-v3.js', 'js/pages/daily.js',
   'js/data/result-pins.js', 'js/data/pipeline.js', 'js/data/pregame-edition.js',
   'js/data/providers.js', 'js/app.js',
   `data/schedules/${GAME_ID}.json`, `data/results/${GAME_ID}.json`
@@ -236,6 +236,47 @@ function publicHtml(bytes, brandIcon) {
   html = html.replace(bodyEnd, '<script src="' + VERCEL_ANALYTICS_SCRIPT + '"></script>\n' + bodyEnd);
   return html.replace(anchor, '<script src="js/production-config.js"></script>\n' + anchor);
 }
+
+function dailyGate() {
+  const files = [];
+  const index = JSON.parse(read('data/daily/index.json'));
+  if (index.schema !== 'mosport-media/daily-index@1' || !Array.isArray(index.days) ||
+      (index.latest == null && index.days.length !== 0) ||
+      (index.latest != null && (typeof index.latest !== 'string' || !index.days.includes(index.latest))))
+    throw Error('DAILY_INDEX_INVALID');
+  const unique = new Set(index.days);
+  if (unique.size !== index.days.length) throw Error('DAILY_INDEX_DUPLICATE');
+  files.push('data/daily/index.json');
+  const dayRe = /^\d{4}-\d{2}-\d{2}$/;
+  for (const day of index.days) {
+    if (!dayRe.test(day)) throw Error('DAILY_DAY_INVALID: ' + day);
+    const rel = 'data/daily/' + day + '.json';
+    const report = JSON.parse(read(rel));
+    if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== day ||
+        report.skip === true || !Array.isArray(report.finals) || !report.finals.length ||
+        !report.copy || !report.card)
+      throw Error('DAILY_REPORT_INVALID: ' + day);
+    if (!report.finals.every(g => String(g.receiptRef || '').startsWith('MAG-AUTO-')))
+      throw Error('DAILY_REPORT_NOT_MAG_AUTO: ' + day);
+    files.push(rel);
+    const cardRel = report.card.file;
+    if (cardRel !== 'data/daily/' + day + '-ig.png') throw Error('DAILY_CARD_PATH: ' + day);
+    const bytes = read(cardRel);
+    if (hash(bytes) !== report.card.sha256) throw Error('DAILY_CARD_HASH: ' + day);
+    if (report.card.width !== 1080 || report.card.height !== 1350 || report.card.format !== 'png')
+      throw Error('DAILY_CARD_META: ' + day);
+    files.push(cardRel);
+  }
+  const dir = path.join(sourceRoot, 'data/daily');
+  for (const name of fs.readdirSync(dir)) {
+    if (name === 'index.json') continue;
+    const m = /^(\d{4}-\d{2}-\d{2})(\.json|-ig\.png)$/.exec(name);
+    if (!m) throw Error('DAILY_STRAY_FILE: ' + name);
+    if (!unique.has(m[1])) throw Error('DAILY_FILE_NOT_INDEXED: ' + name);
+  }
+  return files;
+}
+
 function officialGate() {
   const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
   // A saved per-game file must be a pregame observation valid exactly until tip-off, never a season row.
@@ -316,7 +357,8 @@ function build(outDir, { readerV3Home = false } = {}) {
   const fonts = fs.readdirSync(path.join(sourceRoot, 'assets/fonts'))
     .filter(name => /^([a-z0-9-]+\.woff2|LICENSE-[A-Za-z0-9-]+\.txt)$/.test(name))
     .map(name => 'assets/fonts/'+name).sort();
-  const sourceFiles = [...ALLOW, ...followUpFiles, ...fonts, ...activeAssets];
+  const dailyFiles = dailyGate();
+  const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output
   const eligible = new Set([...sourceFiles, 'data/asset-registry.json',
