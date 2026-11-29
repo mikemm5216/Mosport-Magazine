@@ -1,0 +1,139 @@
+/* Public analysis in a browser: Reader V3 match view, review.html?game=, Today chips.
+   A throw-away production build with test fixtures (tests/fixtures/public-analysis) passed
+   through --analysis-dir; site/data/analysis/ is never written. */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { execFileSync } = require('node:child_process');
+
+const FX = path.join(__dirname, '../fixtures/public-analysis');
+const fx = name => { const raw = JSON.parse(fs.readFileSync(path.join(FX, name))); delete raw._fixture; return raw; };
+const CLOCK = new Date('2026-11-29T08:00:00Z');
+
+test('public analysis renders only from valid data, labelled, without percent, in both languages and themes', async () => {
+  const { chromium } = require('playwright');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-analysis-ui-'));
+  const src = path.join(dir, 'src'), out = path.join(dir, 'public');
+  fs.mkdirSync(src);
+  for (const [name, id] of [['full-0022600301.json', '0022600301'], ['postgame-only-0022600300.json', '0022600300'], ['abstain-0022600299.json', '0022600299']])
+    fs.writeFileSync(path.join(src, id + '.json'), JSON.stringify(fx(name)));
+  execFileSync(process.execPath, [path.resolve(__dirname, '../../scripts/build-public-release.js'), out, '--reader-v3-home', '--analysis-dir', src]);
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+  const server = http.createServer((req, res) => {
+    const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
+    const file = path.join(out, rel);
+    if (!file.startsWith(out + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + server.address().port + '/';
+  const browser = await chromium.launch();
+  const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  try {
+    for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      await page.clock.setFixedTime(CLOCK);
+      const q = lang => '?lang=' + lang + '&theme=' + theme;
+
+      // Match view, full file: postgame entry, pregame facts, research prediction, sentences.
+      await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600301', { waitUntil: 'networkidle' });
+      await page.locator('#analysis-pregame').waitFor();
+      assert.equal(await page.locator('#research-prediction .pa-badge').innerText(), 'Research prediction');
+      assert.match(await page.locator('#research-prediction h3').innerText(), /^Season record v1 picks the 76ers$/);
+      assert.equal(await page.locator('#research-prediction .pa-baseline').innerText(), 'Home-court baseline: Rockets');
+      assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(),
+        ['Record', 'Conference rank', 'Games back', 'Streak', 'Last 10', 'Home', 'Road', 'Rest days', 'Back-to-back']);
+      assert.equal(await page.locator('#pa-pre-lines li').count(), 3);
+      assert.match(await page.locator('#analysis-postgame-entry').innerText(), /Rockets 131–93 76ers[\s\S]*Miss/);
+      assert.match(await page.locator('#analysis-postgame-entry a').getAttribute('href'), /^review\.html\?.*game=0022600301/);
+      // The research card is its own aside, apart from team stats; no percent anywhere in analysis.
+      assert.equal(await page.locator('#analysis-pregame aside.pa-predict').count(), 1);
+      for (const sel of ['#analysis-pregame', '#analysis-postgame-entry'])
+        assert.doesNotMatch(await page.locator(sel).innerText(), /%|probab|odds|chance|confiden|機率|勝率/i);
+      assert.equal(await page.locator('.match-box tbody th').count(), 12); // team stats unchanged
+      assert.ok(await noOverflow(page), 'match overflow ' + width);
+
+      // 繁中 labels.
+      await page.goto(base + 'reader-v3.html' + q('zh') + '&game=0022600301', { waitUntil: 'networkidle' });
+      await page.locator('#research-prediction').waitFor();
+      assert.equal(await page.locator('#research-prediction .pa-badge').innerText(), '研究預測');
+      assert.match(await page.locator('#pa-pre-lines').innerText(), /PHI 本季戰績為 16 勝 4 敗。/);
+      assert.ok(await noOverflow(page));
+
+      // Abstain and postgame-only.
+      await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600299', { waitUntil: 'networkidle' });
+      await page.locator('#research-prediction').waitFor();
+      assert.match(await page.locator('#research-prediction').innerText(), /abstains[\s\S]*Season records are level\.[\s\S]*Home-court baseline: Bulls/);
+      await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600300', { waitUntil: 'networkidle' });
+      await page.locator('#analysis-postgame-entry').waitFor();
+      assert.equal(await page.locator('#analysis-pregame').count(), 0);
+      assert.match(await page.locator('#analysis-postgame-entry').innerText(), /No pregame prediction/);
+
+      // Full review page.
+      await page.goto(base + 'review.html' + q('en') + '&game=0022600301', { waitUntil: 'networkidle' });
+      await page.locator('#analysis-review').waitFor();
+      assert.match(await page.locator('#pa-rv-h').innerText(), /Rockets 131–93 76ers/);
+      assert.match(await page.locator('.pa-dl').innerText(), /DECISIVE QUARTER[\s\S]*Q4 · PHI 18 – 38 HOU · Rockets \+20[\s\S]*PHI 8 · HOU 42/i);
+      assert.deepEqual(await page.locator('.pa-diffs tbody th').allTextContents(), ['Fast-break points', 'Points in the paint', 'Assists']);
+      assert.equal(await page.locator('.pa-diffs td.val.ahead').count(), 3);
+      assert.match(await page.locator('#prediction-check').innerText(), /Research prediction[\s\S]*76ers · Miss[\s\S]*Home-court baseline: Rockets · Hit/);
+      assert.equal(await page.locator('#pa-post-lines li').count(), 6);
+      assert.equal(await page.locator('.pa-sources a').count(), 2);
+      assert.doesNotMatch(await page.locator('#analysis-review').innerText(), /%|probab|odds|chance|機率|勝率/i);
+      assert.ok(await noOverflow(page), 'review overflow ' + width);
+      await page.goto(base + 'review.html' + q('en') + '&game=0022600300', { waitUntil: 'networkidle' });
+      await page.locator('#prediction-check').waitFor();
+      assert.match(await page.locator('#prediction-check').innerText(), /No pregame prediction/);
+
+      // Today: chips only on games with blocks.
+      await page.goto(base + 'reader-v3.html' + q('en') + '&date=2026-11-29', { waitUntil: 'networkidle' });
+      await page.locator('.cards .card').first().waitFor();
+      assert.deepEqual(await page.locator('.cards a[href*="0022600301"] .pa-chip').allTextContents(), ['Preview', 'Review']);
+      assert.deepEqual(await page.locator('.cards a[href*="0022600300"] .pa-chip').allTextContents(), ['Review']);
+      assert.equal(await page.locator('.cards a[href*="0022600297"] .pa-chip').count(), 0);
+      assert.ok(await noOverflow(page));
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+
+    // The browser re-validates: a tampered file served later shows only what still passes.
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    await page.clock.setFixedTime(CLOCK);
+    const serveAs = name => page.route('**/data/analysis/0022600301.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(fx(name)) }));
+    await serveAs('invalid-forbidden-word-0022600301.json');
+    await page.goto(base + 'reader-v3.html?lang=en&game=0022600301', { waitUntil: 'networkidle' });
+    await page.locator('#analysis-pregame').waitFor();
+    assert.equal(await page.locator('#analysis-postgame-entry').count(), 0);
+    await page.goto(base + 'review.html?lang=en&game=0022600301', { waitUntil: 'networkidle' });
+    await page.locator('.sheet-head').waitFor();
+    assert.equal(await page.locator('#analysis-review').count(), 0);
+    await page.unroute('**/data/analysis/0022600301.json');
+    for (const name of ['invalid-unbound-digit-0022600301.json', 'invalid-pregame-after-tip-0022600301.json']) {
+      await serveAs(name);
+      await page.goto(base + 'reader-v3.html?lang=en&game=0022600301', { waitUntil: 'networkidle' });
+      await page.locator('.match-box').waitFor();
+      assert.equal(await page.locator('#analysis-pregame, #analysis-postgame-entry, .pa-card').count(), 0, name);
+      await page.unroute('**/data/analysis/0022600301.json');
+    }
+    // A game the build did not list is never fetched.
+    let asked = false;
+    await page.route('**/data/analysis/0022600297.json', r => { asked = true; r.fulfill({ status: 404, body: '' }); });
+    await page.goto(base + 'reader-v3.html?lang=en&game=0022600297', { waitUntil: 'networkidle' });
+    await page.locator('.match-box').waitFor();
+    assert.equal(asked, false);
+    await ctx.close();
+  } finally {
+    await browser.close();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

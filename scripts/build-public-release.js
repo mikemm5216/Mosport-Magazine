@@ -11,6 +11,11 @@ const { FILE: STANDINGS_FILE, validateStandings } = require('./nba-standings.js'
 const root = path.resolve(__dirname, '..');
 const sourceRoot = path.join(root, 'site');
 const GAME_ID = '0022600051';
+/* Founder L2 2026-11-29 16:28 Taipei (Magazine #50 7253143563, NBA #170 7253144076):
+   template pregame analysis, research prediction and postgame review publish automatically.
+   This is the one switch: false ships no analysis file and no analysis index. */
+const PUBLIC_ANALYSIS = true;
+const ANALYSIS_DIR = path.join(sourceRoot, 'data/analysis');
 /* Every saved per-game schedule observation beyond the first release game, in id order.
    Each one still passes the same schedule, result-pin and box gates below; a new game is
    published by its reviewed data files and pin alone, without editing this script. */
@@ -24,7 +29,8 @@ const ALLOW = [
   'js/components.js', 'js/i18n.js', 'js/contracts/contracts.js',
   'js/editorial/eligibility.js', 'js/reader.js',
   'js/pages/home.js', 'js/pages/schedule.js', 'js/pages/match.js', 'js/pages/review.js', 'js/pages/reader-v3.js', 'js/pages/daily.js',
-  'js/data/result-pins.js', 'js/data/pipeline.js', 'js/data/pregame-edition.js',
+  'js/data/result-pins.js', 'js/data/pipeline.js', 'js/data/pregame-edition.js', 'js/data/public-analysis.js',
+  'js/pages/analysis-view.js', 'css/analysis.css',
   'js/data/providers.js', 'js/app.js', STANDINGS_FILE,
   `data/schedules/${GAME_ID}.json`, `data/results/${GAME_ID}.json`
 ];
@@ -394,9 +400,47 @@ function officialGate(catalog, teams) {
       throw Error('NBA_GAME_BOX_MISSING: ' + id);
   }
   validateStandings(JSON.parse(read(STANDINGS_FILE)), teams, now);
-  return { files, editions, gameBoxes, season };
+  return { files, editions, gameBoxes, season, verifiedFinals };
 }
-function build(outDir, { readerV3Home = false } = {}) {
+
+/* Public analysis (mosport-b/public-analysis@1). A file ships only when site/js/data/public-analysis.js
+   accepts it for the same game, teams and tip-off as the released schedule, and a postgame block
+   only for a verified final with the same score and receipt. An invalid block is withheld as a
+   whole (set to null); a file with nothing valid is not shipped. Nothing is repaired. The owner
+   edition is a different input and is never read here. */
+function analysisGate(games, verifiedFinals, teams, now, dir) {
+  const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
+  const files = new Map(), index = {}, withheld = {};
+  if (!fs.existsSync(dir)) return { files, index, withheld };
+  for (const name of fs.readdirSync(dir).sort()) {
+    const m = /^(\d{10})\.json$/.exec(name);
+    if (!m) { withheld[name] = 'NOT_AN_ANALYSIS_FILE'; continue; }
+    const id = m[1], p = path.join(dir, name);
+    const stat = fs.lstatSync(p);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024) { withheld[name] = 'NOT_REGULAR_FILE'; continue; }
+    let raw;
+    try { raw = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { withheld[name] = 'JSON'; continue; }
+    const game = games.get(id);
+    if (!raw || raw.nbaGameId !== id || !game || raw.away !== game.away || raw.home !== game.home || Date.parse(raw.tipoffAt) !== Date.parse(game.tipoff)) {
+      withheld[name] = 'GAME_MISMATCH'; continue;
+    }
+    const final = verifiedFinals.get(id);
+    const post = raw.postgame;
+    if (post && (!final || !post.facts || !post.facts.final || post.facts.final.away !== final.awayScore ||
+        post.facts.final.home !== final.homeScore || post.receiptRef !== final.receiptRef)) {
+      // The postgame block is withheld; the rest is judged unchanged.
+      raw = { ...raw, postgame: null };
+      withheld[name + '#postgame'] = 'FINAL_MISMATCH';
+    }
+    const out = PA.publishable(raw, { now, isTeam: code => teams.has(code) });
+    if (!out.file) { withheld[name] = (out.problems[0] && out.problems[0].code) || 'INVALID'; continue; }
+    for (const problem of out.problems) withheld[name + '#' + problem.path] = problem.code;
+    files.set('data/analysis/' + name, Buffer.from(JSON.stringify(out.file, null, 2) + '\n'));
+    index[id] = { pregame: out.pregame, postgame: out.postgame };
+  }
+  return { files, index, withheld };
+}
+function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR } = {}) {
   const destination = path.resolve(outDir);
   if (destination === sourceRoot || destination === root || destination.startsWith(sourceRoot+path.sep))
     throw Error('UNSAFE_OUTPUT');
@@ -404,12 +448,15 @@ function build(outDir, { readerV3Home = false } = {}) {
   const registry = JSON.parse(read('data/asset-registry.json'));
   const publication = JSON.parse(read('data/team-logo-publication.json'));
   const { cleaned, files: activeAssets, teamMarkFiles } = cleanRegistry(registry, publication);
-  const { files: followUpFiles, editions, gameBoxes, season } = officialGate(
+  const { files: followUpFiles, editions, gameBoxes, season, verifiedFinals } = officialGate(
     JSON.parse(read('data/nba-season-2026-27.json')), new Set(Object.keys(registry.teamLogos.entries)));
   const fonts = fs.readdirSync(path.join(sourceRoot, 'assets/fonts'))
     .filter(name => /^([a-z0-9-]+\.woff2|LICENSE-[A-Za-z0-9-]+\.txt)$/.test(name))
     .map(name => 'assets/fonts/'+name).sort();
   const dailyFiles = dailyGate();
+  const releasedGames = new Map([...editions, ...season.seasonEditions].map(e => [e.id, e]));
+  const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
+    new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir) : { files: new Map(), index: null, withheld: {} };
   const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output
@@ -440,11 +487,12 @@ function build(outDir, { readerV3Home = false } = {}) {
     }
     for (const [rel, bytes] of season.files) put(rel, bytes);
     for (const [rel, bytes] of teamMarkFiles) put(rel, bytes);
+    for (const [rel, bytes] of analysis.files) put(rel, bytes);
     put('data/asset-registry.json', Buffer.from(JSON.stringify(cleaned, null, 2)+'\n'));
     put('data/asset-registry.js', Buffer.from('/* M6 public-only registry (source: reviewed asset-registry.json) */\nwindow.MOSPORT_ASSET_REGISTRY = '+JSON.stringify(cleaned, null, 2)+';\n'));
     put('js/production-config.js', Buffer.from('/* Static public build; no private owner manifest and no DEMO providers. */\nwindow.MOSPORT_CONFIG = { mode: "production", defaultLanguage: "en", assetRegistryUrl: null, editions: ' + JSON.stringify(editions) +
       ', seasonEditions: ' + JSON.stringify(season.seasonEditions) + ', pendingSchedule: ' + JSON.stringify(season.pending) +
-      ', gameBoxes: ' + JSON.stringify(gameBoxes) + ' };\n'));
+      ', gameBoxes: ' + JSON.stringify(gameBoxes) + ', publicAnalysis: ' + JSON.stringify(analysis.index) + ' };\n'));
     put('.nojekyll', Buffer.alloc(0));
     const release = {
       schema: 'mosport-public-static@1',
@@ -454,6 +502,7 @@ function build(outDir, { readerV3Home = false } = {}) {
       gameMode: 'production',
       teamLogos: 'editorial-team-identification',
       teamLogoCount: teamMarkFiles.size,
+      publicAnalysis: analysis.index ? { published: Object.keys(analysis.index).length, withheld: analysis.withheld } : 'DISABLED',
       files: Object.fromEntries(Object.entries(inventory).sort(([a],[b]) => a.localeCompare(b)))
     };
     put('public-release-manifest.json', Buffer.from(JSON.stringify(release,null,2)+'\n'));
@@ -465,12 +514,13 @@ if (require.main === module) {
   try {
     const { positionals, values } = parseArgs({
       allowPositionals: true,
-      options: { 'reader-v3-home': { type: 'boolean' } }
+      options: { 'reader-v3-home': { type: 'boolean' }, 'analysis-dir': { type: 'string' } }
     });
     if (positionals.length > 1) throw Error('EXPECTED_ONE_OUTPUT_DIRECTORY');
     const out = positionals[0] || path.join(root, 'dist-public');
-    const x = build(out, { readerV3Home: values['reader-v3-home'] });
+    const x = build(out, { readerV3Home: values['reader-v3-home'],
+      ...(values['analysis-dir'] ? { analysisDir: path.resolve(values['analysis-dir']) } : {}) });
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }
 }
-module.exports = { build, cleanRegistry, publicHtml, validatePublicDependencies, ALLOW, GAME_ID };
+module.exports = { build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };

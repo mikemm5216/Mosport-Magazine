@@ -1,0 +1,262 @@
+{
+  "_fixture": "TEST ONLY. Never copy into site/data/analysis/. Pregame facts are fixture values; postgame numbers match the repo box/result for this game.",
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600301",
+  "away": "PHI",
+  "home": "HOU",
+  "tipoffAt": "2026-11-29T01:30:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-11-28T22:00:00.000Z",
+    "sources": [
+      {
+        "label": "NBA standings",
+        "url": "https://www.nba.com/standings",
+        "observedAt": "2026-11-28T21:55:00.000Z"
+      },
+      {
+        "label": "ESPN standings",
+        "url": "https://www.espn.com/nba/standings",
+        "observedAt": "2026-11-28T21:56:00.000Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 16,
+        "losses": 4,
+        "conference": "East",
+        "confRank": 1,
+        "gamesBack": 0,
+        "streak": {
+          "type": "W",
+          "count": 5
+        },
+        "lastTen": {
+          "wins": 8,
+          "losses": 2
+        },
+        "homeRecord": {
+          "wins": 9,
+          "losses": 2
+        },
+        "roadRecord": {
+          "wins": 7,
+          "losses": 2
+        },
+        "restDays": 1,
+        "backToBack": true
+      },
+      "home": {
+        "wins": 14,
+        "losses": 5,
+        "conference": "West",
+        "confRank": 3,
+        "gamesBack": 2.5,
+        "streak": {
+          "type": "W",
+          "count": 2
+        },
+        "lastTen": {
+          "wins": 7,
+          "losses": 3
+        },
+        "homeRecord": {
+          "wins": 8,
+          "losses": 2
+        },
+        "roadRecord": {
+          "wins": 6,
+          "losses": 3
+        },
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Toyota Center",
+        "city": "Houston"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "PHI",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 16,
+          "losses": 4
+        },
+        "home": {
+          "wins": 14,
+          "losses": 5
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "HOU"
+      },
+      "lockedAt": "2026-11-28T22:00:00.000Z",
+      "evidence": {
+        "label": "NBA standings",
+        "url": "https://www.nba.com/standings",
+        "observedAt": "2026-11-28T21:55:00.000Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "PHI season record: 16 wins, 4 losses.",
+        "zh": "PHI 本季戰績為 16 勝 4 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "HOU season record: 14 wins, 5 losses.",
+        "zh": "HOU 本季戰績為 14 勝 5 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "streaks",
+        "en": "Streaks: PHI W5, HOU W2.",
+        "zh": "連勝敗：PHI W5，HOU W2。",
+        "bindings": [
+          "facts.away.streak.count",
+          "facts.home.streak.count"
+        ]
+      }
+    ]
+  },
+  "postgame": {
+    "generatedAt": "2026-11-29T06:20:00.000Z",
+    "receiptRef": "MAG-AUTO-0022600301-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600301/box-score",
+        "observedAt": "2026-11-29T06:12:34.933Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261128&limit=200",
+        "observedAt": "2026-11-29T06:12:33.743Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 93,
+        "home": 131,
+        "winner": "HOU"
+      },
+      "decisiveQuarter": {
+        "period": 4,
+        "away": 18,
+        "home": 38,
+        "margin": 20,
+        "team": "HOU"
+      },
+      "biggestLead": {
+        "away": 8,
+        "home": 42
+      },
+      "differentials": [
+        {
+          "stat": "fastBreakPoints",
+          "away": 13,
+          "home": 32,
+          "leader": "HOU",
+          "diff": 19
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 48,
+          "home": 66,
+          "leader": "HOU",
+          "diff": 18
+        },
+        {
+          "stat": "assists",
+          "away": 23,
+          "home": 36,
+          "leader": "HOU",
+          "diff": 13
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "PHI",
+      "winner": "HOU",
+      "baseline": {
+        "pick": "HOU",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: PHI 93, HOU 131.",
+        "zh": "終場比分：PHI 93，HOU 131。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 4: PHI 18, HOU 38.",
+        "zh": "第 4 節：PHI 18，HOU 38。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: PHI 8, HOU 42.",
+        "zh": "最大領先：PHI 8，HOU 42。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "fastbreakpoints",
+        "en": "fast-break points: PHI 13, HOU 32.",
+        "zh": "快攻得分：PHI 13，HOU 32。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "pointsinpaint",
+        "en": "points in the paint: PHI 48, HOU 66.",
+        "zh": "禁區得分：PHI 48，HOU 66。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "assists: PHI 23, HOU 36.",
+        "zh": "助攻：PHI 23，HOU 36。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
+}

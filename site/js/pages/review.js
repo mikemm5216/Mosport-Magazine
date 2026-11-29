@@ -14,6 +14,16 @@ window.MOSPORT_PAGE = {
   },
   render: function (c) {
     var T = c.T, esc = c.esc, L = c.lang, R = c.issue;
+    /* Public template review (mosport-b/public-analysis@1, L2 2026-11-29): its own validated file,
+       independent of the issue model; it renders only when every postgame check passed. */
+    var A = window.MOSPORT_ANALYSIS_VIEW, publicId = new URLSearchParams(location.search).get('game');
+    var pub = A && publicId ? A.load(publicId, function () { window.MOSPORT_APP.render(); }) : null;
+    if (pub && pub.postgame) {
+      var back = '<p class="edition-index pa-links"><a class="pill" href="' + esc('reader-v3.html?' + new URLSearchParams({ lang: L, theme: c.theme, game: publicId }).toString()) + '">' +
+        (pub.pregame ? (L === 'zh' ? '賽前看點與研究預測' : 'Pregame and research prediction') : esc(T('gameDetails'))) + ' <span aria-hidden="true">→</span></a></p>';
+      return c.topbar + '<main class="sheet">' + '<header class="sheet-head"><p class="kicker">MOSPORT</p><h1>' + T('reviewTitle') + '</h1></header>' +
+        A.postgameReview(c, pub, back) + '</main>';
+    }
     if (R.status !== 'OK' && R.status !== 'SCHEDULE_ONLY') return c.topbar + '<main class="sheet">' + c.stateMessage(R) + '</main>';
     var reviews = R.stories.filter(function (s) { return s.type === 'REVIEW' && s.approvalMode === 'HUMAN'; });
     var deskSection = '';

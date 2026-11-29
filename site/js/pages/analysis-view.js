@@ -1,0 +1,193 @@
+/*
+ * Public analysis markup (mosport-b/public-analysis@1 view model from
+ * js/data/public-analysis.js). One renderer for the Reader V3 match view and
+ * review.html. Every block, row and line exists only with its data: nothing here
+ * fills a gap. The research prediction is a fixed rule over frozen season
+ * records, labelled 研究預測 / Research prediction, never a probability or percent,
+ * and drawn apart from any World slot.
+ * c: page context (esc, lang, teamName, href, T).
+ */
+(function (root) {
+  'use strict';
+  function tr(c, en, zh) { return c.lang === 'zh' ? zh : en; }
+  function nick(c, code) { return c.esc(c.teamName(code, 'nick')); }
+  function mark(c, code, size) { return '<mo-team-logo code="' + c.esc(code) + '" size="' + size + '"></mo-team-logo>'; }
+  function time(c, iso) {
+    var value = new Intl.DateTimeFormat(c.lang === 'zh' ? 'zh-TW' : 'en-GB', { timeZone: 'Asia/Taipei', hourCycle: 'h23',
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+    return '<time datetime="' + c.esc(iso) + '">' + c.esc(value) + ' ' + c.esc(c.T('taipei')) + '</time>';
+  }
+  function sourceLinks(c, list) {
+    return list.map(function (s) {
+      return '<a class="source" href="' + c.esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + c.esc(s.label) + ' ↗</a> · ' + time(c, s.observedAt);
+    }).join('<br>');
+  }
+  function lines(c, list, id) {
+    if (!list.length) return '';
+    return '<ul class="pa-lines" id="' + id + '">' + list.map(function (s) { return '<li data-sentence="' + c.esc(s.id) + '">' + c.esc(s[c.lang]) + '</li>'; }).join('') + '</ul>';
+  }
+  function period(c, n) { return tr(c, 'Q' + n, '第 ' + n + ' 節'); }
+
+  /* Mirrored bars, shared with the Reader V3 team stats.
+     rows: [{ label, away:{ text, value }, home:{ text, value }, lower }] */
+  function mirrorRows(rows) {
+    return rows.map(function (r) {
+      var a = r.away.value, h = r.home.value, max = Math.max(a || 0, h || 0) || 1;
+      var both = a !== null && h !== null;
+      var aLead = both && (r.lower ? a < h : a > h), hLead = both && (r.lower ? h < a : h > a);
+      var cell = function (v, lead) { return '<td class="val' + (lead ? ' ahead' : '') + '">' + v.text + '</td>'; };
+      var bar = function (v, lead, side) { return '<td class="bar bar-' + side + (lead ? ' ahead' : '') + '" aria-hidden="true"><i style="width:' + Math.round((v || 0) / max * 100) + '%"></i></td>'; };
+      return '<tr>' + cell(r.away, aLead) + bar(a, aLead, 'away') + '<th scope="row">' + r.label + '</th>' + bar(h, hLead, 'home') + cell(r.home, hLead) + '</tr>';
+    }).join('');
+  }
+  function mirrorTable(c, away, home, rows) {
+    return '<table class="mirror"><thead class="sr-only"><tr><th scope="col">' + c.esc(away) + '</th><td></td><th scope="col">' +
+      tr(c, 'Stat', '統計') + '</th><td></td><th scope="col">' + c.esc(home) + '</th></tr></thead><tbody>' + mirrorRows(rows) + '</tbody></table>';
+  }
+  function teamsHead(c, away, home) {
+    return '<div class="box-teams" aria-hidden="true"><span>' + mark(c, away, 'xs') + nick(c, away) + '</span><span>' + mark(c, home, 'xs') + nick(c, home) + '</span></div>';
+  }
+
+  /* Pregame facts: a row only when both teams carry the verified value. */
+  function factRows(c, f) {
+    var a = f.away, h = f.home, rows = [];
+    function both(k) { return a[k] !== undefined && h[k] !== undefined; }
+    function wl(r) { return r.wins + '-' + r.losses; }
+    function add(label, fmt, keyOk) { if (keyOk) rows.push('<tr><td>' + c.esc(fmt(a)) + '</td><th scope="row">' + label + '</th><td>' + c.esc(fmt(h)) + '</td></tr>'); }
+    add(tr(c, 'Record', '戰績'), function (x) { return wl(x); }, both('wins'));
+    add(tr(c, 'Conference rank', '分區排名'), function (x) {
+      var conf = x.conference === 'East' ? tr(c, 'East', '東區') : tr(c, 'West', '西區');
+      return tr(c, conf + ' No. ' + x.confRank, conf + '第 ' + x.confRank);
+    }, both('confRank') && both('conference'));
+    add(tr(c, 'Games back', '勝差'), function (x) { return x.gamesBack === 0 ? '–' : String(x.gamesBack); }, both('gamesBack'));
+    add(tr(c, 'Streak', '連勝敗'), function (x) { return x.streak.type + x.streak.count; }, both('streak'));
+    add(tr(c, 'Last 10', '近 10 場'), function (x) { return wl(x.lastTen); }, both('lastTen'));
+    add(tr(c, 'Home', '主場'), function (x) { return wl(x.homeRecord); }, both('homeRecord'));
+    add(tr(c, 'Road', '客場'), function (x) { return wl(x.roadRecord); }, both('roadRecord'));
+    add(tr(c, 'Rest days', '休息天數'), function (x) { return String(x.restDays); }, both('restDays'));
+    add(tr(c, 'Back-to-back', '背靠背'), function (x) { return x.backToBack ? tr(c, 'Yes', '是') : tr(c, 'No', '否'); }, both('backToBack'));
+    return rows;
+  }
+
+  var REASONS = {
+    TIE: ['Season records are level.', '兩隊本季戰績相同。'],
+    MISSING_RECORD: ['A season record was not available.', '缺少一隊的本季戰績。'],
+    ZERO_GAMES: ['A team had not played a game yet.', '有一隊本季尚未出賽。'],
+    SOURCE_CONFLICT: ['The NBA and ESPN records did not agree.', 'NBA 與 ESPN 的戰績不一致。']
+  };
+  function baselineText(c, pick) {
+    return tr(c, 'Home-court baseline: ', '主場基準：') + (pick ? nick(c, pick) : tr(c, 'no pick', '不選'));
+  }
+  function predictionCard(c, vm) {
+    var p = vm.pregame.prediction;
+    if (!p) return '';
+    var title = p.pick ? tr(c, 'Season record v1 picks the ' + nick(c, p.pick), 'Season record v1 選' + nick(c, p.pick)) :
+      tr(c, 'Season record v1 abstains', 'Season record v1 本場棄權');
+    var inputs = ['away', 'home'].filter(function (s) { return p.inputs[s]; }).map(function (s) {
+      return c.esc(vm[s]) + ' ' + p.inputs[s].wins + '-' + p.inputs[s].losses;
+    }).join(' · ');
+    return '<aside class="pa-card pa-predict" id="research-prediction" aria-labelledby="pa-predict-h"><p class="pa-badge">' + c.esc(p.label[c.lang]) + '</p>' +
+      '<h3 id="pa-predict-h">' + title + '</h3>' +
+      (p.pick ? '' : '<p class="pa-reason">' + tr(c, REASONS[p.abstainReason][0], REASONS[p.abstainReason][1]) + '</p>') +
+      (inputs ? '<p>' + tr(c, 'Frozen season records: ', '凍結的本季戰績：') + inputs + '</p>' : '') +
+      '<p class="pa-rule">' + tr(c, 'Rule: the team with the better season record gets the pick. Level or missing records abstain.',
+        '規則：本季戰績較佳的一隊得到這一票；戰績相同或缺漏則棄權。') + '</p>' +
+      '<p class="pa-baseline">' + baselineText(c, p.baseline.pick) + '</p>' +
+      '<p class="pa-meta">' + tr(c, 'Locked ', '鎖定 ') + time(c, p.lockedAt) + ' · <a class="source" href="' + c.esc(p.evidence.url) +
+        '" target="_blank" rel="noopener noreferrer">' + c.esc(p.evidence.label) + ' ↗</a></p>' +
+      '<p class="pa-meta">' + tr(c, 'A fixed research rule, kept apart from the MOSPORT World read.', '固定研究規則，與 MOSPORT World 判讀分開。') + '</p></aside>';
+  }
+
+  function pregame(c, vm) {
+    var pre = vm.pregame;
+    if (!pre) return '';
+    var rows = factRows(c, pre.facts);
+    var venue = pre.facts.venue ? '<p class="pa-meta">' + c.esc(c.T('venue')) + ' · ' + c.esc(pre.facts.venue.name + ', ' + pre.facts.venue.city) + '</p>' : '';
+    var facts = rows.length ? '<div class="pa-facts-wrap"><table class="pa-facts"><thead><tr><th scope="col">' + mark(c, vm.away, 'xs') + nick(c, vm.away) +
+      '</th><td></td><th scope="col">' + mark(c, vm.home, 'xs') + nick(c, vm.home) + '</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' : '';
+    return '<section class="pa-card pa-pregame" id="analysis-pregame" aria-labelledby="pa-pre-h"><div class="pa-head"><h2 id="pa-pre-h">' +
+      tr(c, 'Pregame', '賽前看點') + '</h2><p class="pa-meta">' + tr(c, 'Frozen ', '凍結於 ') + time(c, pre.frozenAt) + '</p></div>' +
+      facts + venue + lines(c, pre.sentences, 'pa-pre-lines') + predictionCard(c, vm) +
+      '<p class="pa-sources">' + sourceLinks(c, pre.sources) + '</p></section>';
+  }
+
+  var CHECK = {
+    HIT: ['Hit', '命中'], MISS: ['Miss', '未命中'], ABSTAIN: ['Abstained', '棄權'], NO_PREGAME_PREDICTION: ['No pregame prediction', '無賽前研究預測']
+  };
+  function checkBadge(c, status) { return '<span class="pa-status pa-' + status.toLowerCase().replace(/_/g, '-') + '">' + tr(c, CHECK[status][0], CHECK[status][1]) + '</span>'; }
+  function finalLine(c, vm) {
+    var f = vm.postgame.final, win = f.winner, lose = win === vm.away ? vm.home : vm.away;
+    var side = function (code) { return code === vm.away ? f.away : f.home; };
+    return nick(c, win) + ' ' + side(win) + '–' + side(lose) + ' ' + nick(c, lose);
+  }
+  function checkBlock(c, vm) {
+    var k = vm.postgame.check;
+    if (k.status === 'NO_PREGAME_PREDICTION') {
+      return '<section class="pa-card pa-check" id="prediction-check"><p class="pa-badge">' + tr(c, 'Research prediction', '研究預測') + '</p><p>' +
+        checkBadge(c, k.status) + ' ' + tr(c, 'No research prediction was frozen before this game.', '本場開賽前沒有凍結的研究預測。') + '</p></section>';
+    }
+    return '<section class="pa-card pa-check" id="prediction-check"><p class="pa-badge">' + tr(c, 'Research prediction', '研究預測') + '</p>' +
+      '<p>' + tr(c, 'Season record v1: ', 'Season record v1：') + (k.pick ? nick(c, k.pick) : tr(c, 'abstained', '棄權')) + ' · ' + checkBadge(c, k.status) + '</p>' +
+      '<p class="pa-baseline">' + baselineText(c, k.baseline.pick) + ' · ' + checkBadge(c, k.baseline.status) + '</p>' +
+      '<p class="pa-meta">' + tr(c, 'Winner: ', '勝隊：') + nick(c, k.winner) + '</p></section>';
+  }
+  function postgameEntry(c, vm) {
+    if (!vm.postgame) return '';
+    return '<aside class="pa-card pa-entry" id="analysis-postgame-entry"><p class="pa-kicker">' + tr(c, 'Postgame review', '賽後檢討') + '</p>' +
+      '<h2>' + finalLine(c, vm) + '</h2><p>' + tr(c, 'Research prediction', '研究預測') + ' · ' + checkBadge(c, vm.postgame.check.status) + '</p>' +
+      '<p><a class="action pa-cta" href="' + c.esc(c.href('review.html', { game: vm.nbaGameId })) + '">' + tr(c, 'Read the postgame review', '閱讀賽後檢討') + ' →</a></p></aside>';
+  }
+  function postgameReview(c, vm, links) {
+    var post = vm.postgame;
+    if (!post) return '';
+    var facts = [];
+    var q = post.decisiveQuarter, lead = post.biggestLead;
+    if (q) facts.push('<div><dt>' + tr(c, 'Decisive quarter', '關鍵單節') + '</dt><dd>' + period(c, q.period) + ' · ' + c.esc(vm.away) + ' ' + q.away + ' – ' + q.home + ' ' + c.esc(vm.home) +
+      ' · ' + nick(c, q.team) + ' +' + q.margin + '</dd></div>');
+    if (lead) facts.push('<div><dt>' + tr(c, 'Largest lead', '最大領先') + '</dt><dd>' + c.esc(vm.away) + ' ' + lead.away + ' · ' + c.esc(vm.home) + ' ' + lead.home + '</dd></div>');
+    var LABELS = { rebounds: ['Rebounds', '籃板'], assists: ['Assists', '助攻'], steals: ['Steals', '抄截'], blocks: ['Blocks', '阻攻'], turnovers: ['Turnovers', '失誤'],
+      pointsOffTurnovers: ['Points off turnovers', '失誤得分'], pointsInPaint: ['Points in the paint', '禁區得分'], fastBreakPoints: ['Fast-break points', '快攻得分'] };
+    var diffs = post.differentials.length ? '<section class="match-box pa-diffs" aria-labelledby="pa-diff-h"><div class="box-head"><h2 id="pa-diff-h">' +
+      tr(c, 'Biggest team-stat gaps', '差距最大的球隊數據') + '</h2>' + teamsHead(c, vm.away, vm.home) + '</div>' +
+      mirrorTable(c, vm.away, vm.home, post.differentials.map(function (d) {
+        return { label: tr(c, LABELS[d.stat][0], LABELS[d.stat][1]), away: { text: String(d.away), value: d.away }, home: { text: String(d.home), value: d.home }, lower: d.stat === 'turnovers' };
+      })) + '</section>' : '';
+    return '<article class="pa-review" id="analysis-review" aria-labelledby="pa-rv-h"><header class="pa-card pa-review-head"><div class="rv-top">' + mark(c, vm.away, 'md') + mark(c, vm.home, 'md') +
+      '<p class="rv-codes">' + c.esc(vm.away) + ' @ ' + c.esc(vm.home) + '</p></div><p class="pa-kicker">' + tr(c, 'MOSPORT postgame review', 'MOSPORT 賽後檢討') + '</p>' +
+      '<h2 id="pa-rv-h">' + finalLine(c, vm) + '</h2><p class="pa-meta">' + c.T('final') + ' · ' + tr(c, 'Written ', '產生於 ') + time(c, post.generatedAt) + '</p>' +
+      (facts.length ? '<dl class="pa-dl">' + facts.join('') + '</dl>' : '') + lines(c, post.sentences, 'pa-post-lines') + '</header>' +
+      diffs + checkBlock(c, vm) + (links || '') +
+      '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources) + '</footer></article>';
+  }
+  /* Today card chips (labels inside the card link, which opens the match page). flags come from the build's validated index. */
+  function chips(c, flags) {
+    if (!flags) return '';
+    var out = [];
+    if (flags.pregame) out.push('<span class="pa-chip">' + tr(c, 'Preview', '賽前') + '</span>');
+    if (flags.postgame) out.push('<span class="pa-chip pa-chip-review">' + tr(c, 'Review', '檢討') + '</span>');
+    return out.length ? '<span class="pa-chips">' + out.join('') + '</span>' : '';
+  }
+
+  /* One fetch per game id, only for ids the build listed; the answer is validated here again. */
+  var cache = {};
+  function load(id, onDone) {
+    var cfg = root.MOSPORT_CONFIG || {}, index = cfg.publicAnalysis;
+    if (!index || !/^\d{10}$/.test(id || '') || !Object.prototype.hasOwnProperty.call(index, id) || typeof fetch !== 'function') return null;
+    if (cache[id]) return cache[id].vm;
+    cache[id] = { vm: null };
+    fetch('data/analysis/' + id + '.json', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (raw) {
+        var vm = raw && root.MOSPORT_PUBLIC_ANALYSIS.view(raw, { now: new Date().toISOString() });
+        if (vm && vm.nbaGameId === id) { cache[id].vm = vm; onDone(); }
+      }, function () {});
+    return null;
+  }
+  function flags(id) {
+    var index = (root.MOSPORT_CONFIG || {}).publicAnalysis;
+    return index && Object.prototype.hasOwnProperty.call(index, id) ? index[id] : null;
+  }
+
+  root.MOSPORT_ANALYSIS_VIEW = { mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
+    postgameEntry: postgameEntry, postgameReview: postgameReview, chips: chips, load: load, flags: flags };
+})(typeof window !== 'undefined' ? window : globalThis);
