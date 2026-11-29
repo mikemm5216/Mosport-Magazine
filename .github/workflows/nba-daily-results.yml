@@ -1,0 +1,191 @@
+name: MOSPORT NBA daily verified results
+
+# 本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
+# Founder W1 ALLOW 2026-11-29 10:38 Asia/Taipei (build the automation). Merging stays with the Founder.
+#
+# pregame: save each game's official schedule observation before tip-off (real observedAt).
+# results: after the official FINAL, publish only NBA + ESPN two-source agreement as a
+#          result projection + B-side pin + reduced official box.
+# Output is a commit on the rolling bot branch and one ready-for-review PR to main.
+# This workflow never merges, never deploys and never writes main. Vercel deploys only
+# after a human merges the PR. Any gate failure fails the run and is reported in an issue.
+
+on:
+  schedule:
+    # pregame (Asia/Taipei 20:07, 23:07, 02:07, 05:07, 07:07): before the earliest ET tip-offs and refreshes
+    - cron: '7 12,15,18,21,23 * * *'
+    # results (Asia/Taipei 06:23–16:23 hourly): after games finish
+    - cron: '23 0-8,22,23 * * *'
+  workflow_dispatch:
+    inputs:
+      step:
+        description: pregame or results
+        required: true
+        default: results
+        type: choice
+        options: [pregame, results]
+      date:
+        description: ET league date YYYY-MM-DD (empty = yesterday and today ET)
+        required: false
+        default: ''
+      dry_run:
+        description: Report only; write and publish nothing
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: mosport-nba-daily-results
+  cancel-in-progress: false
+
+env:
+  BOT_BRANCH: bot/nba-daily-results
+  ALERT_TITLE: 'NBA 每日自動結果：需要處理'
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Select step and mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          IN_STEP: ${{ inputs.step }}
+          IN_DATE: ${{ inputs.date }}
+          IN_DRY: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            if [ "$SCHEDULE" = '7 12,15,18,21,23 * * *' ]; then step=pregame; else step=results; fi
+            dry=false; date=''
+          else
+            step="$IN_STEP"; dry="$IN_DRY"; date="$IN_DATE"
+          fi
+          case "$step" in pregame|results) ;; *) echo "BAD_STEP"; exit 1;; esac
+          if [ -n "$date" ] && ! echo "$date" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then echo "BAD_DATE"; exit 1; fi
+          echo "step=$step" >> "$GITHUB_OUTPUT"
+          echo "dry=$dry" >> "$GITHUB_OUTPUT"
+          echo "date=$date" >> "$GITHUB_OUTPUT"
+
+      - name: Continue the open bot branch, or start it from main
+        if: steps.mode.outputs.dry != 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code --heads origin "$BOT_BRANCH" >/dev/null; then
+            git fetch origin "$BOT_BRANCH"
+            if git merge-base --is-ancestor "origin/$BOT_BRANCH" origin/main; then
+              git checkout -B "$BOT_BRANCH" origin/main
+            else
+              git checkout -B "$BOT_BRANCH" "origin/$BOT_BRANCH"
+              git merge --no-edit origin/main   # a conflict fails the run; never force
+            fi
+          else
+            git checkout -B "$BOT_BRANCH" origin/main
+          fi
+
+      - name: Fetch, verify and (unless dry run) write data files
+        id: gate
+        env:
+          STEP: ${{ steps.mode.outputs.step }}
+          DRY: ${{ steps.mode.outputs.dry }}
+          DAY: ${{ steps.mode.outputs.date }}
+        run: |
+          args=(--step "$STEP" --report "$RUNNER_TEMP/report.json")
+          [ -n "$DAY" ] && args+=(--date "$DAY")
+          [ "$DRY" = true ] || args+=(--write)
+          set +e
+          node scripts/nba-daily-results.js "${args[@]}"
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          node scripts/nba-daily-results-report.js summary "$RUNNER_TEMP/report.json" >> "$GITHUB_STEP_SUMMARY"
+          # 0 = all clear, 3 = some games blocked (verified games are still written), anything else = hard failure
+          if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
+          if [ -n "$(git status --porcelain -- site/data site/js/data)" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$(git status --porcelain -- ':!site/data/schedules' ':!site/data/results' ':!site/data/nba-game-boxes.json' ':!site/js/data/result-pins.js')" ]; then
+            echo "UNEXPECTED_FILES_CHANGED"; git status --porcelain; exit 1
+          fi
+
+      - name: Full tests and public build on the written state
+        if: steps.gate.outputs.changed == 'true'
+        run: |
+          npx playwright install --with-deps chromium
+          npm test
+          node scripts/build-public-release.js "$RUNNER_TEMP/dist-public" --reader-v3-home
+          d="$RUNNER_TEMP/dist-public"
+          test -f "$d/index.html" && test -f "$d/public-release-manifest.json"
+          test ! -d "$d/internal" && test ! -d "$d/js/fixtures" && test ! -f "$d/js/data/owner-edition.js"
+          if grep -RqE 'sourceUrl|(drive|docs)\.google\.com' "$d"; then echo 'UNSAFE_PRIVATE_SOURCE_LINK'; exit 1; fi
+
+      - name: Commit to the bot branch and open or update the PR
+        id: publish
+        if: steps.gate.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEP: ${{ steps.mode.outputs.step }}
+        run: |
+          git add site/data/schedules site/data/results site/data/nba-game-boxes.json site/js/data/result-pins.js
+          git commit -m "$(node scripts/nba-daily-results-report.js title "$RUNNER_TEMP/report.json")"
+          git push origin "HEAD:refs/heads/$BOT_BRANCH"
+          node scripts/nba-daily-results-report.js pr "$RUNNER_TEMP/report.json" > "$RUNNER_TEMP/body.md"
+          pr=$(gh pr list --head "$BOT_BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr comment "$pr" --body-file "$RUNNER_TEMP/body.md"
+          elif ! gh pr create --base main --head "$BOT_BRANCH" --title "NBA 每日驗證結果（自動）" --body-file "$RUNNER_TEMP/body.md"; then
+            # Repository setting may not allow Actions to open PRs; surface the branch instead.
+            { echo "自動流程已推送 \`$BOT_BRANCH\`，但無法開 PR（請確認 Settings → Actions → Allow GitHub Actions to create pull requests）。"; \
+              echo "比較：https://github.com/${GITHUB_REPOSITORY}/compare/main...${BOT_BRANCH}"; } > "$RUNNER_TEMP/alert.md"
+            echo "pr_failed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report blocked games or a failed run
+        if: always() && steps.mode.outputs.dry != 'true' && (failure() || steps.gate.outputs.code == '3' || steps.publish.outputs.pr_failed == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          JOB_FAILED: ${{ job.status == 'failure' }}
+        run: |
+          body="$RUNNER_TEMP/issue.md"
+          if [ "$JOB_FAILED" = true ] || [ ! -f "$RUNNER_TEMP/report.json" ]; then
+            key="<!-- mosport-daily-run:$GITHUB_RUN_ID -->"
+          else
+            key=$(node scripts/nba-daily-results-report.js alert-key "$RUNNER_TEMP/report.json")
+            [ -f "$RUNNER_TEMP/alert.md" ] && key="$key<!-- pr-create-failed -->"
+          fi
+          {
+            echo '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。'
+            echo
+            if [ "$JOB_FAILED" = true ]; then echo "**自動流程失敗**，本次沒有發布任何新資料。執行紀錄：$RUN_URL"; else echo "部分比賽未通過驗證，這些比賽未發布。執行紀錄：$RUN_URL"; fi
+            echo
+            if [ -f "$RUNNER_TEMP/alert.md" ]; then cat "$RUNNER_TEMP/alert.md"; echo; fi
+            if [ -f "$RUNNER_TEMP/report.json" ]; then node scripts/nba-daily-results-report.js blocked "$RUNNER_TEMP/report.json"; fi
+            echo
+            echo "$key"
+          } > "$body"
+          issue=$(gh issue list --state open --search "\"$ALERT_TITLE\" in:title" --json number,title --jq "map(select(.title == \"$ALERT_TITLE\")) | .[0].number // empty")
+          if [ -z "$issue" ]; then
+            gh issue create --title "$ALERT_TITLE" --body-file "$body"
+          elif ! gh issue view "$issue" --comments --json body,comments --jq '[.body] + [.comments[].body] | join("\n")' | grep -qF "$key"; then
+            gh issue comment "$issue" --body-file "$body"
+          fi
+          # Blocked games and failures stay visible as a red run.
+          exit 1

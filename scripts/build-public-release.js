@@ -10,7 +10,12 @@ const { compileSeason } = require('./release-nba-season.js');
 const root = path.resolve(__dirname, '..');
 const sourceRoot = path.join(root, 'site');
 const GAME_ID = '0022600051';
-const FOLLOW_UP_GAME_IDS = ['0022600064', '0022600068', '0022600071'];
+/* Every saved per-game schedule observation beyond the first release game, in id order.
+   Each one still passes the same schedule, result-pin and box gates below; a new game is
+   published by its reviewed data files and pin alone, without editing this script. */
+const FOLLOW_UP_GAME_IDS = fs.readdirSync(path.join(sourceRoot, 'data/schedules'))
+  .map(name => /^(\d{10})\.json$/.exec(name))
+  .filter(Boolean).map(m => m[1]).filter(id => id !== GAME_ID).sort();
 const ALLOW = [
   'index.html', 'schedule.html', 'match.html', 'review.html', 'reader-v3.html',
   'css/fonts.css', 'css/tokens.css', 'css/components.css', 'css/home.css', 'css/pages.css', 'css/reader-v3.css',
@@ -277,6 +282,12 @@ function officialGate() {
       throw Error('OFFICIAL_FINAL_REJECTED: ' + id);
     verifiedFinals.set(id, final);
     files.push(resultPath);
+  }
+  // A pin or result file whose game has no saved schedule observation must never be skipped silently.
+  const resultIds = fs.readdirSync(path.join(sourceRoot, 'data/results'))
+    .map(name => /^(\d{10})\.json$/.exec(name)).filter(Boolean).map(m => m[1]);
+  for (const id of [...Object.keys(pins), ...resultIds]) {
+    if (id !== GAME_ID && !FOLLOW_UP_GAME_IDS.includes(id)) throw Error('OFFICIAL_SCHEDULE_MISSING: ' + id);
   }
   const gameBoxes = JSON.parse(read('data/nba-game-boxes.json'));
   if (!gameBoxes || typeof gameBoxes !== 'object' || Array.isArray(gameBoxes)) throw Error('NBA_GAME_BOX_INDEX_INVALID');

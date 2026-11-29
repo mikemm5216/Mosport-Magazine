@@ -1,0 +1,72 @@
+/* Text for the daily results workflow: job summary, commit title, PR body, issue body, alert key.
+ * Reads only the public report written by scripts/nba-daily-results.js (no source bodies). */
+'use strict';
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+
+const PREAMBLE = '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。';
+const STATE = {
+  CAPTURED: '已保存賽前觀測', ALREADY_SAVED: '已有賽前觀測', SKIPPED_NOT_SCHEDULED: '已開賽／非賽前，略過',
+  VERIFIED: '兩源一致，已產生結果', ALREADY_PINNED: '已發布', NOT_FINAL_YET: '尚未終場', BLOCKED: '未通過，未發布'
+};
+const tpe = iso => new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }) + '（台北）';
+
+function rows(report) { return report.days.flatMap(d => d.games.map(g => Object.assign({ day: d.day }, g))); }
+function table(report) {
+  const out = ['| 聯盟日 (ET) | 比賽 | 開賽 | 狀態 | 說明 |', '|---|---|---|---|---|'];
+  for (const g of rows(report)) {
+    out.push('| ' + [g.day, g.gameId + ' ' + g.matchup, tpe(g.tipoff), STATE[g.state] || g.state,
+      (g.verification && g.verification.score) || g.reason || ''].join(' | ') + ' |');
+  }
+  return out.join('\n');
+}
+function evidenceLines(report) {
+  const out = [];
+  for (const d of report.days) {
+    for (const [k, e] of [['NBA 當日列表', d.listing], ['ESPN 記分板', d.espn]]) {
+      if (e) out.push('- ' + d.day + ' ' + k + '：' + e.url + ' · ' + e.observedAt + ' · sha256 `' + e.sha256 + '`');
+    }
+    for (const g of d.games) {
+      const e = g.box || g.page;
+      if (e && (g.state === 'VERIFIED' || g.state === 'CAPTURED')) out.push('- ' + g.gameId + '：' + e.url + ' · ' + e.observedAt + ' · sha256 `' + e.sha256 + '`');
+      if (g.write && g.write.pin) out.push('  - pin `' + g.write.pin.digest + '` · ' + g.write.pin.receiptRef);
+    }
+  }
+  return out.join('\n');
+}
+
+function main() {
+  const [mode, file] = process.argv.slice(2);
+  const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const verified = rows(report).filter(g => g.state === 'VERIFIED');
+  const captured = rows(report).filter(g => g.state === 'CAPTURED');
+  const blocked = rows(report).filter(g => g.state === 'BLOCKED');
+  if (mode === 'summary') {
+    console.log('### NBA daily ' + report.step + ' · ' + report.mode + '\n\n' + table(report) + '\n');
+  } else if (mode === 'title') {
+    const parts = [];
+    if (captured.length) parts.push('save ' + captured.length + ' pregame schedule observation(s)');
+    if (verified.length) parts.push('publish ' + verified.length + ' two-source verified NBA final(s)');
+    console.log('NBA daily: ' + (parts.join(', ') || 'no change') + ' (' + report.days.map(d => d.day).join(', ') + ' ET)');
+  } else if (mode === 'pr') {
+    console.log([
+      PREAMBLE, '',
+      '自動流程（`.github/workflows/nba-daily-results.yml`）產生的資料更新。**本 PR 不會自動合併**：需 Founder 驗收後手動合併，合併後 Vercel 才會部署到 www.mosport.app。', '',
+      '## 本次結果', table(report), '',
+      '## 驗證關卡（全部通過才寫入）',
+      '- 賽前：NBA 官方當日列表與單場頁面同一場、同隊、同開賽時刻；與季賽程一致；觀測時間為真實讀取時間且至少早於開賽 10 分鐘；`validateSchedule` 通過。',
+      '- 賽後：NBA 官方 FINAL（列表與 box score 頁一致）＋ ESPN `STATUS_FINAL`，同隊同開賽時刻、比分完全一致（SCORE_MATCH）；三份讀取都晚於開賽且不晚於產出時間，box 晚於列表；節分加總與投籃恆等式成立；`validateGameResult`／`validateGameBox` 與 pin 驗證通過。',
+      '- 寫入後：完整 `npm test` 與公開建置 `build-public-release.js` 通過。', '',
+      '## 來源（只記錄網址、讀取時間與 SHA-256；原始內容不入庫）', evidenceLines(report) || '- （無）', '',
+      'receiptRef 為 `MAG-AUTO-<id>-R1`：Magazine 端兩源驗證，不是 NBA A 端私有收據。'
+    ].join('\n'));
+  } else if (mode === 'blocked') {
+    console.log(blocked.length ? '未通過的比賽：\n' + blocked.map(g => '- ' + g.day + ' ' + g.gameId + ' ' + g.matchup + '：`' + g.reason + '`').join('\n') : '（沒有未通過的比賽）');
+  } else if (mode === 'alert-key') {
+    const key = crypto.createHash('sha256').update(JSON.stringify(blocked.map(g => [g.day, g.gameId, String(g.reason).split(':')[0]]))).digest('hex').slice(0, 16);
+    console.log('<!-- mosport-daily-blocked:' + key + ' -->');
+  } else {
+    throw new Error('Usage: summary|title|pr|blocked|alert-key <report.json>');
+  }
+}
+main();

@@ -1,0 +1,139 @@
+'use strict';
+/* scripts/nba-daily-results.js: pregame capture and two-source FINAL gates, offline with fixtures. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const D = require('../../scripts/nba-daily-results.js');
+const C = require('../../site/js/contracts/contracts.js');
+
+const SITE = path.join(__dirname, '../../site');
+const ID = '0022600297', DAY = '2026-11-28', TIP = '2026-11-28T22:00:00Z';
+
+function scratchSite() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-daily-'));
+  for (const rel of ['js/teams.nba.js', 'js/data/result-pins.js', 'data/nba-season-2026-27.json', 'data/nba-game-boxes.json']) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.copyFileSync(path.join(SITE, rel), path.join(dir, rel));
+  }
+  fs.mkdirSync(path.join(dir, 'data/schedules'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'data/results'), { recursive: true });
+  D.useSiteRoot(dir);
+  return dir;
+}
+const page = props => '<html><script id="__NEXT_DATA__" type="application/json">' +
+  JSON.stringify({ props: { pageProps: props } }) + '</script></html>';
+function team(code, score, periods) {
+  // Shooting chosen so 2*FGM + 3PM + FTM equals the points.
+  const ftm = 10 + (score % 2), tpm = 10, fgm = (score - ftm - tpm) / 2;
+  return {
+    teamTricode: code, score, periods: periods.map((s, i) => ({ period: i + 1, score: s })),
+    statistics: { fieldGoalsMade: fgm, fieldGoalsAttempted: fgm + 40, threePointersMade: tpm, threePointersAttempted: 30,
+      freeThrowsMade: ftm, freeThrowsAttempted: 14, reboundsTotal: 44, assists: 25, points: score }
+  };
+}
+function world(o = {}) {
+  const status = o.status ?? 3;
+  const away = o.away ?? 116, home = o.home ?? 91;
+  const card = { gameId: ID, gameStatus: status, gameTimeUtc: o.cardTip ?? TIP,
+    awayTeam: { teamTricode: 'ORL', score: away }, homeTeam: { teamTricode: 'WAS', score: home } };
+  const listing = page({ selectedDate: o.selectedDate ?? DAY, gameCardFeed: { nextPageToken: null, modules: [{ cards: [{ cardData: card }] }] } });
+  const game = { gameId: ID, gameStatus: o.boxStatus ?? status, gameTimeUTC: TIP,
+    awayTeam: team('ORL', away, o.awayPeriods ?? [30, 28, 30, 28]), homeTeam: team('WAS', home, [21, 17, 30, 23]) };
+  const espn = JSON.stringify({ events: [{ id: '401910046', date: o.espnTip ?? '2026-11-28T22:00Z',
+    status: { type: { name: o.espnFinal === false ? 'STATUS_IN_PROGRESS' : 'STATUS_FINAL', completed: o.espnFinal !== false } },
+    competitions: [{ competitors: [
+      { homeAway: 'home', team: { abbreviation: 'WSH' }, score: String(o.espnHome ?? home) },
+      { homeAway: 'away', team: { abbreviation: 'ORL' }, score: String(away) }] }] }] });
+  const routes = {
+    ['https://www.nba.com/games?date=' + DAY]: listing,
+    ['https://www.nba.com/game/orl-vs-was-' + ID]: page({ game }),
+    ['https://www.nba.com/game/' + ID + '/box-score']: page({ game }),
+    'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261128&limit=200': espn
+  };
+  return async url => {
+    const body = routes[url];
+    return { status: body === undefined ? 404 : 200, arrayBuffer: async () => Buffer.from(body ?? 'missing') };
+  };
+}
+function clock(start) { let t = Date.parse(start); return () => new Date(t += 1000).toISOString(); }
+
+async function capturePregame(dir) {
+  const r = await D.pregame(DAY, { fetchImpl: world({ status: 1 }), now: clock('2026-11-28T12:00:00Z') });
+  assert.equal(r.games[0].state, 'CAPTURED', JSON.stringify(r.games[0]));
+  assert.deepEqual(D.apply(r), ['data/schedules/' + ID + '.json']);
+  return JSON.parse(fs.readFileSync(path.join(dir, 'data/schedules', ID + '.json'), 'utf8'));
+}
+
+test('pregame saves a real pre-tipoff observation that passes the schedule contract', async () => {
+  const dir = scratchSite();
+  const entry = await capturePregame(dir);
+  assert.equal(entry.validUntil, TIP);
+  assert.equal(entry.source.originalUrl, 'https://www.nba.com/game/orl-vs-was-' + ID);
+  assert.ok(Date.parse(entry.source.observedAt) < Date.parse(TIP));
+  assert.deepEqual(C.validateSchedule(entry, { now: '2026-11-28T12:05:00Z' }), []);
+  const again = await D.pregame(DAY, { fetchImpl: world({ status: 1 }), now: clock('2026-11-28T13:00:00Z') });
+  assert.equal(again.games[0].state, 'ALREADY_SAVED');
+});
+
+test('pregame refuses to save within ten minutes of tip-off or after it', async () => {
+  scratchSite();
+  const r = await D.pregame(DAY, { fetchImpl: world({ status: 1 }), now: clock('2026-11-28T21:55:00Z') });
+  assert.equal(r.games[0].state, 'BLOCKED');
+  assert.match(r.games[0].reason, /TOO_CLOSE_TO_TIPOFF/);
+  assert.deepEqual(D.apply(r), []);
+});
+
+test('two-source FINAL writes result, pin and box that the public validators accept', async () => {
+  const dir = scratchSite();
+  const entry = await capturePregame(dir);
+  const r = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
+  const row = r.games[0];
+  assert.equal(row.state, 'VERIFIED', JSON.stringify(row));
+  assert.equal(row.write.result.receiptRef, D.RECEIPT_PREFIX + ID + '-R1');
+  D.apply(r);
+  const pinsPath = path.join(dir, 'js/data/result-pins.js');
+  delete require.cache[require.resolve(pinsPath)];
+  const pins = require(pinsPath);
+  const result = JSON.parse(fs.readFileSync(path.join(dir, 'data/results', ID + '.json'), 'utf8'));
+  const boxes = JSON.parse(fs.readFileSync(path.join(dir, 'data/nba-game-boxes.json'), 'utf8'));
+  assert.equal(Object.keys(pins).length, 5);
+  assert.deepEqual(C.validateGameResult(result, entry, pins[ID], '2026-11-29T03:00:00Z'), []);
+  assert.deepEqual(C.validateGameBox(boxes[ID], result, '2026-11-29T03:00:00Z'), []);
+  const rerun = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T03:00:00Z') });
+  assert.equal(rerun.games[0].state, 'ALREADY_PINNED');
+});
+
+const blocked = [
+  ['no pregame observation', {}, /PREGAME_SCHEDULE_MISSING/, false],
+  ['ESPN score disagrees', { espnHome: 92 }, /SCORE_MISMATCH/, true],
+  ['ESPN not final', { espnFinal: false }, /ESPN_NOT_FINAL/, true],
+  ['ESPN tip-off instant differs', { espnTip: '2026-11-28T22:30Z' }, /ESPN_GAME_MISSING_OR_CONFLICTING/, true],
+  ['NBA box page not final', { boxStatus: 2 }, /OFFICIAL_GAME_NOT_FINAL/, true],
+  ['periods do not sum to the score', { awayPeriods: [30, 28, 30, 27] }, /BOX_PERIODS_DO_NOT_SUM/, true]
+];
+for (const [name, opts, reason, withPregame] of blocked) {
+  test('results fail closed: ' + name, async () => {
+    const dir = scratchSite();
+    if (withPregame) await capturePregame(dir);
+    const r = await D.results(DAY, { fetchImpl: world(opts), now: clock('2026-11-29T02:00:00Z') });
+    assert.equal(r.games[0].state, 'BLOCKED');
+    assert.match(r.games[0].reason, reason);
+    assert.deepEqual(D.apply(r), []);
+    assert.equal(fs.existsSync(path.join(dir, 'data/results', ID + '.json')), false);
+  });
+}
+
+test('a listing for another date or a non-200 source stops the run', async () => {
+  scratchSite();
+  await assert.rejects(D.results(DAY, { fetchImpl: world({ selectedDate: '2026-11-27' }), now: clock('2026-11-29T02:00:00Z') }), /LISTING_DATE_MISMATCH/);
+  await assert.rejects(D.results('2026-11-30', { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }), /SOURCE_HTTP_404/);
+});
+
+test('results never accept a game that is not final yet', async () => {
+  const dir = scratchSite();
+  await capturePregame(dir);
+  const r = await D.results(DAY, { fetchImpl: world({ status: 2 }), now: clock('2026-11-28T23:00:00Z') });
+  assert.equal(r.games[0].state, 'NOT_FINAL_YET');
+});
