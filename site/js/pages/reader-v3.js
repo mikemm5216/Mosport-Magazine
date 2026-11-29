@@ -79,7 +79,8 @@
       '<mo-brand-logo tone="on-dark"></mo-brand-logo>MOSPORT</a><nav aria-label="' + c.esc(c.T('navLabel')) +
       '"><a href="' + link(c) + '"' + (detail ? '' : ' aria-current="page"') + '>' + c.T('today') +
       '</a><a href="' + link(c,{date}) + '#season-calendar">' + c.T('schedule') +
-      '</a><a href="' + c.esc(c.href('review.html')) + '">' + c.T('review') + '</a></nav>' +
+      '</a><a href="' + c.esc(c.href('daily.html')) + '">' + c.T('daily') + '</a>' +
+      '<a href="' + c.esc(c.href('review.html')) + '">' + c.T('review') + '</a></nav>' +
       '<div class="sports"><span>NBA</span><button type="button" data-act="note" data-note="note_sport">MLB <small>' + c.T('comingSoon') +
       '</small></button><button type="button" data-act="note" data-note="note_sport">CPBL <small>' + c.T('comingSoon') +
       '</small></button></div>' + c.utilButtons() + '</div></header>';

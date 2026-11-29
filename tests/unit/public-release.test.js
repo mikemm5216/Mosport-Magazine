@@ -72,7 +72,7 @@ test('M6 production build publishes only allowlisted files, exact source and tru
       assert.ok(shipped.includes(v.file));
     }
   }
-  for(const file of ['index.html','schedule.html','match.html','review.html']) {
+  for(const file of ['index.html','schedule.html','match.html','review.html','daily.html']) {
     const html=fs.readFileSync(path.join(dest,file),'utf8');
     assert.match(html, /<html lang="en"/, file+' should be English-first');
     assert.ok(html.includes('<link rel="icon" href="assets/brand/mosport-original.png">'), file+' original favicon');
@@ -89,7 +89,7 @@ test('M6 production build publishes only allowlisted files, exact source and tru
   // The runtime path is never shipped or pinned, and prototype shells never load it.
   assert.ok(!shipped.some(f=>f.startsWith('_vercel/')));
   assert.ok(!Object.keys(record.files).some(f=>f.startsWith('_vercel/')));
-  for(const file of ['index.html','schedule.html','match.html','review.html'])
+  for(const file of ['index.html','schedule.html','match.html','review.html','daily.html'])
     assert.ok(!fs.readFileSync(path.join(__dirname,'../../site',file),'utf8').includes('_vercel/'),'prototype '+file);
   for(const rel of [...(fs.readFileSync(path.join(dest,'css/fonts.css'),'utf8')).matchAll(/url\('\.\.\/([^']+)'\)/g)].map(m=>m[1]))
     assert.ok(shipped.includes(rel),'font referenced by CSS missing '+rel);

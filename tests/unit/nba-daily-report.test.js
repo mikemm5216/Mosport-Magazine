@@ -1,0 +1,201 @@
+'use strict';
+const { describe, it, before, after, test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const C = require('../../site/js/contracts/contracts.js');
+const R = require('../../scripts/nba-daily-report.js');
+
+const root = path.resolve(__dirname, '../..');
+const NOW = '2026-11-30T08:30:00Z'; // 16:30 Taipei, 03:30 ET on 2026-11-30
+
+function copySite(tmp) {
+  const site = path.join(tmp, 'site');
+  fs.cpSync(path.join(root, 'site'), site, { recursive: true });
+  return site;
+}
+
+function fingerprint(entry) {
+  entry.source.contentFingerprint = C.sha256(C.canonical({
+    game: entry.game,
+    originalUrl: entry.source.originalUrl,
+    observedAt: entry.source.observedAt
+  }));
+  return entry;
+}
+
+function fixtureGame(site, id, away, home, tipoff, awayScore, homeScore) {
+  const officialUrl = R.officialUrl(away, home, id);
+  const observedAt = '2026-11-30T02:15:00.000Z';
+  const schedule = fingerprint({
+    schema: 'mosport-b/schedule-entry@1',
+    mode: 'LIVE',
+    validUntil: tipoff,
+    game: { gameId: id, away, home, status: 'SCHEDULED', tipoff },
+    source: {
+      schema: 'mosport-b/source-receipt@1',
+      id: 'NBA-SCHEDULE-' + id + '-TEST',
+      kind: 'OFFICIAL_FACT',
+      originalUrl: officialUrl,
+      publisher: 'NBA',
+      observedAt: '2026-11-29T08:00:00.000Z',
+      rightsStatus: 'LINK_ONLY',
+      accessMethod: 'OFFICIAL_PAGE',
+      contentFingerprint: '',
+      language: 'en',
+      verificationState: 'CONFIRMED',
+      demo: false
+    },
+    contextSnapshot: null
+  });
+  const result = {
+    schema: 'mosport-b/game-result@1',
+    nbaGameId: id,
+    espnGameId: '401000000',
+    away, home, awayScore, homeScore,
+    status: 'FINAL',
+    officialUrl,
+    confirmations: { nba: { observedAt }, espn: { observedAt } },
+    receiptRef: 'MAG-AUTO-' + id + '-R1'
+  };
+  const pin = { digest: C.sha256(C.canonical(result)), receiptRef: result.receiptRef };
+  assert.equal(C.validateGameResult(result, schedule, pin, NOW).length, 0);
+  fs.writeFileSync(path.join(site, 'data/schedules', id + '.json'), JSON.stringify(schedule, null, 2) + '\n');
+  fs.writeFileSync(path.join(site, 'data/results', id + '.json'), JSON.stringify(result, null, 2) + '\n');
+  return pin;
+}
+
+function writePins(site, extra) {
+  const pins = { ...require(path.join(root, 'site/js/data/result-pins.js')), ...extra };
+  const lines = Object.entries(pins).map(([id, p]) =>
+    "    '" + id + "': Object.freeze({ digest: '" + p.digest + "', receiptRef: '" + p.receiptRef + "' })"
+  );
+  fs.writeFileSync(path.join(site, 'js/data/result-pins.js'),
+    "(function (root) {\n  'use strict';\n  var pins = Object.freeze({\n" +
+    lines.join(',\n') + "\n  });\n  if (typeof module !== 'undefined' && module.exports) module.exports = pins;\n  else root.MOSPORT_RESULT_PINS = pins;\n})(typeof window !== 'undefined' ? window : globalThis);\n");
+  delete require.cache[require.resolve(path.join(site, 'js/data/result-pins.js'))];
+}
+
+test('a fixture with games but no MAG-AUTO pins skips without reading live results', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-empty-'));
+  try {
+    const site = copySite(tmp);
+    const catalog = {
+      schema: 'mosport-b/nba-season-catalog@1',
+      games: [
+        ['0022699001', 'BOS', 'NYK', '2026-01-15T17:00:00Z'],
+        ['0022699002', 'MIA', 'CHI', '2026-01-16T17:00:00Z'],
+        ['0022699003', 'LAL', 'GSW', '2026-01-16T20:00:00Z']
+      ]
+    };
+    fs.writeFileSync(path.join(site, 'data/nba-season-2026-27.json'), JSON.stringify(catalog) + '\n');
+    const pinsPath = path.join(site, 'js/data/result-pins.js');
+    fs.writeFileSync(pinsPath,
+      "(function (root) {\n  'use strict';\n  var pins = Object.freeze({});\n  if (typeof module !== 'undefined' && module.exports) module.exports = pins;\n  else root.MOSPORT_RESULT_PINS = pins;\n})(typeof window !== 'undefined' ? window : globalThis);\n");
+    delete require.cache[require.resolve(pinsPath)];
+    R.useSiteRoot(site);
+    const built = await R.buildReport({ date: '2026-01-15', now: '2026-01-16T08:30:00Z' });
+    assert.equal(built.report.skip, true);
+    assert.equal(built.reason, 'NO_QUALIFYING_FINALS');
+    assert.equal(built.report.finals.length, 0);
+    assert.equal(built.report.slate.length, 2);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
+});
+
+test('a MAG-AUTO pin on ET 11-29 produces a fact-only English report', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-'));
+  try {
+    const site = copySite(tmp);
+    const pin = fixtureGame(site, '0022600305', 'MIA', 'CLE', '2026-11-29T20:30:00Z', 112, 108);
+    writePins(site, { '0022600305': pin });
+    R.useSiteRoot(site);
+    const built = await R.buildReport({ date: '2026-11-29', now: NOW });
+    assert.equal(built.reason, 'READY');
+    assert.equal(built.report.finals.length, 1);
+    assert.equal(built.report.finals[0].awayScore, 112);
+    assert.equal(built.report.finals[0].receiptRef, 'MAG-AUTO-0022600305-R1');
+    assert.match(built.report.copy.threads, /MOSPORT daily report · 2026-11-29/);
+    assert.match(built.report.copy.threads, /MIA 112–108 CLE/);
+    assert.match(built.report.copy.threads, /utm_source=threads/);
+    assert.match(built.report.copy.instagram, /MOSPORT daily report · 2026-11-29/);
+    assert.match(built.report.copy.instagram, /utm_source=instagram/);
+    assert.ok(built.report.copy.threads.length <= 500);
+    assert.doesNotMatch(built.report.copy.threads, /win probability|I think|exclusive/i);
+    const written = await R.writeReport(built.report, { skipCard: true });
+    assert.equal(written.wrote, true);
+    const saved = JSON.parse(fs.readFileSync(path.join(site, 'data/daily/2026-11-29.json'), 'utf8'));
+    assert.equal(saved.finals[0].home, 'CLE');
+    const idx = JSON.parse(fs.readFileSync(path.join(site, 'data/daily/index.json'), 'utf8'));
+    assert.deepEqual(idx.days, ['2026-11-29']);
+    assert.equal(idx.latest, '2026-11-29');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
+});
+
+test('existing NBA-R1 pins are not treated as MAG-AUTO finals', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-nbar1-'));
+  try {
+    const site = copySite(tmp);
+    const pin = fixtureGame(site, '0022600305', 'MIA', 'CLE', '2026-11-29T20:30:00Z', 112, 108);
+    // Overwrite the MAG-AUTO receipt with a legacy NBA-R1 pin/result.
+    const resultPath = path.join(site, 'data/results/0022600305.json');
+    const result = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
+    result.receiptRef = 'NBA-0022600305-R1';
+    const Cpins = { digest: C.sha256(C.canonical(result)), receiptRef: result.receiptRef };
+    fs.writeFileSync(resultPath, JSON.stringify(result, null, 2) + '\n');
+    writePins(site, { '0022600305': Cpins });
+    R.useSiteRoot(site);
+    const { finals, blocked } = R.qualifyingFinals('2026-11-29', NOW);
+    assert.equal(finals.length, 0);
+    assert.ok(blocked.some(b => b.code === 'NOT_MAG_AUTO'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
+});
+
+test('a 10-final, 7-game slate still fits Threads and keeps the shared ISO marker', () => {
+  const finals = Array.from({ length: 10 }, (_, i) => ({
+    away: 'BOS', home: 'NYK', awayScore: 100 + i, homeScore: 110, tipoff: '2026-11-29T00:00:00Z'
+  }));
+  const slate = Array.from({ length: 7 }, (_, i) => ({
+    away: 'MIA', home: 'CHI', tipoff: '2026-11-30T0' + (i) + ':00:00Z'
+  }));
+  const copy = R.buildCopy('2026-11-29', finals, slate);
+  assert.ok(copy.threads.length <= 500, copy.threads.length);
+  assert.ok(copy.instagram.length <= 2200, copy.instagram.length);
+  assert.match(copy.threads, /MOSPORT daily report · 2026-11-29/);
+  assert.match(copy.instagram, /MOSPORT daily report · 2026-11-29/);
+});
+
+test('checkPublish allows a generated JPEG report and rejects a PNG path', () => {
+  const ok = {
+    schema: 'mosport-media/daily-report-run@1',
+    leagueDay: '2026-11-29',
+    publish: true,
+    publishFiles: [
+      'site/data/daily/2026-11-29.json',
+      'site/data/daily/2026-11-29-ig.jpg',
+      'site/data/daily/index.json'
+    ]
+  };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-publish-'));
+  try {
+    const okPath = path.join(tmp, 'ok.json');
+    fs.writeFileSync(okPath, JSON.stringify(ok));
+    assert.equal(R.checkPublish(okPath, 'base').code, 0);
+    const bad = { ...ok, publishFiles: ['site/data/daily/2026-11-29.json', 'site/data/daily/2026-11-29-ig.png', 'site/data/daily/index.json'] };
+    const badPath = path.join(tmp, 'bad.json');
+    fs.writeFileSync(badPath, JSON.stringify(bad));
+    assert.throws(() => R.checkPublish(badPath, 'base'), err => err.code === 'PUBLISH_PATH_NOT_ALLOWED');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

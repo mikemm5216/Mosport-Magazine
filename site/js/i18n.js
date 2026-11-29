@@ -10,7 +10,7 @@ window.MOSPORT_LABELS = { BREAKING_NEWS: 'BREAKING NEWS', MOSPORT_EXCLUSIVE: 'MO
 
 window.MOSPORT_I18N = {
   zh: {
-    navLabel: '主要導覽', today: '今日', schedule: '賽程', review: '檢討',
+    navLabel: '主要導覽', today: '今日', schedule: '賽程', review: '檢討', daily: '日報',
     almanac: 'Almanac 賽事年鑑', almanacSoon: '即將推出',
     sportLabel: '運動', nba: 'NBA', baseball: '棒球', soccer: '足球', comingSoon: '即將推出',
     toDark: '夜間', toLight: '日間', langLabel: '語言',
@@ -79,7 +79,7 @@ window.MOSPORT_I18N = {
     noRead_NOT_ISSUED: '這場的賽前判讀還沒出來。', noRead_NOT_PUBLIC: '這場的賽前判讀還沒出來。', noRead_STALE: '這場的賽前判讀已不適用。'
   },
   en: {
-    navLabel: 'Primary', today: 'Today', schedule: 'Schedule', review: 'Review',
+    navLabel: 'Primary', today: 'Today', schedule: 'Schedule', review: 'Review', daily: 'Daily',
     almanac: 'MOSPORT Almanac', almanacSoon: 'Coming later',
     sportLabel: 'Sport', nba: 'NBA', baseball: 'Baseball', soccer: 'Soccer', comingSoon: 'Coming soon',
     toDark: 'Dark', toLight: 'Light', langLabel: 'Language',

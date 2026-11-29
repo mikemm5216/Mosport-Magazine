@@ -143,7 +143,7 @@
       var on = id === active;
       return '<a class="sec' + (on ? ' is-on' : '') + '" href="' + href + keepQuery() + '"' + (on ? ' aria-current="page"' : '') + '>' + T(id) + '</a>';
     };
-    return '<nav class="' + cls + '" aria-label="' + esc(T('navLabel')) + '">' + link('today', 'index.html') + link('schedule', 'schedule.html') + link('review', 'review.html') + '</nav>';
+    return '<nav class="' + cls + '" aria-label="' + esc(T('navLabel')) + '">' + link('today', 'index.html') + link('schedule', 'schedule.html') + link('daily', 'daily.html') + link('review', 'review.html') + '</nav>';
   }
   function utilButtons() {
     return '<div class="utils">' +
@@ -257,6 +257,11 @@
   }
 
   window.MOSPORT_APP = { render: render, state: state };
+  if (window.MOSPORT_PAGE && window.MOSPORT_PAGE.skipPipeline) {
+    data.model = { status: 'OK', reason: 'DAILY', meta: {}, schedule: [] };
+    render();
+    return;
+  }
   var sel = window.MOSPORT_PROVIDERS.select(q.toString(), window.MOSPORT_CONFIG);
   /* Diagnostics (exclusion reasons, problems) are dropped here: only the model reaches the page. */
   /* A page left open must not keep showing what has since expired: re-run the same
