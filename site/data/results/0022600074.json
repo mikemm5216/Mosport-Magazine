@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600074",
+  "espnGameId": "401909336",
+  "away": "GSW",
+  "home": "POR",
+  "awayScore": 94,
+  "homeScore": 116,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/gsw-vs-por-0022600074",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T06:12:32.481Z",
+      "url": "https://www.nba.com/game/0022600074/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T06:12:29.833Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261127&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600074-R1"
+}

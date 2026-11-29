@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600065",
+  "espnGameId": "401909327",
+  "away": "MIL",
+  "home": "DET",
+  "awayScore": 98,
+  "homeScore": 113,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/mil-vs-det-0022600065",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T06:12:29.619Z",
+      "url": "https://www.nba.com/game/0022600065/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T06:12:29.833Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261127&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600065-R1"
+}

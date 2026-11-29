@@ -20,6 +20,14 @@ function scratchSite() {
     fs.copyFileSync(path.join(SITE, rel), path.join(dir, rel));
     fs.chmodSync(path.join(dir, rel), 0o644);   // the workflow keeps the real data read-only during tests
   }
+  const pinsPath = path.join(dir, 'js/data/result-pins.js');
+  const pins = fs.readFileSync(pinsPath, 'utf8');
+  const auto = pins.indexOf(',\n    /* Automated two-source verification');
+  if (auto >= 0) fs.writeFileSync(pinsPath, pins.slice(0, auto) + pins.slice(pins.indexOf('\n  });', auto)));
+  const boxesPath = path.join(dir, 'data/nba-game-boxes.json');
+  const boxes = require(path.join(SITE, 'data/nba-game-boxes.json'));
+  fs.writeFileSync(boxesPath, JSON.stringify(Object.fromEntries(Object.entries(boxes)
+    .filter(([, box]) => !box.receiptRef.startsWith('MAG-AUTO-')))));
   fs.mkdirSync(path.join(dir, 'data/schedules'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'data/results'), { recursive: true });
   D.useSiteRoot(dir);
@@ -44,6 +52,13 @@ function world(o = {}) {
   const listing = page({ selectedDate: o.selectedDate ?? DAY, gameCardFeed: { nextPageToken: null, modules: [{ cards: [{ cardData: card }] }] } });
   const game = { gameId: ID, gameStatus: o.boxStatus ?? status, gameTimeUTC: TIP,
     awayTeam: team('ORL', away, o.awayPeriods ?? [30, 28, 30, 28], o.awayPeriodNumbers), homeTeam: team('WAS', home, [21, 17, 30, 23]) };
+  if (o.extraBox) {
+    game.arena = { arenaName: 'Fixture Arena', arenaCity: 'Fixture City' };
+    Object.assign(game.awayTeam, { teamWins: 10, teamLosses: 5 });
+    Object.assign(game.awayTeam.statistics, { steals: 9, blocks: 4, turnovers: 9 });
+    game.postgameCharts = { awayTeam: { statistics: { turnovers: 9, turnoversTeam: 2, turnoversTotal: 11,
+      pointsFromTurnovers: 16, pointsInThePaint: 42, pointsFastBreak: 10, biggestLead: 25 } } };
+  }
   const espn = JSON.stringify({ events: [{ id: '401910046', date: o.espnTip ?? '2026-11-28T22:00Z',
     status: { type: { name: o.espnFinal === false ? 'STATUS_IN_PROGRESS' : 'STATUS_FINAL', completed: o.espnFinal !== false } },
     competitions: [{ competitors: [
@@ -240,4 +255,59 @@ test('the publish job accepts only the exact files this run reported, as additio
   assert.throws(() => D.checkPublishDiff({ ...args, newPins: basePins }), /PUBLISH_PIN_SET_MISMATCH/);
   const swapped = JSON.parse(args.resultTexts[ID]); swapped.awayScore = (swapped.awayScore || 0) + 1;
   assert.throws(() => D.checkPublishDiff({ ...args, resultTexts: { [ID]: JSON.stringify(swapped) } }), /PUBLISH_PIN_DIGEST_MISMATCH/);
+});
+
+test('W2 exception verifies a season-only game and projects official optional box facts', async () => {
+  const dir = scratchSite();
+  const report = await D.results(DAY, { backfillW2: true, fetchImpl: world({ extraBox: true }), now: clock('2026-11-29T02:00:00Z') });
+  const row = report.games[0];
+  assert.equal(row.state, 'VERIFIED', row.reason);
+  const { result, gameBox } = row.write;
+  assert.equal(result.confirmations.nba.url, row.box.url);
+  assert.equal(result.confirmations.espn.url, report.espn.url);
+  assert.equal(gameBox.schema, 'mosport-b/game-box@2');
+  assert.deepEqual(gameBox.arena, { name: 'Fixture Arena', city: 'Fixture City' });
+  assert.deepEqual(gameBox.away.record, { wins: 10, losses: 5 });
+  assert.deepEqual([gameBox.away.steals, gameBox.away.blocks, gameBox.away.turnovers,
+    gameBox.away.pointsOffTurnovers, gameBox.away.pointsInPaint, gameBox.away.fastBreakPoints,
+    gameBox.away.biggestLead], [9, 4, 11, 16, 42, 10, 25]);
+  assert.equal(Object.hasOwn(gameBox.home, 'turnovers'), false);
+  assert.deepEqual(D.apply(report), ['data/results/' + ID + '.json']);
+  assert.equal(fs.existsSync(path.join(dir, 'data/schedules', ID + '.json')), false);
+});
+
+test('standings require complete matching W-L and official seed order', async () => {
+  const { refreshStandings, validateStandings } = require('../../scripts/nba-standings.js');
+  const codes = 'ATL BOS CLE NOP CHI DAL DEN GSW HOU LAC LAL MIA MIL MIN BKN NYK ORL IND PHI PHX POR SAC SAS OKC TOR UTA MEM WAS DET CHA'.split(' ');
+  const teams = new Set(codes);
+  const now = () => '2026-11-29T06:00:00.000Z';
+  const headers = ['SeasonID', 'TeamID', 'Conference', 'PlayoffRank', 'WINS', 'LOSSES', 'ConferenceGamesBack', 'strCurrentStreak'];
+  const nba = { resultSets: [{ name: 'Standings', headers, rowSet: codes.map((_, i) =>
+    ['22026', 1610612737 + i, i < 15 ? 'East' : 'West', i % 15 + 1, 15 - i % 15, 3, i % 15 * 1.5, 'W 2']).reverse() }] };
+  const espn = { season: { year: 2027 }, children: ['Eastern', 'Western'].map((name, group) => ({
+    name: name + ' Conference', standings: { entries: codes.slice(group * 15, group * 15 + 15).map((team, i) => ({
+      team: { abbreviation: team }, stats: [{ name: 'wins', value: 15 - i }, { name: 'losses', value: 3 }]
+    })) }
+  })) };
+  const refresh = () => refreshStandings(async url => ({ url, observedAt: now(),
+    body: Buffer.from(JSON.stringify(url.includes('espn') ? espn : nba)) }), now, teams, team => team);
+  const verified = await refresh();
+  assert.equal(verified.reason, null);
+  assert.deepEqual(verified.data.conferences.East[0], { team: 'ATL', wins: 15, losses: 3, gamesBack: 0, streak: { type: 'W', count: 2 } });
+  assert.equal(verified.data.conferences.West.length, 15);
+
+  scratchSite();
+  const published = { standings: verified, standingsText: JSON.stringify(verified.data),
+    nameStatus: 'M\tsite/data/nba-standings.json', written: ['data/nba-standings.json'] };
+  assert.deepEqual(D.checkPublishDiff(published).added, []);
+  assert.throws(() => D.checkPublishDiff({ ...published, written: [] }), /PUBLISH_STANDINGS_NOT_REPORT/);
+  assert.throws(() => D.checkPublishDiff({ ...published, standingsText: '{}' }), /PUBLISH_STANDINGS_MISMATCH/);
+  const invalid = structuredClone(verified.data);
+  invalid.conferences.East[0].winPercent = 0.5;
+  assert.throws(() => validateStandings(invalid, teams, now()), /NBA_STANDINGS_REJECTED/);
+
+  espn.children[0].standings.entries[0].stats[0].value--;
+  const rejected = await refresh();
+  assert.equal(rejected.data.conferences, null);
+  assert.equal(rejected.reason, 'STANDINGS_RECORD_MISMATCH');
 });

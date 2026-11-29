@@ -110,7 +110,7 @@ test('the season catalog generates the full fact-only schedule without overwriti
   const record = build(dest);
   const scheduled = Object.keys(record.files).filter(file => /^data\/schedules\/\d{10}\.json$/.test(file));
   assert.equal(scheduled.length, 1204);
-  assert.equal(Object.keys(record.files).filter(file => file.startsWith('data/results/')).length, 4);
+  assert.equal(Object.keys(record.files).filter(file => file.startsWith('data/results/')).length, Object.keys(resultPins).length);
   assert.equal(nbaTeams.size, 30);
   assert.ok(!record.files['data/nba-season-2026-27.json']);
   const readGame = id => JSON.parse(fs.readFileSync(path.join(dest, 'data/schedules', id + '.json')));
@@ -149,16 +149,28 @@ test('season publication rejects source, identity and time drift', () => {
   assert.equal(unpinned.schedule[0].score, null);
 });
 test('reduced NBA boxes require the same verified final and reconcile periods and shooting', () => {
+  const season = compileSeason(catalog, [], nbaTeams, releaseTime);
   for (const [id, box] of Object.entries(gameBoxes)) {
-    const entry = require('../../site/data/schedules/' + id + '.json');
+    const schedulePath = 'data/schedules/' + id + '.json';
+    const local = path.join(__dirname, '../../site', schedulePath);
+    const entry = fs.existsSync(local) ? JSON.parse(fs.readFileSync(local)) : JSON.parse(season.files.get(schedulePath));
     const result = require('../../site/data/results/' + id + '.json');
-    const opts = { mode:'production', now:releaseTime, pins:resultPins, result, gameBoxes };
+    const projectionTime = new Date(Math.max(...Object.values(result.confirmations).map(x => Date.parse(x.observedAt)))).toISOString();
+    const opts = { mode:'production', now:projectionTime, pins:resultPins, result, gameBoxes };
     const game = overrides => pipeline.run(entry,{...opts,...overrides}).model.schedule[0];
-    assert.deepEqual(C.validateGameBox(box, result, releaseTime), []);
-    assert.deepEqual(game().box.away.periods, box.away.periods);
+    assert.deepEqual(C.validateGameBox(box, result, projectionTime), []);
+    assert.deepEqual(game().box.away, box.away);
+    assert.deepEqual(game().box.arena, box.arena);
+    if (box.schema === C.SCHEMAS.gameBox) {
+      for (const away of [{ ...box.away, turnovers: -1 }, { ...box.away, record: { wins: 10 } },
+        { ...box.away, steals: null }, { ...box.away, players: [] }]) {
+        assert.equal(game({ gameBoxes: { [id]: { ...box, away } } }).box, undefined);
+      }
+      assert.equal(game({ gameBoxes: { [id]: { ...box, arena: { name: box.arena?.name || 'Fixture Arena' } } } }).box, undefined);
+    }
     assert.equal(game({pins:{}}).box, undefined);
     assert.equal(game({result:null}).box, undefined);
-    assert.equal(game({now:entry.game.tipoff}).box, undefined);
+    assert.equal(game({now:entry.game.tipoff})?.box, undefined);
     assert.equal(game({gameBoxes:{[id]:{ ...box, receiptRef:'OTHER' }}}).box, undefined);
     assert.equal(game({gameBoxes:{[id]:{ ...box, officialUrl:'https://example.com/' }}}).box, undefined);
     assert.equal(game({gameBoxes:{[id]:{ ...box, home:{...box.home, periods:[0,1,2,3]} }}}).box, undefined);
@@ -166,7 +178,7 @@ test('reduced NBA boxes require the same verified final and reconcile periods an
     assert.equal(game({gameBoxes:{[id]:{ ...box, text:'Private notes' }}}).box, undefined);
     const inheritedKeys = JSON.parse('{"__proto__":{"publication":"private"},"constructor":"private","toString":"private"}');
     for (const invalid of [{...box,...inheritedKeys}, {...box,home:{...box.home,...inheritedKeys}}]) {
-      assert.ok(C.validateGameBox(invalid, result, releaseTime).some(problem => problem.code === 'UNKNOWN_FIELD'));
+      assert.ok(C.validateGameBox(invalid, result, projectionTime).some(problem => problem.code === 'UNKNOWN_FIELD'));
       assert.equal(game({gameBoxes:{[id]:invalid}}).box, undefined);
     }
     assert.equal(game({gameBoxes:{[id]:{ ...box, receiptRef:'OTHER' }}}).score.home, result.homeScore);
@@ -409,6 +421,13 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
       assert.equal(await page.getByRole('region', { name:'Box score' }).count(), 0);
       assert.equal(await page.locator('.duo-mid strong span').allTextContents().then(xs => xs.join('')), '08:30');
       assert.equal(await page.locator('footer .source').getAttribute('href'), 'https://www.nba.com/games?date=2026-11-27');
+      await page.clock.setFixedTime(new Date('2026-11-30T00:00:00Z'));
+      await page.reload();
+      await page.waitForFunction(() => document.querySelectorAll('.duo-mid strong span').length === 2);
+      const backfilled = require('../../site/data/results/0022600065.json');
+      assert.deepEqual(await page.locator('.duo-mid strong span').allTextContents(),
+        [String(backfilled.awayScore), String(backfilled.homeScore)]);
+      assert.equal(await page.locator('footer .source').getAttribute('href'), backfilled.officialUrl);
       // Readers never see the verification state behind a game.
       assert.equal(await page.getByText(/verified/i).count(), 0);
       assert.equal(await page.evaluate(() => {

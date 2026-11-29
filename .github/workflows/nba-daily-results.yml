@@ -56,7 +56,7 @@ concurrency:
 env:
   BOT_PREFIX: bot/nba-daily-results/
   ALERT_TITLE: 'NBA 每日自動結果：需要處理'
-  DATA_PATHS: site/data/schedules site/data/results site/data/nba-game-boxes.json site/js/data/result-pins.js
+  DATA_PATHS: site/data/schedules site/data/results site/data/nba-game-boxes.json site/data/nba-standings.json site/js/data/result-pins.js
 
 jobs:
   # Fetch, verify, write, full tests and public build. Read-only token, no stored git credentials:
@@ -172,7 +172,7 @@ jobs:
           if [ "$DRY" = true ]; then exit "$code"; fi   # a dry run with blocked games is red, writes nothing
           # Only data files may change ('pregame' switch: schedule observations only). Renames show as delete + add.
           if [ "$ENABLED" = all ]; then
-            allowed='^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$'
+            allowed='^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/data/nba-standings\.json|site/js/data/result-pins\.js)$'
           else
             allowed='^site/data/schedules/[0-9]{10}\.json$'
           fi
@@ -299,7 +299,7 @@ jobs:
           trusted="$RUNNER_TEMP/trusted/scripts"
           # Before applying: the patch may touch only data paths, as plain files (no mode changes, links, renames).
           paths=$(git apply --numstat -z "$in/data.patch" | tr '\0' '\n' | awk -F'\t' 'NF==3{print $3} NF!=3 && $0!=""{print "BAD_NUMSTAT"}')
-          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$' || [ $? = 1 ]; })
+          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/data/nba-standings\.json|site/js/data/result-pins\.js)$' || [ $? = 1 ]; })
           [ -n "$paths" ] && [ -z "$bad" ] || { echo "PATCH_PATHS_NOT_ALLOWED:"; echo "$bad"; exit 1; }
           summary=$(git apply --summary "$in/data.patch")
           if grep -Ev '^ create mode 100644 site/data/(schedules|results)/[0-9]{10}\.json$' <<< "$summary" | grep -q .; then echo "PATCH_MODE_OR_RENAME:"; echo "$summary"; exit 1; fi

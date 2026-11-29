@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600297",
+  "espnGameId": "401910046",
+  "away": "ORL",
+  "home": "WAS",
+  "awayScore": 116,
+  "homeScore": 91,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/orl-vs-was-0022600297",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T06:12:33.535Z",
+      "url": "https://www.nba.com/game/0022600297/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T06:12:33.743Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261128&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600297-R1"
+}
