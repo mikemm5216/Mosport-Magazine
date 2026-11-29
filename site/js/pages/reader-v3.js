@@ -56,7 +56,7 @@
         const capture = records.get(id);
         if (!capture) return null;
         const model = root.MOSPORT_PIPELINE.run(capture.raw, {
-          mode: 'production', now, pins: root.MOSPORT_RESULT_PINS, result: capture.result
+          mode: 'production', now, pins: root.MOSPORT_RESULT_PINS, result: capture.result, gameBoxes: config.gameBoxes
         }).model;
         const finalSource = model.reason === 'FINAL' ? {
           url: capture.result.officialUrl, observedAt: capture.result.confirmations.nba.observedAt
@@ -66,13 +66,14 @@
       .sort((a,b) => Date.parse(a.g.tipoff) - Date.parse(b.g.tipoff) || a.g.gameId.localeCompare(b.g.gameId));
   }
 
+  // Readers see results and times, never the verification state behind them.
   function status(c, g, stale) {
     if (stale) return tr(c, 'Schedule awaiting confirmation', '賽程待確認');
-    if (c.isFinal(g)) return c.T('final');
-    if (g.historicalSchedule) return tr(c, 'Historical schedule · No verified score', '歷史賽程 · 尚無核實比分');
-    if (g.pastTipoff) return tr(c, 'Awaiting verified result', '等待核實賽果');
-    return c.statusLabel(g);
+    return c.isFinal(g) ? c.T('final') : '';
   }
+  const tipTime = (c, g) => clock(c,g.tipoff) + ' ' + c.T('taipei');
+  const other = side => side === 'away' ? 'home' : 'away';
+  const periodName = i => i < 4 ? String(i+1) : 'OT' + (i > 4 ? i-3 : '');
   function nav(c, detail) {
     return '<header class="nav"><div class="nav-inner"><a href="' + link(c) + '" class="brand">' +
       '<mo-brand-logo tone="on-dark"></mo-brand-logo>MOSPORT</a><nav aria-label="' + c.esc(c.T('navLabel')) +
@@ -83,16 +84,28 @@
       '</small></button><button type="button" data-act="note" data-note="note_sport">CPBL <small>' + c.T('comingSoon') +
       '</small></button></div>' + c.utilButtons() + '</div></header>';
   }
-  function boardRow(c, g, side, small) {
-    const code = g[side], final = c.isFinal(g);
-    const pts = final ? '<b class="pts ' + (g.score[side] > g.score[side === 'away' ? 'home' : 'away'] ? 'winner' : '') + '">' + g.score[side] + '</b>' : '';
-    return '<div class="team-row">' + mark(c, code, small ? 'xs' : 'sm') + '<span>' + team(c, code) + '</span>' + pts + '</div>';
+  function boardRow(c, g, side) {
+    const pts = c.isFinal(g) ? '<b class="pts ' + (g.score[side] > g.score[other(side)] ? 'winner' : '') + '">' + g.score[side] + '</b>' : '';
+    return '<div class="team-row">' + mark(c, g[side], 'xs') + '<span>' + team(c, g[side]) + '</span>' + pts + '</div>';
   }
   function rail(c, games, current) {
     return '<div class="rail" aria-label="' + tr(c,'Game scores','本期賽事') + '"><div class="rail-inner">' + games.map(({g, stale}) =>
       '<a class="chip" href="' + pathTo(c, g.gameId) + '"' + (current === g.gameId ? ' aria-current="page"' : '') + '><span class="chip-status">' +
-      (c.isFinal(g) || g.pastTipoff || stale ? status(c,g,stale) : clock(c,g.tipoff) + ' · ' + c.T('taipei')) + '</span>' +
-      boardRow(c,g,'away',true) + boardRow(c,g,'home',true) + '</a>').join('') + '</div></div>';
+      c.esc(status(c,g,stale) || tipTime(c,g)) + '</span>' + boardRow(c,g,'away') + boardRow(c,g,'home') + '</a>').join('') + '</div></div>';
+  }
+  // One score table for every surface. Period columns appear only with a box;
+  // the highest single-period score of the game is marked.
+  function scoreTable(c, g, opts) {
+    const final = c.isFinal(g), box = final && g.box;
+    const top = box ? Math.max(...box.away.periods, ...box.home.periods) : null;
+    const head = box ? '<thead><tr><td></td>' + box.away.periods.map((_, i) => '<th scope="col">' + periodName(i) + '</th>').join('') +
+      '<th scope="col">' + tr(c,'T','總') + '</th></tr></thead>' : '';
+    const rows = ['away','home'].map(side => '<tr><th scope="row">' + (opts.logos ? mark(c, g[side], 'sm') : '') + '<span>' + team(c, g[side]) +
+      '</span></th>' + (box ? box[side].periods.map(points => '<td' + (points === top ? ' class="hot"' : '') + '>' + points + '</td>').join('') : '') +
+      (final ? '<td class="total"><b class="' + (opts.pts ? 'pts ' : '') + (g.score[side] > g.score[other(side)] ? 'winner' : '') + '">' + g.score[side] + '</b></td>' : '') +
+      '</tr>').join('');
+    return '<div class="ls-wrap"><table class="ls' + (box ? ' has-periods' : '') + '"><caption class="sr-only">' +
+      (box ? tr(c,'Quarter scores','逐節比分') : tr(c,'Matchup','對戰')) + '</caption>' + head + '<tbody>' + rows + '</tbody></table></div>';
   }
   function source(c, record, label) {
     return '<a class="source" href="' + c.esc(record.source.url) + '" target="_blank" rel="noopener noreferrer">' +
@@ -100,9 +113,11 @@
       '<time datetime="' + c.esc(record.source.observedAt) + '">' + c.esc(fmt(c,record.source.observedAt,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})) +
       ' ' + c.T('taipei') + '</time>';
   }
-  function footer(c, games) {
-    return '<footer><div class="foot-inner"><b>MOSPORT</b><div>' + games.map(r => '<div>' + c.esc(r.g.away + ' @ ' + r.g.home) +
-      ' · ' + source(c,r) + '</div>').join('') + '</div></div></footer>';
+  function footer(c, games, single) {
+    const latest = games.map(r => r.source).filter(Boolean).sort((a,b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
+    const line = !latest ? '' : single ? source(c,{source:latest}) : tr(c,'Source: NBA','資料來源：NBA') + ' · <time datetime="' + c.esc(latest.observedAt) + '">' +
+      c.esc(fmt(c,latest.observedAt,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})) + ' ' + c.T('taipei') + '</time>';
+    return '<footer><div class="foot-inner"><b>MOSPORT</b><div class="foot-source">' + line + '</div></div></footer>';
   }
   function duo(c, g) {
     const final = c.isFinal(g);
@@ -113,12 +128,17 @@
       '</small></div><div class="duo-team">' + mark(c,g.home,'lg') + '<b>' + team(c,g.home) + '</b><small>' + tr(c,'Home','主隊') + '</small></div></div>';
   }
   function calendar(c, date, today, now) {
-    const dates = new Set(editions.filter(e => Date.parse(e.availableAt) <= Date.parse(now)).map(e => dateKey(e.tipoff)));
-    dates.add(today);
-    dates.add(date);
-    const options = [...dates].sort().map(d => '<option value="' + d + '"' + (d === date ? ' selected' : '') + '>' + d + '</option>');
-    return '<div class="season-nav" id="season-calendar"><label>' + tr(c,'Game date (Taipei)','比賽日期（台北）') +
-      ' <select data-reader-day>' + options.join('') + '</select></label></div>';
+    const dates = [...new Set(editions.filter(e => Date.parse(e.availableAt) <= Date.parse(now)).map(e => dateKey(e.tipoff)))].sort();
+    const prev = dates.filter(d => d < date).pop(), next = dates.find(d => d > date);
+    const short = d => fmt(c, d + 'T12:00:00+08:00', { month: 'numeric', day: 'numeric' });
+    const step = (d, label, before) => d ? '<a href="' + link(c,{date:d}) + '" aria-label="' + label + ' ' + d + '">' +
+      (before ? '‹ ' + short(d) : short(d) + ' ›') + '</a>' : '';
+    return '<nav class="season-nav" id="season-calendar" aria-label="' + tr(c,'Game date','比賽日期') + '">' +
+      step(prev, tr(c,'Previous game day','前一個比賽日'), true) +
+      '<label><span class="sr-only">' + tr(c,'Game date (Taipei)','比賽日期（台北）') + '</span><input type="date" data-reader-day value="' + date + '"' +
+      (dates.length ? ' min="' + dates[0] + '" max="' + dates[dates.length-1] + '"' : '') + '></label>' +
+      step(next, tr(c,'Next game day','下一個比賽日'), false) +
+      (date === today ? '' : '<a href="' + link(c) + '">' + c.T('today') + '</a>') + '</nav>';
   }
 
   function cupSchedule(c, now) {
@@ -140,75 +160,82 @@
     const lead = games[0]?.g;
     const categories = { all: tr(c,'All','全部'), live: c.T('live'), final: c.T('final') };
     const matches = (mode,r) => mode === 'all' || (mode === 'final' ? c.isFinal(r.g) : !r.stale && r.g.status === 'LIVE');
+    const counts = Object.fromEntries(Object.keys(categories).map(key => [key, games.filter(r => matches(key,r)).length]));
+    if (!counts[filter]) filter = 'all';
     const cards = games.filter(r => matches(filter,r));
     const updated = day(c,date + 'T12:00:00+08:00');
     const mast = '<div class="mast"><div class="issue"><b>NBA GAME DAY</b> · ' + c.esc(updated) +
       ' · ' + c.T('taipei') + '</div><h1>MOSPORT</h1><p class="slogan">MORE THAN SPORT</p>' +
       '<p class="coach">BE YOUR OWN COACH</p></div>';
-    const featured = lead ? '<div class="lead"><div class="lead-top"><b>' + tr(c,'Featured matchup','本期焦點') +
-      '</b><span>' + c.esc(status(c,lead,games[0].stale)) + '</span></div>' + duo(c,lead) +
-      '<a class="action" href="' + pathTo(c,lead.gameId) + '">' + tr(c,'Open matchup','進入比賽') + ' →</a></div>' : '';
-    const heading = '<h2>' + (date === currentDay ? 'TODAY' : 'GAME DAY') + '</h2>';
-    const filters = games.length ? '<div class="filters" aria-label="' + tr(c,'Game filter','篩選賽事') + '">' +
-      Object.entries(categories).map(([key,name]) => '<button type="button" data-act="filter" data-filter="' + key +
-        '" aria-pressed="' + (filter === key) + '">' + name + ' ' + games.filter(r => matches(key,r)).length + '</button>').join('') + '</div>' : '';
-    const listing = cards.map(({g, stale}) => '<a class="card" href="' + pathTo(c,g.gameId) + '"><div class="card-meta"><b>' +
-      c.esc(status(c,g,stale)) + '</b><span>' + clock(c,g.tipoff) + ' ' + c.T('taipei') + '</span></div>' +
-      boardRow(c,g,'away',false) + boardRow(c,g,'home',false) + '<div class="card-foot">' + tr(c,'Match details','比賽詳情') + ' →</div></a>');
-    const message = games.length ? tr(c,'No games match this filter.','本期沒有符合此篩選的賽事。') :
-      tr(c,'No verified games are available for this date.','這天尚無已核實賽事。');
+    const featured = lead ? '<a class="lead" href="' + pathTo(c,lead.gameId) + '"><div class="lead-top"><b>' + tr(c,'Featured matchup','本期焦點') +
+      '</b><span>' + c.esc(status(c,lead,games[0].stale) || tipTime(c,lead)) + '</span></div>' + duo(c,lead) +
+      (lead.box ? scoreTable(c,lead,{}) : '') +
+      '<span class="action">' + (c.isFinal(lead) ? tr(c,'Game stats','看比賽數據') : tr(c,'Open matchup','進入比賽')) + ' →</span></a>' : '';
+    const heading = '<h2>' + (date === currentDay ? 'TODAY' : 'GAME DAY') + (games.length ? ' <small>' +
+      tr(c, games.length + (games.length === 1 ? ' game' : ' games'), (date === currentDay ? '今日 ' : '') + games.length + ' 場') + '</small>' : '') + '</h2>';
+    // A filter that would show nothing is not offered.
+    const shown = Object.keys(categories).filter(key => key === 'all' || counts[key]);
+    const filters = shown.length > 1 ? '<div class="filters" aria-label="' + tr(c,'Game filter','篩選賽事') + '">' +
+      shown.map(key => '<button type="button" data-act="filter" data-filter="' + key +
+        '" aria-pressed="' + (filter === key) + '">' + categories[key] + ' ' + counts[key] + '</button>').join('') + '</div>' : '';
+    const listing = cards.map(({g, stale}) => {
+      const label = status(c,g,stale);
+      return '<a class="card' + (c.isFinal(g) ? ' is-final' : '') + '" href="' + pathTo(c,g.gameId) + '"><div class="card-meta">' +
+        (label ? '<b>' + c.esc(label) + '</b>' : '') + '<span>' + tipTime(c,g) + '</span></div>' + scoreTable(c,g,{logos:true,pts:true}) +
+        (c.isFinal(g) ? '<div class="card-foot">' + tr(c,'Game stats','比賽數據') + ' →</div>' : '') + '</a>';
+    });
+    const message = tr(c,'No games on this date.','這天沒有比賽。');
     return nav(c,false) + (games.length ? rail(c,games) : '') + '<main><section class="cover"><div class="cover-inner">' +
-      mast + featured + '</div></section>' + calendar(c,date,currentDay,now) + '<section class="board"><div class="board-head">' +
-      heading + filters + '</div><div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
-      '</div></section>' + cupSchedule(c,now) + '</main>' + footer(c,games);
+      mast + featured + '</div></section><section class="board"><div class="board-head">' +
+      heading + filters + '</div>' + calendar(c,date,currentDay,now) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
+      '</div></section>' + (date === currentDay ? '' : cupSchedule(c,now)) + '</main>' + footer(c,games);
   }
 
-  function matchupBox(c, game) {
+  // Team totals as mirrored bars. Shooting rows compare by percentage, counts by value.
+  function teamStats(c, game) {
     const box = game.box;
     if (!box) return '';
-    const periodHeads = box.away.periods.map((_, i) => '<th scope="col">' +
-      (i < 4 ? 'Q' + (i+1) : 'OT' + (i > 4 ? i-3 : '')) + '</th>').join('');
-    const periodRows = ['away', 'home'].map(side => '<tr><th scope="row">' + c.esc(box[side].team) + '</th>' +
-      box[side].periods.map(points => '<td>' + points + '</td>').join('') + '<td>' +
-      (game.score[side] > game.score[side === 'away' ? 'home' : 'away'] ? '<strong>' + game.score[side] + '</strong>' : game.score[side]) + '</td></tr>').join('');
-    const shooting = ([made, attempted]) => made + '–' + attempted;
+    // No attempts means no percentage: the figure is left out, never shown as 0%.
+    const pct = ([made, attempted]) => attempted ? Math.round(made / attempted * 100) : null;
+    const shooting = v => v[0] + '–' + v[1] + (pct(v) === null ? '' : ' · ' + pct(v) + '%');
     const metrics = [
-      ['fieldGoals', tr(c,'Field goals','投籃'), shooting],
-      ['threePointers', tr(c,'3-pointers','三分球'), shooting],
-      ['freeThrows', tr(c,'Free throws','罰球'), shooting],
-      ['rebounds', tr(c,'Rebounds','籃板'), String],
-      ['assists', tr(c,'Assists','助攻'), String]
+      ['fieldGoals', tr(c,'Field goals','投籃'), shooting, pct],
+      ['threePointers', tr(c,'3-pointers','三分球'), shooting, pct],
+      ['freeThrows', tr(c,'Free throws','罰球'), shooting, pct],
+      ['rebounds', tr(c,'Rebounds','籃板'), String, Number],
+      ['assists', tr(c,'Assists','助攻'), String, Number]
     ];
-    const metricRows = metrics.map(([key, label, format]) => '<tr><td>' + format(box.away[key]) +
-      '</td><th scope="row">' + label + '</th><td>' + format(box.home[key]) + '</td></tr>').join('');
-    return '<section class="match-box" aria-labelledby="box-heading"><h2 id="box-heading">' +
-      tr(c,'Box score','技術統計') + '</h2><div class="box-table-wrap"><table><caption>' + tr(c,'Quarter scores','逐節比分') +
-      '</caption><thead><tr><th scope="col">' + tr(c,'Team','球隊') + '</th>' + periodHeads + '<th scope="col">' +
-      tr(c,'Total','總分') + '</th></tr></thead><tbody>' + periodRows + '</tbody></table></div>' +
-      '<div class="box-table-wrap"><table><caption>' + tr(c,'Team comparison','球隊數據對照') + '</caption><thead><tr><th scope="col">' +
-      c.esc(box.away.team) + '</th><th scope="col">' + tr(c,'Stat','統計') + '</th><th scope="col">' + c.esc(box.home.team) +
-      '</th></tr></thead><tbody>' + metricRows + '</tbody></table></div><p class="box-source">' +
+    const rows = metrics.map(([key, label, format, measure]) => {
+      const a = measure(box.away[key]), h = measure(box.home[key]), max = Math.max(a || 0, h || 0) || 1;
+      const both = a !== null && h !== null;
+      const cell = (side, v, lead) => '<td class="val' + (lead ? ' ahead' : '') + '">' + format(box[side][key]) + '</td>';
+      const bar = (v, lead, side) => '<td class="bar bar-' + side + (lead ? ' ahead' : '') + '" aria-hidden="true"><i style="width:' + Math.round((v || 0) / max * 100) + '%"></i></td>';
+      return '<tr>' + cell('away',a,both && a>h) + bar(a,both && a>h,'away') + '<th scope="row">' + label + '</th>' + bar(h,both && h>a,'home') + cell('home',h,both && h>a) + '</tr>';
+    }).join('');
+    return '<section class="match-box" aria-labelledby="box-heading"><div class="box-head"><h2 id="box-heading">' +
+      tr(c,'Team stats','球隊數據') + '</h2><div class="box-teams" aria-hidden="true"><span>' + mark(c,game.away,'xs') + team(c,game.away) +
+      '</span><span>' + mark(c,game.home,'xs') + team(c,game.home) + '</span></div></div><table><thead class="sr-only"><tr><th scope="col">' +
+      c.esc(box.away.team) + '</th><td></td><th scope="col">' + tr(c,'Stat','統計') + '</th><td></td><th scope="col">' + c.esc(box.home.team) +
+      '</th></tr></thead><tbody>' + rows + '</tbody></table><p class="box-source">' +
       source(c,{source:{url:box.officialUrl,observedAt:box.observedAt}},tr(c,'Official NBA box score','NBA 官方技術統計')) + '</p></section>';
   }
 
   function match(c, entry, games, date) {
     const g = entry.g;
     const others = games.filter(r => r.g.gameId !== g.gameId);
+    const stale = status(c,g,entry.stale);
     const hero = '<section class="match-hero"><div class="match-inner"><div class="match-meta"><a href="' +
       link(c,{date}) + '">‹ ' + c.T('schedule') + '</a><span>' + c.esc(c.tipLine(g)) + '</span></div><h1 class="sr-only">' +
       c.esc(c.teamName(g.away) + ' @ ' + c.teamName(g.home)) + '</h1>' + duo(c,g) +
-      (c.isFinal(g) ? '' : '<p class="margin">' + c.esc(status(c,g,entry.stale)) + '</p>') + '</div></section>';
-    const details = '<section class="facts"><h2>' + tr(c,'Game facts','賽事紀錄') + '</h2><dl><dt>' +
-      tr(c,'Matchup','對戰') + '</dt><dd>' + team(c,g.away) + ' @ ' + team(c,g.home) + '</dd><dt>' +
-      tr(c,'Tip-off','開球時間') + '</dt><dd>' + c.esc(c.tipShort(g)) + '</dd><dt>' + tr(c,'Source','資料來源') +
-      '</dt><dd>' + source(c,entry) + '</dd></dl></section>';
+      (g.box ? scoreTable(c,g,{}) : '') +
+      (entry.stale ? '<p class="margin">' + c.esc(stale) + '</p>' : '') + '</div></section>';
     const side = others.length ? '<aside class="others"><h2>' + tr(c,'Other games','同日其他比賽') + '</h2>' +
-      others.map(({g:other}) => '<a href="' + pathTo(c,other.gameId) + '"><span>' + team(c,other.away) + ' @ ' +
-        team(c,other.home) + '</span><b>' + (c.isFinal(other) ? other.score.away + '–' + other.score.home : clock(c,other.tipoff)) +
-        ' →</b></a>').join('') + '</aside>' : '';
-    return nav(c,true) + rail(c,games,g.gameId) + '<main>' + hero + '<div class="match-content"><div class="match-primary">' +
-      matchupBox(c,g) + details + '</div>' + side +
-      '</div></main>' + footer(c,[entry]);
+      others.map(({g:o}) => '<a href="' + pathTo(c,o.gameId) + '">' + scoreTable(c,{ ...o, box:null },{logos:true}) +
+        (c.isFinal(o) ? '' : '<span class="when">' + clock(c,o.tipoff) + '</span>') + '</a>').join('') + '</aside>' : '';
+    const primary = teamStats(c,g);
+    return nav(c,true) + rail(c,games,g.gameId) + '<main>' + hero + '<div class="match-content' + (primary ? '' : ' only-side') + '">' +
+      (primary ? '<div class="match-primary">' + primary + '</div>' : '') + side +
+      '</div></main>' + footer(c,[entry],true);
   }
 
   root.MOSPORT_PAGE = {
@@ -222,7 +249,7 @@
       if (!requested) return today(c,games,date,currentDay,now);
       const entry = games.find(r => r.g.gameId === requested);
       return entry ? match(c,entry,games,date) : nav(c,true) + '<main class="board"><p role="status">' +
-        tr(c,'No verified schedule is available for this matchup.','此場尚無已核實賽程。') +
+        tr(c,'This matchup is not available.','找不到這場比賽。') +
         '</p><a href="' + link(c) + '">‹ ' + c.T('today') + '</a></main>';
     },
     onAct(action, button, render) {
@@ -234,7 +261,7 @@
   };
 
   document.addEventListener('change', e => {
-    if (!e.target.matches('[data-reader-day]')) return;
+    if (!e.target.matches('[data-reader-day]') || !/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) return;
     const next = new URLSearchParams(location.search);
     next.set('date',e.target.value);
     next.delete('game');
