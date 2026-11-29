@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600300",
+  "espnGameId": "401910049",
+  "away": "OKC",
+  "home": "MIL",
+  "awayScore": 111,
+  "homeScore": 119,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/okc-vs-mil-0022600300",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T06:12:34.613Z",
+      "url": "https://www.nba.com/game/0022600300/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T06:12:33.743Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261128&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600300-R1"
+}

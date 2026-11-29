@@ -157,5 +157,1032 @@
       "rebounds": 56,
       "assists": 23
     }
+  },
+  "0022600065": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600065",
+    "receiptRef": "MAG-AUTO-0022600065-R1",
+    "officialUrl": "https://www.nba.com/game/0022600065/box-score",
+    "observedAt": "2026-11-29T06:12:29.619Z",
+    "away": {
+      "team": "MIL",
+      "periods": [
+        29,
+        21,
+        26,
+        22
+      ],
+      "fieldGoals": [
+        38,
+        87
+      ],
+      "threePointers": [
+        12,
+        40
+      ],
+      "freeThrows": [
+        10,
+        13
+      ],
+      "rebounds": 52,
+      "assists": 21,
+      "record": {
+        "wins": 2,
+        "losses": 18
+      },
+      "steals": 8,
+      "blocks": 6,
+      "turnovers": 19,
+      "pointsOffTurnovers": 16,
+      "pointsInPaint": 50,
+      "fastBreakPoints": 11,
+      "biggestLead": 16
+    },
+    "home": {
+      "team": "DET",
+      "periods": [
+        24,
+        24,
+        42,
+        23
+      ],
+      "fieldGoals": [
+        40,
+        93
+      ],
+      "threePointers": [
+        16,
+        47
+      ],
+      "freeThrows": [
+        17,
+        25
+      ],
+      "rebounds": 49,
+      "assists": 27,
+      "record": {
+        "wins": 12,
+        "losses": 6
+      },
+      "steals": 12,
+      "blocks": 5,
+      "turnovers": 13,
+      "pointsOffTurnovers": 18,
+      "pointsInPaint": 40,
+      "fastBreakPoints": 24,
+      "biggestLead": 20
+    },
+    "arena": {
+      "name": "Little Caesars Arena",
+      "city": "Detroit"
+    }
+  },
+  "0022600066": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600066",
+    "receiptRef": "MAG-AUTO-0022600066-R1",
+    "officialUrl": "https://www.nba.com/game/0022600066/box-score",
+    "observedAt": "2026-11-29T06:12:30.439Z",
+    "away": {
+      "team": "PHI",
+      "periods": [
+        30,
+        25,
+        30,
+        26
+      ],
+      "fieldGoals": [
+        41,
+        83
+      ],
+      "threePointers": [
+        15,
+        37
+      ],
+      "freeThrows": [
+        14,
+        17
+      ],
+      "rebounds": 43,
+      "assists": 30,
+      "record": {
+        "wins": 16,
+        "losses": 4
+      },
+      "steals": 8,
+      "blocks": 5,
+      "turnovers": 18,
+      "pointsOffTurnovers": 17,
+      "pointsInPaint": 44,
+      "fastBreakPoints": 10,
+      "biggestLead": 32
+    },
+    "home": {
+      "team": "IND",
+      "periods": [
+        22,
+        22,
+        14,
+        29
+      ],
+      "fieldGoals": [
+        30,
+        86
+      ],
+      "threePointers": [
+        5,
+        37
+      ],
+      "freeThrows": [
+        22,
+        32
+      ],
+      "rebounds": 51,
+      "assists": 19,
+      "record": {
+        "wins": 6,
+        "losses": 13
+      },
+      "steals": 9,
+      "blocks": 1,
+      "turnovers": 19,
+      "pointsOffTurnovers": 14,
+      "pointsInPaint": 48,
+      "fastBreakPoints": 12,
+      "biggestLead": 0
+    },
+    "arena": {
+      "name": "Gainbridge Fieldhouse",
+      "city": "Indianapolis"
+    }
+  },
+  "0022600067": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600067",
+    "receiptRef": "MAG-AUTO-0022600067-R1",
+    "officialUrl": "https://www.nba.com/game/0022600067/box-score",
+    "observedAt": "2026-11-29T06:12:30.740Z",
+    "away": {
+      "team": "BKN",
+      "periods": [
+        27,
+        28,
+        24,
+        21
+      ],
+      "fieldGoals": [
+        35,
+        75
+      ],
+      "threePointers": [
+        12,
+        35
+      ],
+      "freeThrows": [
+        18,
+        24
+      ],
+      "rebounds": 30,
+      "assists": 23,
+      "record": {
+        "wins": 4,
+        "losses": 14
+      },
+      "steals": 8,
+      "blocks": 4,
+      "turnovers": 16,
+      "pointsOffTurnovers": 21,
+      "pointsInPaint": 44,
+      "fastBreakPoints": 11,
+      "biggestLead": 4
+    },
+    "home": {
+      "team": "TOR",
+      "periods": [
+        31,
+        32,
+        39,
+        22
+      ],
+      "fieldGoals": [
+        41,
+        84
+      ],
+      "threePointers": [
+        12,
+        34
+      ],
+      "freeThrows": [
+        30,
+        33
+      ],
+      "rebounds": 44,
+      "assists": 33,
+      "record": {
+        "wins": 7,
+        "losses": 11
+      },
+      "steals": 9,
+      "blocks": 4,
+      "turnovers": 14,
+      "pointsOffTurnovers": 25,
+      "pointsInPaint": 40,
+      "fastBreakPoints": 14,
+      "biggestLead": 26
+    },
+    "arena": {
+      "name": "Scotiabank Arena",
+      "city": "Toronto"
+    }
+  },
+  "0022600069": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600069",
+    "receiptRef": "MAG-AUTO-0022600069-R1",
+    "officialUrl": "https://www.nba.com/game/0022600069/box-score",
+    "observedAt": "2026-11-29T06:12:31.156Z",
+    "away": {
+      "team": "MEM",
+      "periods": [
+        32,
+        29,
+        21,
+        32
+      ],
+      "fieldGoals": [
+        44,
+        93
+      ],
+      "threePointers": [
+        13,
+        35
+      ],
+      "freeThrows": [
+        13,
+        17
+      ],
+      "rebounds": 40,
+      "assists": 19,
+      "record": {
+        "wins": 15,
+        "losses": 5
+      },
+      "steals": 12,
+      "blocks": 7,
+      "turnovers": 15,
+      "pointsOffTurnovers": 27,
+      "pointsInPaint": 54,
+      "fastBreakPoints": 13,
+      "biggestLead": 14
+    },
+    "home": {
+      "team": "MIN",
+      "periods": [
+        25,
+        25,
+        31,
+        28
+      ],
+      "fieldGoals": [
+        42,
+        75
+      ],
+      "threePointers": [
+        11,
+        24
+      ],
+      "freeThrows": [
+        14,
+        23
+      ],
+      "rebounds": 40,
+      "assists": 27,
+      "record": {
+        "wins": 14,
+        "losses": 6
+      },
+      "steals": 8,
+      "blocks": 5,
+      "turnovers": 19,
+      "pointsOffTurnovers": 19,
+      "pointsInPaint": 60,
+      "fastBreakPoints": 10,
+      "biggestLead": 4
+    },
+    "arena": {
+      "name": "Target Center",
+      "city": "Minneapolis"
+    }
+  },
+  "0022600070": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600070",
+    "receiptRef": "MAG-AUTO-0022600070-R1",
+    "officialUrl": "https://www.nba.com/game/0022600070/box-score",
+    "observedAt": "2026-11-29T06:12:31.572Z",
+    "away": {
+      "team": "DAL",
+      "periods": [
+        28,
+        25,
+        25,
+        35
+      ],
+      "fieldGoals": [
+        44,
+        93
+      ],
+      "threePointers": [
+        9,
+        30
+      ],
+      "freeThrows": [
+        16,
+        18
+      ],
+      "rebounds": 42,
+      "assists": 31,
+      "record": {
+        "wins": 12,
+        "losses": 7
+      },
+      "steals": 12,
+      "blocks": 7,
+      "turnovers": 11,
+      "pointsOffTurnovers": 21,
+      "pointsInPaint": 60,
+      "fastBreakPoints": 15,
+      "biggestLead": 13
+    },
+    "home": {
+      "team": "PHX",
+      "periods": [
+        29,
+        34,
+        32,
+        14
+      ],
+      "fieldGoals": [
+        41,
+        86
+      ],
+      "threePointers": [
+        15,
+        40
+      ],
+      "freeThrows": [
+        12,
+        14
+      ],
+      "rebounds": 43,
+      "assists": 26,
+      "record": {
+        "wins": 9,
+        "losses": 9
+      },
+      "steals": 3,
+      "blocks": 2,
+      "turnovers": 18,
+      "pointsOffTurnovers": 16,
+      "pointsInPaint": 38,
+      "fastBreakPoints": 9,
+      "biggestLead": 21
+    },
+    "arena": {
+      "name": "Mortgage Matchup Center",
+      "city": "Phoenix"
+    }
+  },
+  "0022600072": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600072",
+    "receiptRef": "MAG-AUTO-0022600072-R1",
+    "officialUrl": "https://www.nba.com/game/0022600072/box-score",
+    "observedAt": "2026-11-29T06:12:32.070Z",
+    "away": {
+      "team": "DEN",
+      "periods": [
+        27,
+        25,
+        33,
+        35
+      ],
+      "fieldGoals": [
+        43,
+        91
+      ],
+      "threePointers": [
+        10,
+        24
+      ],
+      "freeThrows": [
+        24,
+        26
+      ],
+      "rebounds": 42,
+      "assists": 32,
+      "record": {
+        "wins": 11,
+        "losses": 6
+      },
+      "steals": 9,
+      "blocks": 2,
+      "turnovers": 9,
+      "pointsOffTurnovers": 29,
+      "pointsInPaint": 58,
+      "fastBreakPoints": 11,
+      "biggestLead": 14
+    },
+    "home": {
+      "team": "UTA",
+      "periods": [
+        22,
+        31,
+        32,
+        22
+      ],
+      "fieldGoals": [
+        40,
+        83
+      ],
+      "threePointers": [
+        14,
+        44
+      ],
+      "freeThrows": [
+        13,
+        17
+      ],
+      "rebounds": 38,
+      "assists": 29,
+      "record": {
+        "wins": 3,
+        "losses": 17
+      },
+      "steals": 6,
+      "blocks": 5,
+      "turnovers": 19,
+      "pointsOffTurnovers": 10,
+      "pointsInPaint": 48,
+      "fastBreakPoints": 7,
+      "biggestLead": 6
+    },
+    "arena": {
+      "name": "Delta Center",
+      "city": "Salt Lake City"
+    }
+  },
+  "0022600074": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600074",
+    "receiptRef": "MAG-AUTO-0022600074-R1",
+    "officialUrl": "https://www.nba.com/game/0022600074/box-score",
+    "observedAt": "2026-11-29T06:12:32.481Z",
+    "away": {
+      "team": "GSW",
+      "periods": [
+        11,
+        33,
+        34,
+        16
+      ],
+      "fieldGoals": [
+        32,
+        88
+      ],
+      "threePointers": [
+        14,
+        42
+      ],
+      "freeThrows": [
+        16,
+        24
+      ],
+      "rebounds": 46,
+      "assists": 23,
+      "record": {
+        "wins": 10,
+        "losses": 9
+      },
+      "steals": 8,
+      "blocks": 6,
+      "turnovers": 17,
+      "pointsOffTurnovers": 14,
+      "pointsInPaint": 30,
+      "fastBreakPoints": 16,
+      "biggestLead": 0
+    },
+    "home": {
+      "team": "POR",
+      "periods": [
+        37,
+        30,
+        24,
+        25
+      ],
+      "fieldGoals": [
+        41,
+        96
+      ],
+      "threePointers": [
+        12,
+        49
+      ],
+      "freeThrows": [
+        22,
+        23
+      ],
+      "rebounds": 54,
+      "assists": 26,
+      "record": {
+        "wins": 13,
+        "losses": 6
+      },
+      "steals": 8,
+      "blocks": 6,
+      "turnovers": 11,
+      "pointsOffTurnovers": 19,
+      "pointsInPaint": 58,
+      "fastBreakPoints": 19,
+      "biggestLead": 36
+    },
+    "arena": {
+      "name": "Moda Center",
+      "city": "Portland"
+    }
+  },
+  "0022600073": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600073",
+    "receiptRef": "MAG-AUTO-0022600073-R1",
+    "officialUrl": "https://www.nba.com/game/0022600073/box-score",
+    "observedAt": "2026-11-29T06:12:32.971Z",
+    "away": {
+      "team": "NOP",
+      "periods": [
+        29,
+        25,
+        26,
+        25
+      ],
+      "fieldGoals": [
+        39,
+        88
+      ],
+      "threePointers": [
+        7,
+        30
+      ],
+      "freeThrows": [
+        20,
+        26
+      ],
+      "rebounds": 53,
+      "assists": 26,
+      "record": {
+        "wins": 6,
+        "losses": 14
+      },
+      "steals": 12,
+      "blocks": 3,
+      "turnovers": 15,
+      "pointsOffTurnovers": 13,
+      "pointsInPaint": 64,
+      "fastBreakPoints": 18,
+      "biggestLead": 7
+    },
+    "home": {
+      "team": "LAC",
+      "periods": [
+        28,
+        22,
+        27,
+        27
+      ],
+      "fieldGoals": [
+        36,
+        91
+      ],
+      "threePointers": [
+        13,
+        45
+      ],
+      "freeThrows": [
+        19,
+        25
+      ],
+      "rebounds": 46,
+      "assists": 25,
+      "record": {
+        "wins": 4,
+        "losses": 14
+      },
+      "steals": 7,
+      "blocks": 6,
+      "turnovers": 16,
+      "pointsOffTurnovers": 18,
+      "pointsInPaint": 34,
+      "fastBreakPoints": 10,
+      "biggestLead": 12
+    },
+    "arena": {
+      "name": "Intuit Dome",
+      "city": "Inglewood"
+    }
+  },
+  "0022600297": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600297",
+    "receiptRef": "MAG-AUTO-0022600297-R1",
+    "officialUrl": "https://www.nba.com/game/0022600297/box-score",
+    "observedAt": "2026-11-29T06:12:33.535Z",
+    "away": {
+      "team": "ORL",
+      "periods": [
+        30,
+        38,
+        27,
+        21
+      ],
+      "fieldGoals": [
+        43,
+        84
+      ],
+      "threePointers": [
+        18,
+        38
+      ],
+      "freeThrows": [
+        12,
+        16
+      ],
+      "rebounds": 52,
+      "assists": 34,
+      "record": {
+        "wins": 8,
+        "losses": 10
+      },
+      "steals": 3,
+      "blocks": 5,
+      "turnovers": 12,
+      "pointsOffTurnovers": 8,
+      "pointsInPaint": 38,
+      "fastBreakPoints": 0,
+      "biggestLead": 37
+    },
+    "home": {
+      "team": "WAS",
+      "periods": [
+        21,
+        17,
+        30,
+        23
+      ],
+      "fieldGoals": [
+        28,
+        79
+      ],
+      "threePointers": [
+        12,
+        36
+      ],
+      "freeThrows": [
+        23,
+        28
+      ],
+      "rebounds": 37,
+      "assists": 22,
+      "record": {
+        "wins": 7,
+        "losses": 13
+      },
+      "steals": 4,
+      "blocks": 5,
+      "turnovers": 9,
+      "pointsOffTurnovers": 13,
+      "pointsInPaint": 26,
+      "fastBreakPoints": 3,
+      "biggestLead": 3
+    },
+    "arena": {
+      "name": "Capital One Arena",
+      "city": "Washington"
+    }
+  },
+  "0022600298": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600298",
+    "receiptRef": "MAG-AUTO-0022600298-R1",
+    "officialUrl": "https://www.nba.com/game/0022600298/box-score",
+    "observedAt": "2026-11-29T06:12:34.008Z",
+    "away": {
+      "team": "BKN",
+      "periods": [
+        39,
+        34,
+        23,
+        22
+      ],
+      "fieldGoals": [
+        43,
+        80
+      ],
+      "threePointers": [
+        17,
+        39
+      ],
+      "freeThrows": [
+        15,
+        22
+      ],
+      "rebounds": 39,
+      "assists": 27,
+      "record": {
+        "wins": 5,
+        "losses": 14
+      },
+      "steals": 6,
+      "blocks": 3,
+      "turnovers": 18,
+      "pointsOffTurnovers": 17,
+      "pointsInPaint": 42,
+      "fastBreakPoints": 17,
+      "biggestLead": 27
+    },
+    "home": {
+      "team": "CHA",
+      "periods": [
+        21,
+        29,
+        38,
+        28
+      ],
+      "fieldGoals": [
+        40,
+        84
+      ],
+      "threePointers": [
+        11,
+        36
+      ],
+      "freeThrows": [
+        25,
+        30
+      ],
+      "rebounds": 35,
+      "assists": 27,
+      "record": {
+        "wins": 4,
+        "losses": 14
+      },
+      "steals": 7,
+      "blocks": 3,
+      "turnovers": 12,
+      "pointsOffTurnovers": 23,
+      "pointsInPaint": 52,
+      "fastBreakPoints": 10,
+      "biggestLead": 2
+    },
+    "arena": {
+      "name": "Spectrum Center",
+      "city": "Charlotte"
+    }
+  },
+  "0022600299": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600299",
+    "receiptRef": "MAG-AUTO-0022600299-R1",
+    "officialUrl": "https://www.nba.com/game/0022600299/box-score",
+    "observedAt": "2026-11-29T06:12:34.255Z",
+    "away": {
+      "team": "IND",
+      "periods": [
+        32,
+        26,
+        26,
+        23
+      ],
+      "fieldGoals": [
+        38,
+        87
+      ],
+      "threePointers": [
+        10,
+        29
+      ],
+      "freeThrows": [
+        21,
+        24
+      ],
+      "rebounds": 42,
+      "assists": 25,
+      "record": {
+        "wins": 6,
+        "losses": 14
+      },
+      "steals": 8,
+      "blocks": 3,
+      "turnovers": 12,
+      "pointsOffTurnovers": 22,
+      "pointsInPaint": 52,
+      "fastBreakPoints": 11,
+      "biggestLead": 17
+    },
+    "home": {
+      "team": "CHI",
+      "periods": [
+        21,
+        29,
+        28,
+        30
+      ],
+      "fieldGoals": [
+        38,
+        83
+      ],
+      "threePointers": [
+        12,
+        37
+      ],
+      "freeThrows": [
+        20,
+        22
+      ],
+      "rebounds": 42,
+      "assists": 24,
+      "record": {
+        "wins": 7,
+        "losses": 12
+      },
+      "steals": 6,
+      "blocks": 6,
+      "turnovers": 13,
+      "pointsOffTurnovers": 17,
+      "pointsInPaint": 52,
+      "fastBreakPoints": 7,
+      "biggestLead": 4
+    },
+    "arena": {
+      "name": "United Center",
+      "city": "Chicago"
+    }
+  },
+  "0022600300": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600300",
+    "receiptRef": "MAG-AUTO-0022600300-R1",
+    "officialUrl": "https://www.nba.com/game/0022600300/box-score",
+    "observedAt": "2026-11-29T06:12:34.613Z",
+    "away": {
+      "team": "OKC",
+      "periods": [
+        26,
+        38,
+        18,
+        29
+      ],
+      "fieldGoals": [
+        44,
+        98
+      ],
+      "threePointers": [
+        18,
+        43
+      ],
+      "freeThrows": [
+        5,
+        9
+      ],
+      "rebounds": 42,
+      "assists": 26,
+      "record": {
+        "wins": 10,
+        "losses": 10
+      },
+      "steals": 5,
+      "blocks": 1,
+      "turnovers": 10,
+      "pointsOffTurnovers": 22,
+      "pointsInPaint": 42,
+      "fastBreakPoints": 10,
+      "biggestLead": 10
+    },
+    "home": {
+      "team": "MIL",
+      "periods": [
+        27,
+        31,
+        34,
+        27
+      ],
+      "fieldGoals": [
+        42,
+        87
+      ],
+      "threePointers": [
+        16,
+        44
+      ],
+      "freeThrows": [
+        19,
+        27
+      ],
+      "rebounds": 51,
+      "assists": 30,
+      "record": {
+        "wins": 3,
+        "losses": 18
+      },
+      "steals": 6,
+      "blocks": 6,
+      "turnovers": 12,
+      "pointsOffTurnovers": 14,
+      "pointsInPaint": 42,
+      "fastBreakPoints": 10,
+      "biggestLead": 11
+    },
+    "arena": {
+      "name": "Fiserv Forum",
+      "city": "Milwaukee"
+    }
+  },
+  "0022600301": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600301",
+    "receiptRef": "MAG-AUTO-0022600301-R1",
+    "officialUrl": "https://www.nba.com/game/0022600301/box-score",
+    "observedAt": "2026-11-29T06:12:34.933Z",
+    "away": {
+      "team": "PHI",
+      "periods": [
+        26,
+        24,
+        25,
+        18
+      ],
+      "fieldGoals": [
+        38,
+        88
+      ],
+      "threePointers": [
+        9,
+        34
+      ],
+      "freeThrows": [
+        8,
+        11
+      ],
+      "rebounds": 35,
+      "assists": 23,
+      "record": {
+        "wins": 16,
+        "losses": 5
+      },
+      "steals": 5,
+      "blocks": 1,
+      "turnovers": 11,
+      "pointsOffTurnovers": 8,
+      "pointsInPaint": 48,
+      "fastBreakPoints": 13,
+      "biggestLead": 8
+    },
+    "home": {
+      "team": "HOU",
+      "periods": [
+        36,
+        26,
+        31,
+        38
+      ],
+      "fieldGoals": [
+        51,
+        86
+      ],
+      "threePointers": [
+        17,
+        35
+      ],
+      "freeThrows": [
+        12,
+        13
+      ],
+      "rebounds": 41,
+      "assists": 36,
+      "record": {
+        "wins": 15,
+        "losses": 5
+      },
+      "steals": 6,
+      "blocks": 4,
+      "turnovers": 9,
+      "pointsOffTurnovers": 21,
+      "pointsInPaint": 66,
+      "fastBreakPoints": 32,
+      "biggestLead": 42
+    },
+    "arena": {
+      "name": "Toyota Center",
+      "city": "Houston"
+    }
   }
 }

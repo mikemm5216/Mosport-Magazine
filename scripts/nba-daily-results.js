@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseArgs } = require('node:util');
+const { NBA: NBA_STANDINGS, FILE: STANDINGS_FILE, validateStandings, refreshStandings } = require('./nba-standings.js');
 
 const root = path.resolve(__dirname, '..');
 let siteRoot = path.join(root, 'site');
@@ -35,6 +36,7 @@ const ESPN_TO_NBA = { GS: 'GSW', NO: 'NOP', NY: 'NYK', SA: 'SAS', UTAH: 'UTA', W
 const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
 // Founder 2026-11-29 10:54 Asia/Taipei: games before automation starts stay schedule-only (no backfill).
 // Finals are published automatically only for ET league days on or after this date.
+const W2_BACKFILL_DAYS = new Set(['2026-11-27', '2026-11-28']);
 const RESULTS_FROM_DAY = '2026-11-29';
 
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -50,7 +52,11 @@ class Blocked extends Error {
 
 /* One HTTP 200 response bound to its exact bytes and the time it was fully received. */
 async function fetchSource(url, fetchImpl = globalThis.fetch, clock = () => new Date().toISOString()) {
-  const res = await fetchImpl(url, { redirect: 'manual', headers: { 'user-agent': UA, accept: '*/*' } });
+  const headers = { 'user-agent': UA, accept: '*/*' };
+  if (url === NBA_STANDINGS) Object.assign(headers, {
+    accept: 'application/json', referer: 'https://www.nba.com/', origin: 'https://www.nba.com'
+  });
+  const res = await fetchImpl(url, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers });
   const bytes = Buffer.from(await res.arrayBuffer());
   const observedAt = clock();
   if (res.status !== 200) throw new Blocked('SOURCE_HTTP_' + res.status, url);
@@ -203,7 +209,7 @@ function espnGames(source, day) {
   }).filter(g => /^\d{6,12}$/.test(g.espnGameId));
 }
 
-function boxTeam(team, points) {
+function boxTeam(team, points, chart = {}) {
   const s = team.statistics || {};
   // Periods must be numbered 1..n in order with no gaps or repeats; output follows that numbering.
   const raw = Array.isArray(team.periods) ? team.periods : [];
@@ -219,11 +225,29 @@ function boxTeam(team, points) {
   const nums = [...periods, ...out.fieldGoals, ...out.threePointers, ...out.freeThrows, out.rebounds, out.assists];
   if (!nums.every(isInt) || periods.length < 4) throw new Blocked('BOX_STATS_INVALID', team.teamTricode);
   if (periods.reduce((x, y) => x + y, 0) !== points || s.points !== points) throw new Blocked('BOX_PERIODS_DO_NOT_SUM', team.teamTricode);
+  if (isInt(team.teamWins) && isInt(team.teamLosses)) out.record = { wins: team.teamWins, losses: team.teamLosses };
+  const extra = {
+    steals: s.steals, blocks: s.blocks, turnovers: chart.turnoversTotal,
+    pointsOffTurnovers: chart.pointsFromTurnovers, pointsInPaint: chart.pointsInThePaint,
+    fastBreakPoints: chart.pointsFastBreak, biggestLead: chart.biggestLead
+  };
+  if ([chart.turnovers, chart.turnoversTeam, chart.turnoversTotal].every(isInt) &&
+      chart.turnovers + chart.turnoversTeam !== chart.turnoversTotal) throw new Blocked('BOX_TURNOVER_TOTAL_MISMATCH');
+  for (const [key, value] of Object.entries(extra)) if (isInt(value)) out[key] = value;
   return out;
 }
 
+function historicalEntry(id) {
+  const row = seasonRow(id);
+  if (!row) return null;
+  const [, away, home, tipoff] = row;
+  if (!W2_BACKFILL_DAYS.has(etDay.format(new Date(tipoff)))) return null;
+  return { game: { gameId: id, away, home, tipoff } };
+}
+
 async function results(day, { fetchImpl, now = () => new Date().toISOString(), teams = teamCodes(), diagnosticWithoutPregame = false,
-  recheck = new Set(), recheckOnly = false, pendingSchedules = new Set(), pendingResults = new Set(), fromDay = RESULTS_FROM_DAY } = {}) {
+  recheck = new Set(), recheckOnly = false, pendingSchedules = new Set(), pendingResults = new Set(), fromDay = RESULTS_FROM_DAY, backfillW2 = false } = {}) {
+  const historical = backfillW2 && W2_BACKFILL_DAYS.has(day);
   const get = url => fetchSource(url, fetchImpl, now);
   const report = { step: 'results', day, listing: null, espn: null, games: [] };
   const listing = await get(listingUrl(day));
@@ -241,7 +265,7 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
       if (recheckOnly && !rechecking) { row.state = 'SKIPPED_RECHECK_ONLY'; continue; }
       if (pinned && !rechecking) { row.state = 'ALREADY_PINNED'; continue; }
       if (rechecking) row.carried = true;
-      if (!rechecking && day < fromDay) { row.state = 'BEFORE_AUTOMATION_START'; continue; }
+      if (!rechecking && day < fromDay && !historical) { row.state = 'BEFORE_AUTOMATION_START'; continue; }
       if (!rechecking && pendingResults.has(card.gameId)) { row.state = 'PENDING_IN_OPEN_PR'; continue; }
       if (card.status !== 3) { row.state = 'NOT_FINAL_YET'; continue; }
       if (!readJson('data/schedules/' + card.gameId + '.json') && pendingSchedules.has(card.gameId) && !diagnosticWithoutPregame) {
@@ -255,8 +279,10 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
         diagnostic = true;
         entry = { game: { gameId: card.gameId, away: card.away, home: card.home, status: 'SCHEDULED', tipoff: card.tipoff }, contextSnapshot: null };
       }
+      const savedPregame = !!entry;
+      if (!entry && historical) entry = historicalEntry(card.gameId);
       if (!entry) throw new Blocked('PREGAME_SCHEDULE_MISSING', 'no saved pregame observation; a result cannot be published');
-      if (!diagnostic) {
+      if (!diagnostic && savedPregame) {
         // Only a per-game pregame observation qualifies; a season-catalog entry never does.
         if (entry.schema !== C.SCHEMAS.schedule || entry.game.status !== 'SCHEDULED' ||
             !(instant(entry.source && entry.source.observedAt) < instant(entry.game.tipoff)) ||
@@ -297,7 +323,7 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
         schema: C.SCHEMAS.gameResult, nbaGameId: card.gameId, espnGameId: e.espnGameId,
         away: card.away, home: card.home, awayScore: nbaAway, homeScore: nbaHome, status: 'FINAL',
         officialUrl: gameUrl(card.away, card.home, card.gameId),
-        confirmations: { nba: { observedAt: box.observedAt }, espn: { observedAt: espn.observedAt } },
+        confirmations: { nba: { observedAt: box.observedAt, url: box.url }, espn: { observedAt: espn.observedAt, url: espn.url } },
         receiptRef
       };
       const pin = { digest: C.sha256(C.canonical(result)), receiptRef };
@@ -305,8 +331,14 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
       if (rp.length) throw new Blocked('RESULT_CONTRACT_' + rp[0].code);
       const gameBox = {
         schema: C.SCHEMAS.gameBox, nbaGameId: card.gameId, receiptRef, officialUrl: boxUrl(card.gameId),
-        observedAt: box.observedAt, away: boxTeam(g.awayTeam, nbaAway), home: boxTeam(g.homeTeam, nbaHome)
+        observedAt: box.observedAt,
+        away: boxTeam(g.awayTeam, nbaAway, g.postgameCharts?.awayTeam?.statistics),
+        home: boxTeam(g.homeTeam, nbaHome, g.postgameCharts?.homeTeam?.statistics)
       };
+      const { arenaName, arenaCity } = g.arena || {};
+      if (typeof arenaName === 'string' && arenaName.trim() && typeof arenaCity === 'string' && arenaCity.trim()) {
+        gameBox.arena = { name: arenaName, city: arenaCity };
+      }
       if (gameBox.away.periods.length !== gameBox.home.periods.length) throw new Blocked('BOX_PERIOD_COUNT_MISMATCH');
       const bp = C.validateGameBox(gameBox, result, now());
       if (bp.length) throw new Blocked('BOX_CONTRACT_' + bp[0].code);
@@ -321,10 +353,13 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
         const savedBox = (readJson('data/nba-game-boxes.json') || {})[card.gameId];
         const same = (a, b) => JSON.stringify(C.canonical(a)) === JSON.stringify(C.canonical(b));
         const strip = r => Object.assign({}, r, { confirmations: null });
+        // Old boxes carry a subset of the fields available on a fresh fetch.
+        const matchesBox = (old, fresh) => Object.entries(old).every(([k, v]) => same(v, fresh[k]));
         if (!saved || !savedBox || !String(saved.receiptRef).startsWith(RECEIPT_PREFIX) || !same(strip(saved), strip(result)) ||
             C.validateGameResult(saved, entry, pins[card.gameId], now()).length ||
             C.validateGameBox(savedBox, saved, now()).length ||
-            !same(savedBox.away, gameBox.away) || !same(savedBox.home, gameBox.home))
+            !matchesBox(savedBox.away, gameBox.away) || !matchesBox(savedBox.home, gameBox.home) ||
+            (savedBox.arena && !same(savedBox.arena, gameBox.arena)))
           throw new Blocked('CARRIED_RESULT_MISMATCH');
         row.state = 'RECHECKED';
         row.verification = { nba: 'OFFICIAL_FINAL_VERIFIED', espn: 'SCORE_MATCH', score: card.away + ' ' + nbaAway + ' – ' + nbaHome + ' ' + card.home };
@@ -403,7 +438,7 @@ function apply(report) {
     // Re-validate the written state exactly as the public build will read it.
     const pins = loadPins();
     for (const row of report.games.filter(r => r.write)) {
-      const entry = readJson('data/schedules/' + row.gameId + '.json');
+      const entry = readJson('data/schedules/' + row.gameId + '.json') || historicalEntry(row.gameId);
       const result = readJson('data/results/' + row.gameId + '.json');
       if (C.validateGameResult(result, entry, pins[row.gameId], row.write.result.confirmations.nba.observedAt > row.write.result.confirmations.espn.observedAt ? row.write.result.confirmations.nba.observedAt : row.write.result.confirmations.espn.observedAt).length) throw new Blocked('WRITTEN_RESULT_REJECTED', row.gameId);
     }
@@ -428,18 +463,25 @@ function publicReport(report) {
 
 /* Publish-side check: the staged change must be exactly what this run's report wrote. New schedule and
    result files are additions only; the box index and pin file may only gain the written games. */
-function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, newPins, resultTexts = {} }) {
-  const want = new Set(written.map(rel => 'site/' + rel));
+function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, newPins, resultTexts = {}, standings, standingsText }) {
+  const standingsWritten = written.includes(STANDINGS_FILE);
+  const want = new Set(written.filter(rel => rel !== STANDINGS_FILE).map(rel => 'site/' + rel));
   const results = written.filter(rel => /^data\/results\/\d{10}\.json$/.test(rel)).map(rel => rel.slice(13, 23));
   const added = new Set();
-  let boxesChanged = false, pinsChanged = false;
+  let boxesChanged = false, pinsChanged = false, standingsChanged = false;
   for (const line of nameStatus.split('\n').filter(Boolean)) {
     const [st, file, extra] = line.split('\t');
     if (extra !== undefined) throw new Error('PUBLISH_DIFF_RENAME: ' + line);
     if (st === 'A' && /^site\/data\/(schedules|results)\/\d{10}\.json$/.test(file)) added.add(file);
     else if (st === 'M' && file === 'site/data/nba-game-boxes.json') boxesChanged = true;
     else if (st === 'M' && file === 'site/js/data/result-pins.js') pinsChanged = true;
+    else if ((st === 'A' || st === 'M') && file === 'site/' + STANDINGS_FILE) standingsChanged = true;
     else throw new Error('PUBLISH_DIFF_UNEXPECTED: ' + line);
+  }
+  if (standingsChanged !== standingsWritten) throw new Error('PUBLISH_STANDINGS_NOT_REPORT');
+  if (standingsChanged) {
+    if (JSON.stringify(standings?.data) !== JSON.stringify(JSON.parse(standingsText))) throw new Error('PUBLISH_STANDINGS_MISMATCH');
+    validateStandings(standings.data, teamCodes(), new Date().toISOString());
   }
   if (added.size !== want.size || [...want].some(f => !added.has(f))) throw new Error('PUBLISH_DIFF_NOT_REPORT');
   if (boxesChanged !== results.length > 0 || pinsChanged !== results.length > 0) throw new Error('PUBLISH_DIFF_INDEX_MISMATCH');
@@ -459,6 +501,24 @@ function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, 
   return { added: [...added].sort(), results };
 }
 
+function applyStandings({ data, reason }, now) {
+  const teams = teamCodes();
+  let previous;
+  try {
+    previous = readJson(STANDINGS_FILE);
+    if (previous) validateStandings(previous, teams, now);
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && error.message !== 'NBA_STANDINGS_REJECTED') throw error;
+    previous = null;
+  }
+  if (reason && previous?.conferences) return [];
+  if (previous && JSON.stringify(previous.conferences) === JSON.stringify(data.conferences) &&
+      JSON.stringify(previous.sources.map(s => s.url).sort()) === JSON.stringify(data.sources.map(s => s.url).sort())) return [];
+  validateStandings(data, teams, now);
+  fs.writeFileSync(path.join(siteRoot, STANDINGS_FILE), JSON.stringify(data, null, 2) + '\n');
+  return [STANDINGS_FILE];
+}
+
 async function main() {
   const { values } = parseArgs({ options: {
     'check-pins': { type: 'string', multiple: true },
@@ -466,7 +526,8 @@ async function main() {
     report: { type: 'string' }, 'diagnostic-without-pregame': { type: 'boolean' },
     recheck: { type: 'string', multiple: true },
     'pending-schedule': { type: 'string', multiple: true }, 'pending-result': { type: 'string', multiple: true },
-    'allow-before-start': { type: 'boolean' }, 'check-publish': { type: 'string' }, 'publish-base': { type: 'string' }
+    'pending-standings': { type: 'boolean' },
+    'allow-before-start': { type: 'boolean' }, 'backfill-w2': { type: 'boolean' }, 'check-publish': { type: 'string' }, 'publish-base': { type: 'string' }
   } });
   if (values['check-publish']) {
     // Run on the publish job against the staged index (git apply --index), base = origin/main.
@@ -480,6 +541,8 @@ async function main() {
       nameStatus: git('diff', '--cached', '--name-status', '--no-renames', base), written: report.written,
       baseBoxes: git('show', base + ':site/data/nba-game-boxes.json'), newBoxes: git('show', ':site/data/nba-game-boxes.json'),
       basePins: git('show', base + ':site/js/data/result-pins.js'), newPins: git('show', ':site/js/data/result-pins.js'),
+      standings: report.standings,
+      standingsText: report.written.includes(STANDINGS_FILE) ? git('show', ':site/' + STANDINGS_FILE) : undefined,
       resultTexts: Object.fromEntries(report.written.filter(rel => /^data\/results\/\d{10}\.json$/.test(rel))
         .map(rel => [rel.slice(13, 23), git('show', ':site/' + rel)]))
     });
@@ -499,6 +562,8 @@ async function main() {
   if (!['pregame', 'results'].includes(step)) throw new Error('Usage: --step pregame|results [--date YYYY-MM-DD ...] [--write] [--report file.json]');
   const days = values.date && values.date.length ? values.date : defaultDays(new Date().toISOString());
   if (!days.every(d => C.isDate(d))) throw new Error('INVALID_DATE');
+  const backfillW2 = !!values['backfill-w2'];
+  if (backfillW2 && (step !== 'results' || !days.every(day => W2_BACKFILL_DAYS.has(day)))) throw new Error('INVALID_W2_BACKFILL_DATES');
   const recheck = new Set(values.recheck || []);
   if (![...recheck].every(id => /^\d{10}$/.test(id))) throw new Error('INVALID_RECHECK_ID');
   const pendingSchedules = new Set(values['pending-schedule'] || []);
@@ -517,9 +582,22 @@ async function main() {
   }
   const out = { step, mode: values.write ? 'WRITE' : 'DRY_RUN', startedAt: new Date().toISOString(), days: [], written: [] };
   for (const day of days) {
-    const report = await (step === 'pregame' ? pregame(day, { pendingSchedules }) : results(day, { diagnosticWithoutPregame, recheck, pendingSchedules, pendingResults, fromDay }));
-    if (values.write) out.written.push(...apply(report));
-    out.days.push(publicReport(report));
+    try {
+      const report = await (step === 'pregame' ? pregame(day, { pendingSchedules }) : results(day, { diagnosticWithoutPregame, recheck, pendingSchedules, pendingResults, fromDay, backfillW2 }));
+      if (values.write) out.written.push(...apply(report));
+      out.days.push(publicReport(report));
+    } catch (error) {
+      if (!backfillW2 || !(error instanceof Blocked)) throw error;
+      out.days.push({ step, day, games: [], reason: error.message });
+    }
+  }
+  if (step === 'results' && values['pending-standings']) {
+    out.standings = { reason: 'PENDING_IN_OPEN_PR' };
+  } else if (step === 'results') {
+    const now = () => new Date().toISOString();
+    const get = url => fetchSource(url, globalThis.fetch, now);
+    out.standings = await refreshStandings(get, now, teamCodes(), code => ESPN_TO_NBA[code] || code);
+    if (values.write) out.written.push(...applyStandings(out.standings, now()));
   }
   const covered = new Set(out.days.flatMap(d => d.games).filter(r => r.carried).map(r => r.gameId));
   for (const [day, ids] of recheckDays) {
@@ -534,7 +612,7 @@ async function main() {
   if (values.report) fs.writeFileSync(values.report, json + '\n');
   console.log(json);
   // Exit 3: at least one game could not be verified. The caller must surface it; nothing unverified is written.
-  if (out.blocked.length) process.exitCode = 3;
+  if (out.blocked.length || out.days.some(d => d.reason)) process.exitCode = 3;
   // Exit 4: a result carried by the bot branch could not be re-verified; the branch must not be pushed.
   if (out.carried.some(c => c.state !== 'RECHECKED')) process.exitCode = 4;
 }
@@ -543,4 +621,4 @@ if (require.main === module) {
   // One printable-ASCII line only: source text inside an error can never start a runner command (::...).
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + String(err && err.message).replace(/[^\x20-\x7E]/g, '?').replace(/::/g, ': :').slice(0, 500)); process.exitCode = 1; });
 }
-module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
+module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };

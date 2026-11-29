@@ -96,7 +96,7 @@
     /* An official FINAL is shown only from a B-pinned, A-verified result projection;
        anything else (absent, wrong game, timing, one source, unpinned, altered) is ignored. */
     var result = null;
-    if (!season && opts.result != null) {
+    if (opts.result != null) {
       var rp = C.validateGameResult(opts.result, raw, (opts.pins || {})[raw.game.gameId] || null, opts.now);
       if (rp.length) { diag.problems = diag.problems.concat(rp); diag.excluded.push({ slot: 'result', id: raw.game.gameId, reason: rp[0].code }); }
       else result = opts.result;
@@ -119,7 +119,7 @@
       game.score = { away: result.awayScore, home: result.homeScore };
       var box = opts.gameBoxes && opts.gameBoxes[game.gameId];
       if (box && !C.validateGameBox(box, result, opts.now).length) {
-        game.box = pick(box, ['away', 'home', 'officialUrl', 'observedAt']);
+        game.box = pick(box, ['away', 'home', 'officialUrl', 'observedAt', 'arena']);
       }
     }
     game.pregameSnapshot = null;

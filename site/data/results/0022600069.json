@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600069",
+  "espnGameId": "401909331",
+  "away": "MEM",
+  "home": "MIN",
+  "awayScore": 114,
+  "homeScore": 109,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/mem-vs-min-0022600069",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T06:12:31.156Z",
+      "url": "https://www.nba.com/game/0022600069/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T06:12:29.833Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261127&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600069-R1"
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600299",
+  "espnGameId": "401910048",
+  "away": "IND",
+  "home": "CHI",
+  "awayScore": 107,
+  "homeScore": 108,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/ind-vs-chi-0022600299",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T06:12:34.255Z",
+      "url": "https://www.nba.com/game/0022600299/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T06:12:33.743Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261128&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600299-R1"
+}

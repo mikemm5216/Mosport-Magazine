@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600067",
+  "espnGameId": "401909329",
+  "away": "BKN",
+  "home": "TOR",
+  "awayScore": 100,
+  "homeScore": 124,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/bkn-vs-tor-0022600067",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T06:12:30.740Z",
+      "url": "https://www.nba.com/game/0022600067/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T06:12:29.833Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261127&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600067-R1"
+}

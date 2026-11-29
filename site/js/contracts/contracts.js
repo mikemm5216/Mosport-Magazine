@@ -30,7 +30,7 @@
     schedule: 'mosport-b/schedule-entry@1',
     seasonSchedule: 'mosport-b/season-schedule-entry@1',
     gameResult: 'mosport-b/game-result@1',
-    gameBox: 'mosport-b/game-box@1'
+    gameBox: 'mosport-b/game-box@2'
   };
 
   var ENUM = {
@@ -440,8 +440,8 @@
     status: { t: 'string', req: true, enum: ['FINAL'] },
     officialUrl: { t: 'string', req: true, url: true },
     confirmations: { t: 'object', req: true, shape: {
-      nba: { t: 'object', req: true, shape: { observedAt: { t: 'string', req: true, time: true } } },
-      espn: { t: 'object', req: true, shape: { observedAt: { t: 'string', req: true, time: true } } }
+      nba: { t: 'object', req: true, shape: { observedAt: { t: 'string', req: true, time: true }, url: { t: 'string', url: true } } },
+      espn: { t: 'object', req: true, shape: { observedAt: { t: 'string', req: true, time: true }, url: { t: 'string', url: true } } }
     } },
     receiptRef: Object.assign({ req: true }, idRule)
   };
@@ -461,6 +461,24 @@
     observedAt: { t: 'string', req: true, time: true },
     away: boxTeam, home: boxTeam
   };
+  var optionalBoxStat = { t: 'int', min: 0 };
+  var boxTeamV2 = { t: 'object', req: true, shape: Object.assign({}, boxTeam.shape, {
+    record: { t: 'object', shape: {
+      wins: { t: 'int', req: true, min: 0 }, losses: { t: 'int', req: true, min: 0 }
+    } },
+    steals: optionalBoxStat, blocks: optionalBoxStat, turnovers: optionalBoxStat,
+    pointsOffTurnovers: optionalBoxStat, pointsInPaint: optionalBoxStat,
+    fastBreakPoints: optionalBoxStat, biggestLead: optionalBoxStat
+  }) };
+  var gameBoxV1 = Object.assign({}, SHAPES.gameBox, {
+    schema: { t: 'string', req: true, enum: ['mosport-b/game-box@1'] }
+  });
+  Object.assign(SHAPES.gameBox, {
+    away: boxTeamV2, home: boxTeamV2,
+    arena: { t: 'object', shape: {
+      name: { t: 'string', req: true, re: /\S/ }, city: { t: 'string', req: true, re: /\S/ }
+    } }
+  });
   var CONTEXT_SHAPE = {
     nbaGameId: { t: 'string', req: true, re: /^\d{10}$/ },
     gameId: { t: 'string', req: true, re: /^\d{9}$/ },
@@ -578,6 +596,14 @@
       out.push(P('RESULT_GAME_MISMATCH', 'result.espnGameId'));
     if (r.awayScore === r.homeScore) out.push(P('RESULT_SCORE_INVALID', 'result.homeScore', 'tied final'));
     if (r.officialUrl !== 'https://www.nba.com/game/' + g.away.toLowerCase() + '-vs-' + g.home.toLowerCase() + '-' + g.gameId) out.push(P('RESULT_SOURCE_MISMATCH', 'result.officialUrl'));
+    var nbaUrl = r.confirmations.nba.url, espnUrl = r.confirmations.espn.url;
+    if (nbaUrl !== undefined || espnUrl !== undefined) {
+      var leagueDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
+        .format(new Date(g.tipoff)).replace(/-/g, '');
+      if (nbaUrl !== 'https://www.nba.com/game/' + r.nbaGameId + '/box-score' ||
+          espnUrl !== 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=' + leagueDay + '&limit=200')
+        out.push(P('RESULT_SOURCE_MISMATCH', 'result.confirmations'));
+    }
     var tip = parseInstant(g.tipoff), t = parseInstant(now);
     ['nba', 'espn'].forEach(function (k) {
       var at = parseInstant(r.confirmations[k].observedAt);
@@ -592,7 +618,7 @@
   function validateGameBox(box, result, now) {
     if (!typeOk(box, 'object')) return [P('GAME_BOX_ABSENT', 'gameBox')];
     var out = [];
-    checkShape(box, SHAPES.gameBox, 'gameBox', out);
+    checkShape(box, box.schema === 'mosport-b/game-box@1' ? gameBoxV1 : SHAPES.gameBox, 'gameBox', out);
     if (out.length) return out;
     if (!result || !result.confirmations || !result.confirmations.nba || box.nbaGameId !== result.nbaGameId ||
         box.receiptRef !== result.receiptRef || box.away.team !== result.away || box.home.team !== result.home) {

@@ -59,7 +59,6 @@
         /* The schedule renders at once. A result is requested only for a pinned game and,
            if it arrives, the page re-renders; a slow, missing or failed result changes nothing. */
         done(j, { result: null });
-        if (j.schema === schemas.seasonSchedule) return;
         var pins = root.MOSPORT_RESULT_PINS || {};
         if (!Object.prototype.hasOwnProperty.call(pins, sel.name)) return;
         fetch('data/results/' + sel.name + '.json', { credentials: 'same-origin', cache: 'no-store' })

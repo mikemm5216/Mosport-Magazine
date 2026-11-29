@@ -45,12 +45,16 @@ function main() {
   const verified = rows(report).filter(g => g.state === 'VERIFIED');
   const captured = rows(report).filter(g => g.state === 'CAPTURED');
   const blocked = rows(report).filter(g => g.state === 'BLOCKED');
+  const standings = report.standings && (report.standings.reason ?
+    'Standings refresh skipped or unsuccessful (' + safe(report.standings.reason) + ').' :
+    'Standings win–loss records verified against NBA and ESPN.');
   if (mode === 'summary') {
-    console.log('### NBA daily ' + report.step + ' · ' + report.mode + '\n\n' + table(report) + '\n');
+    console.log('### NBA daily ' + report.step + ' · ' + report.mode + '\n\n' + table(report) + '\n' + (standings ? '\n' + standings + '\n' : ''));
   } else if (mode === 'title' || mode === 'commit') {
     const parts = [];
     if (captured.length) parts.push('保存 ' + captured.length + ' 場賽前觀測');
     if (verified.length) parts.push('發布 ' + verified.length + ' 場兩源驗證賽果');
+    if (report.written?.includes('data/nba-standings.json')) parts.push('更新排名');
     const title = 'NBA 每日自動：' + (parts.join('、') || '無變更') + '（美東 ' + report.days.map(d => d.day).join('、') + '）';
     if (mode === 'title') console.log(title);
     else {
@@ -62,7 +66,7 @@ function main() {
     console.log([
       PREAMBLE, '',
       '自動流程（`.github/workflows/nba-daily-results.yml`）產生的資料更新。通過全部 verify 閘門後，同一 publish job 會 squash 合併本 PR；合併後 Vercel 部署到 www.mosport.app。若合併失敗，會開或更新告警 Issue。', '',
-      '## 本次結果', table(report), '',
+      '## 本次結果', table(report), standings || '', '',
       '## 驗證關卡（全部通過才寫入）',
       '- 賽前：NBA 官方當日列表與單場頁面同一場、同隊、同開賽時刻；與季賽程一致；觀測時間為真實讀取時間且至少早於開賽 10 分鐘；`validateSchedule` 通過。',
       '- 賽後：NBA 官方 FINAL（列表與 box score 頁一致）＋ ESPN `STATUS_FINAL`，同隊同開賽時刻、比分完全一致（SCORE_MATCH）；三份讀取都晚於開賽且不晚於產出時間，box 晚於列表；節分加總與投籃恆等式成立；`validateGameResult`／`validateGameBox` 與 pin 驗證通過。',

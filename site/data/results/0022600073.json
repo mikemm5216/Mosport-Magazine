@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600073",
+  "espnGameId": "401909335",
+  "away": "NOP",
+  "home": "LAC",
+  "awayScore": 105,
+  "homeScore": 104,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/nop-vs-lac-0022600073",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T06:12:32.971Z",
+      "url": "https://www.nba.com/game/0022600073/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T06:12:29.833Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261127&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600073-R1"
+}

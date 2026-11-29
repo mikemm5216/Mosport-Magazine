@@ -7,6 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseArgs } = require('node:util');
 const { compileSeason } = require('./release-nba-season.js');
+const { FILE: STANDINGS_FILE, validateStandings } = require('./nba-standings.js');
 const root = path.resolve(__dirname, '..');
 const sourceRoot = path.join(root, 'site');
 const GAME_ID = '0022600051';
@@ -24,7 +25,7 @@ const ALLOW = [
   'js/editorial/eligibility.js', 'js/reader.js',
   'js/pages/home.js', 'js/pages/schedule.js', 'js/pages/match.js', 'js/pages/review.js', 'js/pages/reader-v3.js', 'js/pages/daily.js',
   'js/data/result-pins.js', 'js/data/pipeline.js', 'js/data/pregame-edition.js',
-  'js/data/providers.js', 'js/app.js',
+  'js/data/providers.js', 'js/app.js', STANDINGS_FILE,
   `data/schedules/${GAME_ID}.json`, `data/results/${GAME_ID}.json`
 ];
 const APPROVED_RIGHTS = new Set(['OWNED', 'LICENSED']);
@@ -310,7 +311,7 @@ function dailyGate() {
   return files;
 }
 
-function officialGate() {
+function officialGate(catalog, teams) {
   const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
   // A saved per-game file must be a pregame observation valid exactly until tip-off, never a season row.
   const isPerGamePregame = entry => entry.schema === C.SCHEMAS.schedule && entry.game.status === 'SCHEDULED' &&
@@ -363,30 +364,48 @@ function officialGate() {
     verifiedFinals.set(id, final);
     files.push(resultPath);
   }
-  // A pin or result file whose game has no saved schedule observation must never be skipped silently.
+  // Only the Founder-authorized historical slate can pair a final with a season entry.
+  const season = compileSeason(catalog, editions, teams, now);
+  const leagueDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
   const resultIds = fs.readdirSync(path.join(sourceRoot, 'data/results'))
     .map(name => /^(\d{10})\.json$/.exec(name)).filter(Boolean).map(m => m[1]);
-  for (const id of [...Object.keys(pins), ...resultIds]) {
-    if (id !== GAME_ID && !FOLLOW_UP_GAME_IDS.includes(id)) throw Error('OFFICIAL_SCHEDULE_MISSING: ' + id);
+  for (const id of new Set([...Object.keys(pins), ...resultIds])) {
+    if (verifiedFinals.has(id)) continue;
+    const scheduleBytes = season.files.get(`data/schedules/${id}.json`);
+    if (!scheduleBytes) throw Error('OFFICIAL_SCHEDULE_MISSING: ' + id);
+    const entry = JSON.parse(scheduleBytes);
+    if (!['2026-11-27', '2026-11-28'].includes(leagueDay.format(new Date(entry.game.tipoff))))
+      throw Error('OFFICIAL_SCHEDULE_MISSING: ' + id);
+    const resultPath = `data/results/${id}.json`;
+    const final = JSON.parse(read(resultPath));
+    if (!final.confirmations?.nba?.url || !final.confirmations?.espn?.url ||
+        C.validateGameResult(final, entry, pins[id], now).length)
+      throw Error('OFFICIAL_FINAL_REJECTED: ' + id);
+    verifiedFinals.set(id, final);
+    files.push(resultPath);
   }
   const gameBoxes = JSON.parse(read('data/nba-game-boxes.json'));
   if (!gameBoxes || typeof gameBoxes !== 'object' || Array.isArray(gameBoxes)) throw Error('NBA_GAME_BOX_INDEX_INVALID');
   for (const [id, box] of Object.entries(gameBoxes)) {
     if (C.validateGameBox(box, verifiedFinals.get(id), now).length) throw Error('NBA_GAME_BOX_REJECTED: ' + id);
   }
-  return { files, editions, gameBoxes };
+  for (const [id, final] of verifiedFinals) {
+    if (final.receiptRef.startsWith('MAG-AUTO-') && !Object.hasOwn(gameBoxes, id))
+      throw Error('NBA_GAME_BOX_MISSING: ' + id);
+  }
+  validateStandings(JSON.parse(read(STANDINGS_FILE)), teams, now);
+  return { files, editions, gameBoxes, season };
 }
 function build(outDir, { readerV3Home = false } = {}) {
   const destination = path.resolve(outDir);
   if (destination === sourceRoot || destination === root || destination.startsWith(sourceRoot+path.sep))
     throw Error('UNSAFE_OUTPUT');
   if (fs.existsSync(destination)) throw Error('OUTPUT_MUST_NOT_EXIST');
-  const { files: followUpFiles, editions, gameBoxes } = officialGate();
   const registry = JSON.parse(read('data/asset-registry.json'));
   const publication = JSON.parse(read('data/team-logo-publication.json'));
   const { cleaned, files: activeAssets, teamMarkFiles } = cleanRegistry(registry, publication);
-  const season = compileSeason(JSON.parse(read('data/nba-season-2026-27.json')), editions,
-    new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString());
+  const { files: followUpFiles, editions, gameBoxes, season } = officialGate(
+    JSON.parse(read('data/nba-season-2026-27.json')), new Set(Object.keys(registry.teamLogos.entries)));
   const fonts = fs.readdirSync(path.join(sourceRoot, 'assets/fonts'))
     .filter(name => /^([a-z0-9-]+\.woff2|LICENSE-[A-Za-z0-9-]+\.txt)$/.test(name))
     .map(name => 'assets/fonts/'+name).sort();

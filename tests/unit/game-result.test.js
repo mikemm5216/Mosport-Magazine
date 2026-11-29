@@ -24,12 +24,12 @@ const run = (schedule, opts) => PL.run(clone(schedule), Object.assign({ mode: 'p
 const METHOD = /核對|雜湊|收據|釘選|驗證|receipt|sha|hash|pin|verified|ESPN|snapshot/i;
 
 const REAL = require('../../site/data/results/0022600051.json');
-test('production ships exactly the four pinned public result projections', () => {
+test('production preserves four R1 projections and ships only pinned result files', () => {
   const ids = ['0022600051', '0022600064', '0022600068', '0022600071'];
   const dir = path.join(__dirname, '../../site/data/results');
-  assert.deepEqual(Object.keys(PINS), ids);
+  assert.deepEqual(Object.keys(PINS).filter(id => PINS[id].receiptRef.startsWith('NBA-')), ids);
   assert.ok(Object.isFrozen(PINS));
-  assert.deepEqual(fs.readdirSync(dir).sort(), ids.map(id => id + '.json'));
+  assert.deepEqual(fs.readdirSync(dir).sort(), Object.keys(PINS).sort().map(id => id + '.json'));
   for (const id of ids) {
     const projection = JSON.parse(fs.readFileSync(path.join(dir, id + '.json'), 'utf8'));
     assert.ok(Object.isFrozen(PINS[id]));

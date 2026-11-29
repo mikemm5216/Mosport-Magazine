@@ -56,7 +56,7 @@ concurrency:
 env:
   BOT_PREFIX: bot/nba-daily-results/
   ALERT_TITLE: 'NBA 每日自動結果：需要處理'
-  DATA_PATHS: site/data/schedules site/data/results site/data/nba-game-boxes.json site/js/data/result-pins.js
+  DATA_PATHS: site/data/schedules site/data/results site/data/nba-game-boxes.json site/data/nba-standings.json site/js/data/result-pins.js
 
 jobs:
   # Fetch, verify, write, full tests and public build. Read-only token, no stored git credentials:
@@ -120,17 +120,19 @@ jobs:
           echo "dry=$dry" >> "$GITHUB_OUTPUT"
           echo "date=$date" >> "$GITHUB_OUTPUT"
 
-      - name: List games already in open bot PRs (file names only)
+      - name: List data already in open bot PRs (file names only)
+        id: pending
         if: steps.mode.outputs.dry == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Open bot PRs are read for file NAMES only, so the same game is not produced twice. Their contents,
+          # Open bot PRs are read for file NAMES only to avoid overlapping updates. Their contents,
           # commits and messages are never used; every run publishes from main on a new branch.
           re='^bot/nba-daily-results/[0-9]{8}T[0-9]{6}$'
           open=$(gh pr list --base main --state open --limit 200 --json headRefName,isCrossRepository \
             --jq "map(select(.isCrossRepository == false and (.headRefName | test(\"$re\")))) | map(.headRefName) | .[]")
           : > "$RUNNER_TEMP/pending.args"
+          standings=false
           for name in $open; do
             [[ "$name" =~ $re ]] || { echo "BAD_BOT_BRANCH"; exit 1; }
             git fetch --no-tags origin "+refs/heads/$name:refs/remotes/origin/$name"
@@ -138,8 +140,10 @@ jobs:
             for f in $files; do
               if [[ "$f" =~ ^site/data/schedules/([0-9]{10})\.json$ ]]; then echo "--pending-schedule ${BASH_REMATCH[1]}" >> "$RUNNER_TEMP/pending.args"; fi
               if [[ "$f" =~ ^site/data/results/([0-9]{10})\.json$ ]]; then echo "--pending-result ${BASH_REMATCH[1]}" >> "$RUNNER_TEMP/pending.args"; fi
+              if [[ "$f" == site/data/nba-standings.json ]]; then standings=true; fi
             done
           done
+          echo "standings=$standings" >> "$GITHUB_OUTPUT"
 
       - name: Fetch, verify and (unless dry run) write data files
         id: gate
@@ -148,11 +152,13 @@ jobs:
           STEP: ${{ steps.mode.outputs.step }}
           DRY: ${{ steps.mode.outputs.dry }}
           DAY: ${{ steps.mode.outputs.date }}
+          PENDING_STANDINGS: ${{ steps.pending.outputs.standings }}
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           args=(--step "$STEP" --report "$RUNNER_TEMP/out/report.json")
           [ -n "$DAY" ] && args+=(--date "$DAY")
           [ "$DRY" = true ] || args+=(--write)
+          [ "$PENDING_STANDINGS" != true ] || args+=(--pending-standings)
           if [ -f "$RUNNER_TEMP/pending.args" ]; then
             while read -r flag id; do
               [[ "$flag" =~ ^--pending-(schedule|result)$ && "$id" =~ ^[0-9]{10}$ ]] || { echo "BAD_PENDING_ARG"; exit 1; }
@@ -172,7 +178,7 @@ jobs:
           if [ "$DRY" = true ]; then exit "$code"; fi   # a dry run with blocked games is red, writes nothing
           # Only data files may change ('pregame' switch: schedule observations only). Renames show as delete + add.
           if [ "$ENABLED" = all ]; then
-            allowed='^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$'
+            allowed='^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/data/nba-standings\.json|site/js/data/result-pins\.js)$'
           else
             allowed='^site/data/schedules/[0-9]{10}\.json$'
           fi
@@ -299,10 +305,10 @@ jobs:
           trusted="$RUNNER_TEMP/trusted/scripts"
           # Before applying: the patch may touch only data paths, as plain files (no mode changes, links, renames).
           paths=$(git apply --numstat -z "$in/data.patch" | tr '\0' '\n' | awk -F'\t' 'NF==3{print $3} NF!=3 && $0!=""{print "BAD_NUMSTAT"}')
-          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/js/data/result-pins\.js)$' || [ $? = 1 ]; })
+          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/schedules/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/data/nba-standings\.json|site/js/data/result-pins\.js)$' || [ $? = 1 ]; })
           [ -n "$paths" ] && [ -z "$bad" ] || { echo "PATCH_PATHS_NOT_ALLOWED:"; echo "$bad"; exit 1; }
           summary=$(git apply --summary "$in/data.patch")
-          if grep -Ev '^ create mode 100644 site/data/(schedules|results)/[0-9]{10}\.json$' <<< "$summary" | grep -q .; then echo "PATCH_MODE_OR_RENAME:"; echo "$summary"; exit 1; fi
+          if grep -Ev '^ create mode 100644 site/data/((schedules|results)/[0-9]{10}\.json|nba-standings\.json)$' <<< "$summary" | grep -q .; then echo "PATCH_MODE_OR_RENAME:"; echo "$summary"; exit 1; fi
           # The staged change must be exactly the report's files (additions; the box index and pin file only
           # gain those games; each new pin binds its staged result).
           git apply --index "$in/data.patch"

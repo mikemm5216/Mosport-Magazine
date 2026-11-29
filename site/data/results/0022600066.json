@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600066",
+  "espnGameId": "401909328",
+  "away": "PHI",
+  "home": "IND",
+  "awayScore": 111,
+  "homeScore": 87,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/phi-vs-ind-0022600066",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T06:12:30.439Z",
+      "url": "https://www.nba.com/game/0022600066/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T06:12:29.833Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261127&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600066-R1"
+}
