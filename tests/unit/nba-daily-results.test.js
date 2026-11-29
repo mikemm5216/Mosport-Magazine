@@ -179,3 +179,17 @@ test('a bot branch pin file is accepted only as append-only pin lines in the exa
   const prefixed = '/* x */ ' + written;
   assert.throws(() => D.checkPinsAppendOnly(base, prefixed), /PIN_FILE_NOT_APPEND_ONLY/);
 });
+
+test('a result carried by a resumed bot branch is re-verified and a tampered one is refused', async () => {
+  const dir = scratchSite();
+  await capturePregame(dir);
+  D.apply(await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
+  const ok = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T05:00:00Z'), recheck: new Set([ID]) });
+  assert.equal(ok.games[0].state, 'RECHECKED', JSON.stringify(ok.games[0]));
+  // Sources now disagree with the carried file (e.g. it was edited): refused.
+  const bad = await D.results(DAY, { fetchImpl: world({ away: 117, awayPeriods: [30, 28, 30, 29] }), now: clock('2026-11-29T05:00:00Z'), recheck: new Set([ID]) });
+  assert.equal(bad.games[0].state, 'BLOCKED');
+  assert.match(bad.games[0].reason, /CARRIED_RESULT_MISMATCH/);
+  const skip = await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T05:00:00Z'), recheck: new Set(['0022600999']), recheckOnly: true });
+  assert.equal(skip.games[0].state, 'SKIPPED_RECHECK_ONLY');
+});

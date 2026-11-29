@@ -214,7 +214,8 @@ function boxTeam(team, points) {
   return out;
 }
 
-async function results(day, { fetchImpl, now = () => new Date().toISOString(), teams = teamCodes(), diagnosticWithoutPregame = false } = {}) {
+async function results(day, { fetchImpl, now = () => new Date().toISOString(), teams = teamCodes(), diagnosticWithoutPregame = false,
+  recheck = new Set(), recheckOnly = false } = {}) {
   const get = url => fetchSource(url, fetchImpl, now);
   const report = { step: 'results', day, listing: null, espn: null, games: [] };
   const listing = await get(listingUrl(day));
@@ -226,7 +227,12 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
     const row = { gameId: card.gameId, matchup: card.away + ' @ ' + card.home, tipoff: card.tipoff };
     report.games.push(row);
     try {
-      if (Object.prototype.hasOwnProperty.call(pins, card.gameId)) { row.state = 'ALREADY_PINNED'; continue; }
+      const pinned = Object.prototype.hasOwnProperty.call(pins, card.gameId);
+      // A result carried by a resumed bot branch was not verified by this run: verify it again from the sources.
+      const rechecking = pinned && recheck.has(card.gameId);
+      if (recheckOnly && !rechecking) { row.state = 'SKIPPED_RECHECK_ONLY'; continue; }
+      if (pinned && !rechecking) { row.state = 'ALREADY_PINNED'; continue; }
+      if (rechecking) row.carried = true;
       if (card.status !== 3) { row.state = 'NOT_FINAL_YET'; continue; }
       let entry = readJson('data/schedules/' + card.gameId + '.json');
       let diagnostic = false;
@@ -245,7 +251,7 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
       }
       if (entry.game.away !== card.away || entry.game.home !== card.home || instant(entry.game.tipoff) !== instant(card.tipoff))
         throw new Blocked('PREGAME_IDENTITY_MISMATCH');
-      if (readJson('data/results/' + card.gameId + '.json')) throw new Blocked('UNPINNED_RESULT_FILE_EXISTS');
+      if (!rechecking && readJson('data/results/' + card.gameId + '.json')) throw new Blocked('UNPINNED_RESULT_FILE_EXISTS');
       const tip = instant(card.tipoff);
       // NBA box after the listing; ESPN read once for the day after the listing.
       const box = await get(boxUrl(card.gameId));
@@ -293,6 +299,20 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
         row.state = 'BLOCKED'; row.reason = 'PREGAME_SCHEDULE_MISSING: postgame gates passed (diagnostic only, not publishable)';
         row.verification = { nba: 'OFFICIAL_FINAL_VERIFIED', espn: 'SCORE_MATCH', score: card.away + ' ' + nbaAway + ' – ' + nbaHome + ' ' + card.home };
         row.diagnostic = { result, pin, gameBox };
+        continue;
+      }
+      if (rechecking) {
+        const saved = readJson('data/results/' + card.gameId + '.json');
+        const savedBox = (readJson('data/nba-game-boxes.json') || {})[card.gameId];
+        const same = (a, b) => JSON.stringify(C.canonical(a)) === JSON.stringify(C.canonical(b));
+        const strip = r => Object.assign({}, r, { confirmations: null });
+        if (!saved || !savedBox || !String(saved.receiptRef).startsWith(RECEIPT_PREFIX) || !same(strip(saved), strip(result)) ||
+            C.validateGameResult(saved, entry, pins[card.gameId], now()).length ||
+            C.validateGameBox(savedBox, saved, now()).length ||
+            !same(savedBox.away, gameBox.away) || !same(savedBox.home, gameBox.home))
+          throw new Blocked('CARRIED_RESULT_MISMATCH');
+        row.state = 'RECHECKED';
+        row.verification = { nba: 'OFFICIAL_FINAL_VERIFIED', espn: 'SCORE_MATCH', score: card.away + ' ' + nbaAway + ' – ' + nbaHome + ' ' + card.home };
         continue;
       }
       row.state = 'VERIFIED';
@@ -395,7 +415,8 @@ async function main() {
   const { values } = parseArgs({ options: {
     'check-pins': { type: 'string', multiple: true },
     step: { type: 'string' }, date: { type: 'string', multiple: true }, write: { type: 'boolean' },
-    report: { type: 'string' }, 'diagnostic-without-pregame': { type: 'boolean' }
+    report: { type: 'string' }, 'diagnostic-without-pregame': { type: 'boolean' },
+    recheck: { type: 'string', multiple: true }
   } });
   if (values['check-pins']) {
     const [base, branch] = values['check-pins'];
@@ -410,19 +431,38 @@ async function main() {
   if (!['pregame', 'results'].includes(step)) throw new Error('Usage: --step pregame|results [--date YYYY-MM-DD ...] [--write] [--report file.json]');
   const days = values.date && values.date.length ? values.date : defaultDays(new Date().toISOString());
   if (!days.every(d => C.isDate(d))) throw new Error('INVALID_DATE');
+  const recheck = new Set(values.recheck || []);
+  if (![...recheck].every(id => /^\d{10}$/.test(id))) throw new Error('INVALID_RECHECK_ID');
+  // Each carried result is re-verified on its own league day.
+  const recheckDays = new Map();
+  for (const id of recheck) {
+    const entry = readJson('data/schedules/' + id + '.json');
+    if (!entry) throw new Error('CARRIED_RESULT_WITHOUT_SCHEDULE: ' + id);
+    const d = etDay.format(new Date(entry.game.tipoff));
+    recheckDays.set(d, (recheckDays.get(d) || []).concat(id));
+  }
   const out = { step, mode: values.write ? 'WRITE' : 'DRY_RUN', startedAt: new Date().toISOString(), days: [], written: [] };
   for (const day of days) {
-    const report = await (step === 'pregame' ? pregame(day) : results(day, { diagnosticWithoutPregame }));
+    const report = await (step === 'pregame' ? pregame(day) : results(day, { diagnosticWithoutPregame, recheck }));
     if (values.write) out.written.push(...apply(report));
     out.days.push(publicReport(report));
   }
+  const covered = new Set(out.days.flatMap(d => d.games).filter(r => r.carried).map(r => r.gameId));
+  for (const [day, ids] of recheckDays) {
+    if (ids.every(id => covered.has(id))) continue;
+    const report = await results(day, { recheck: new Set(ids), recheckOnly: true });
+    out.days.push(publicReport(Object.assign(report, { step: 'recheck' })));
+  }
   const rows = out.days.flatMap(d => d.games);
+  out.carried = [...recheck].map(id => ({ gameId: id, state: (rows.find(r => r.gameId === id && r.carried) || {}).state || 'NOT_FOUND' }));
   out.blocked = rows.filter(r => r.state === 'BLOCKED').map(r => ({ gameId: r.gameId, reason: r.reason }));
   const json = JSON.stringify(out, null, 2);
   if (values.report) fs.writeFileSync(values.report, json + '\n');
   console.log(json);
   // Exit 3: at least one game could not be verified. The caller must surface it; nothing unverified is written.
   if (out.blocked.length) process.exitCode = 3;
+  // Exit 4: a result carried by the bot branch could not be re-verified; the branch must not be pushed.
+  if (out.carried.some(c => c.state !== 'RECHECKED')) process.exitCode = 4;
 }
 
 if (require.main === module) {

@@ -185,13 +185,22 @@ jobs:
           args=(--step "$STEP" --report "$RUNNER_TEMP/report.json")
           [ -n "$DAY" ] && args+=(--date "$DAY")
           [ "$DRY" = true ] || args+=(--write)
+          # Results already carried by a resumed bot branch are re-verified from the sources in this run (exit 4 if not).
+          if [ "$DRY" = false ]; then
+            carried=$(git diff --name-only --no-renames origin/main...HEAD -- site/data/results)
+            for f in $carried; do
+              id=$(basename "$f" .json); [[ "$id" =~ ^[0-9]{10}$ ]] || { echo "BAD_CARRIED_RESULT $f"; exit 1; }
+              args+=(--recheck "$id")
+            done
+          fi
           set +e
           node scripts/nba-daily-results.js "${args[@]}"
           code=$?
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
           node scripts/nba-daily-results-report.js summary "$RUNNER_TEMP/report.json" >> "$GITHUB_STEP_SUMMARY"
-          # 0 = all clear, 3 = some games blocked (verified games are still written), anything else = hard failure
+          # 0 = all clear, 3 = some games blocked (verified games are still written),
+          # 4 = a carried result failed re-verification, anything else = hard failure (4 and others stop here)
           if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
           if [ "$DRY" = true ]; then exit "$code"; fi   # a dry run with blocked games is red, writes nothing
           # Only data files may change: in this run's working tree and in everything the bot branch carries.

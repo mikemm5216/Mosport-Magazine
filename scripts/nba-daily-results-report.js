@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const PREAMBLE = '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。';
 const STATE = {
   CAPTURED: '已保存賽前觀測', ALREADY_SAVED: '已有賽前觀測', SKIPPED_NOT_SCHEDULED: '已開賽／非賽前，略過',
-  VERIFIED: '兩源一致，已產生結果', ALREADY_PINNED: '已發布', NOT_FINAL_YET: '尚未終場', BLOCKED: '未通過，未發布'
+  VERIFIED: '兩源一致，已產生結果', RECHECKED: '分支既有結果，本次重新兩源驗證通過', SKIPPED_RECHECK_ONLY: '（重驗時略過）', ALREADY_PINNED: '已發布', NOT_FINAL_YET: '尚未終場', BLOCKED: '未通過，未發布'
 };
 const tpe = iso => new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }) + '（台北）';
 
