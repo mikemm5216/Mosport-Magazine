@@ -341,16 +341,17 @@ jobs:
               close_unmerged_pr || echo "PR_CLOSE_FAILED"
               exit 1
             }
-            # Re-check the tip just before merge.
-            git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-            main_sha=$(git rev-parse origin/main)
+            # Re-check the tip just before merge. Route fetch/view failures through
+            # fail_merge so errexit cannot skip cleanup of an already-opened PR.
+            git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main || fail_merge "MAIN_FETCH_FAILED_BEFORE_MERGE"
+            main_sha=$(git rev-parse origin/main) || fail_merge "MAIN_REV_PARSE_FAILED_BEFORE_MERGE"
             if [ "$main_sha" != "$BASE" ]; then
               fail_merge "MAIN_MOVED_BEFORE_MERGE:$BASE:$main_sha"
             fi
             if ! gh pr merge --squash --match-head-commit "$head" "$pr_url"; then
               fail_merge "PR_MERGE_FAILED"
             fi
-            merged=$(gh pr view "$pr_url" --json state,mergedAt --jq '(.state // "") + ":" + (.mergedAt // "")')
+            merged=$(gh pr view "$pr_url" --json state,mergedAt --jq '(.state // "") + ":" + (.mergedAt // "")') || fail_merge "MERGE_STATUS_LOOKUP_FAILED"
             [[ "$merged" =~ ^MERGED:.+ ]] || fail_merge "MERGE_NOT_CONFIRMED:$merged"
             echo "merged=true" >> "$GITHUB_OUTPUT"
           fi
