@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Live-shaped pregame generated with DATA scripts/nba-analysis.js (an-data 64dc8af) research()+pregameDocument(): sources observed, then locked (evidence.observedAt < lockedAt = frozenAt). Fixture records; never copy into site/data/analysis/.",
+  "_fixture": "TEST ONLY. Live-shaped pregame generated with DATA scripts/nba-analysis.js (9446af5) research()+pregameDocument(): sources observed, then locked. Fixture records; never copy into site/data/analysis/.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600301",
   "away": "PHI",

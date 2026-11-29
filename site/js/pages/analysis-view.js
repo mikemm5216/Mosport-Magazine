@@ -17,10 +17,15 @@
       month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
     return '<time datetime="' + c.esc(iso) + '">' + c.esc(value) + ' ' + c.esc(c.T('taipei')) + '</time>';
   }
+  /* github.com/mikemm5216/Mosport-NBA is a private repository: a reader's link would be dead, so the
+     record is named in plain text with its time, never linked. */
+  function internal(url) { return /^https:\/\/github\.com\/mikemm5216\/Mosport-NBA(?:[\/?#]|$)/i.test(url); }
+  function sourceRef(c, s) {
+    if (internal(s.url)) return '<span class="pa-internal">' + tr(c, 'NBA internal record', 'NBA 內部紀錄') + '</span>';
+    return '<a class="source" href="' + c.esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + c.esc(s.label) + ' ↗</a>';
+  }
   function sourceLinks(c, list) {
-    return list.map(function (s) {
-      return '<a class="source" href="' + c.esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + c.esc(s.label) + ' ↗</a> · ' + time(c, s.observedAt);
-    }).join('<br>');
+    return list.map(function (s) { return sourceRef(c, s) + ' · ' + time(c, s.observedAt); }).join('<br>');
   }
   function lines(c, list, id) {
     if (!list.length) return '';
@@ -93,8 +98,8 @@
       '<p class="pa-rule">' + tr(c, 'Rule: the team with the better season record gets the pick. Level or missing records abstain.',
         '規則：本季戰績較佳的一隊得到這一票；戰績相同或缺漏則棄權。') + '</p>' +
       '<p class="pa-baseline">' + baselineText(c, p.baseline.pick) + '</p>' +
-      '<p class="pa-meta">' + tr(c, 'Locked ', '鎖定 ') + time(c, p.lockedAt) + ' · <a class="source" href="' + c.esc(p.evidence.url) +
-        '" target="_blank" rel="noopener noreferrer">' + c.esc(p.evidence.label) + ' ↗</a></p>' +
+      '<p class="pa-meta">' + tr(c, 'Locked ', '鎖定 ') + time(c, p.lockedAt) + ' · ' + sourceRef(c, p.evidence) +
+        (internal(p.evidence.url) ? ' · ' + time(c, p.evidence.observedAt) : '') + '</p>' +
       '<p class="pa-meta">' + tr(c, 'A fixed research rule, kept apart from the MOSPORT World read.', '固定研究規則，與 MOSPORT World 判讀分開。') + '</p></aside>';
   }
 

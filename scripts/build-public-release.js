@@ -403,15 +403,23 @@ function officialGate(catalog, teams) {
   return { files, editions, gameBoxes, season, verifiedFinals };
 }
 
-/* Public analysis (mosport-b/public-analysis@1). A file ships only when site/js/data/public-analysis.js
-   accepts it for the same game, teams and tip-off as the released schedule, and a postgame block
-   only for a verified final with the same score and receipt. An invalid block is withheld as a
-   whole (set to null); a file with nothing valid is not shipped. Nothing is repaired. The owner
-   edition is a different input and is never read here. */
-function analysisGate(games, verifiedFinals, teams, now, dir) {
+/* Public analysis (mosport-b/public-analysis@1). Release gate, per block:
+   - the file is for the released game (same id, teams, tip-off) and is TEMPLATE_V1; EDITORIAL is
+     never public under the 2026-11-29 L2, so such a file ships nothing;
+   - js/data/public-analysis.js accepts the block;
+   - every sentence deep-equals DATA's canonical rendering of the block's own facts
+     (scripts/nba-analysis.js renderPregameSentences / renderPostgameSentences): no free text;
+   - postgame facts and predictionCheck deep-equal postgameFacts(box, result, pregame) recomputed from
+     this release's verified result and official box, and the receipt equals the result's.
+   A failing block is withheld whole (null, reason in the manifest); a file with nothing left is not
+   shipped. Nothing is repaired. The owner edition is a different input and is never read here. */
+function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}) {
   const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
+  const T = require('./nba-analysis.js');
+  const { isDeepStrictEqual } = require('node:util');
   const files = new Map(), index = {}, withheld = {};
   if (!fs.existsSync(dir)) return { files, index, withheld };
+  const opts = { now, isTeam: code => teams.has(code) };
   for (const name of fs.readdirSync(dir).sort()) {
     const m = /^(\d{10})\.json$/.exec(name);
     if (!m) { withheld[name] = 'NOT_AN_ANALYSIS_FILE'; continue; }
@@ -420,21 +428,38 @@ function analysisGate(games, verifiedFinals, teams, now, dir) {
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024) { withheld[name] = 'NOT_REGULAR_FILE'; continue; }
     let raw;
     try { raw = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { withheld[name] = 'JSON'; continue; }
+    if (raw && raw.origin === 'EDITORIAL') { withheld[name] = 'EDITORIAL_NOT_PUBLIC'; continue; }
     const game = games.get(id);
     if (!raw || raw.nbaGameId !== id || !game || raw.away !== game.away || raw.home !== game.home || Date.parse(raw.tipoffAt) !== Date.parse(game.tipoff)) {
       withheld[name] = 'GAME_MISMATCH'; continue;
     }
-    const final = verifiedFinals.get(id);
+    const drop = (block, reason) => { raw = { ...raw, [block]: null }; withheld[name + '#' + block] = reason; };
+    const env = { away: raw.away, home: raw.home };
+    // 1. Schema, timing, links, wording.
+    const first = PA.publishable(raw, opts);
+    if (!first.file) { withheld[name] = (first.problems[0] && first.problems[0].code) || 'INVALID'; continue; }
+    for (const problem of first.problems) withheld[name + '#' + problem.path] = problem.code;
+    raw = first.file;
+    // 2. Pregame copy is exactly the template rendering of its frozen facts.
+    if (raw.pregame && !isDeepStrictEqual(raw.pregame.sentences, T.renderPregameSentences({ ...raw.pregame, ...env })))
+      drop('pregame', 'PREGAME_SENTENCES_NOT_TEMPLATE');
+    // 3. Postgame facts, check and copy recomputed from the verified result and official box.
     const post = raw.postgame;
-    if (post && (!final || !post.facts || !post.facts.final || post.facts.final.away !== final.awayScore ||
-        post.facts.final.home !== final.homeScore || post.receiptRef !== final.receiptRef)) {
-      // The postgame block is withheld; the rest is judged unchanged.
-      raw = { ...raw, postgame: null };
-      withheld[name + '#postgame'] = 'FINAL_MISMATCH';
+    if (post) {
+      const final = verifiedFinals.get(id), box = gameBoxes[id];
+      if (!final || post.receiptRef !== final.receiptRef) drop('postgame', 'FINAL_MISMATCH');
+      else if (!box) drop('postgame', 'BOX_MISSING');
+      else {
+        const expected = T.postgameFacts(box, final, raw.pregame);
+        if (!isDeepStrictEqual(post.facts, expected.facts)) drop('postgame', 'FACTS_NOT_FROM_VERIFIED_BOX');
+        else if (!isDeepStrictEqual(post.predictionCheck, expected.predictionCheck)) drop('postgame', 'CHECK_NOT_RECOMPUTED');
+        else if (!isDeepStrictEqual(post.sentences, T.renderPostgameSentences({ ...post, ...env }))) drop('postgame', 'POSTGAME_SENTENCES_NOT_TEMPLATE');
+      }
     }
-    const out = PA.publishable(raw, { now, isTeam: code => teams.has(code) });
-    if (!out.file) { withheld[name] = (out.problems[0] && out.problems[0].code) || 'INVALID'; continue; }
-    for (const problem of out.problems) withheld[name + '#' + problem.path] = problem.code;
+    // 4. Judge what is left once more (a withheld pregame leaves no prediction to score).
+    const out = PA.publishable(raw, opts);
+    if (!out.file) { if (!withheld[name + '#pregame'] && !withheld[name + '#postgame']) withheld[name] = 'INVALID'; continue; }
+    for (const problem of out.problems) withheld[name + '#' + problem.path] = withheld[name + '#' + problem.path] || problem.code;
     files.set('data/analysis/' + name, Buffer.from(JSON.stringify(out.file, null, 2) + '\n'));
     index[id] = { pregame: out.pregame, postgame: out.postgame };
   }
@@ -456,7 +481,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const dailyFiles = dailyGate();
   const releasedGames = new Map([...editions, ...season.seasonEditions].map(e => [e.id, e]));
   const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
-    new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir) : { files: new Map(), index: null, withheld: {} };
+    new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes) : { files: new Map(), index: null, withheld: {} };
   const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output

@@ -19,7 +19,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-analysis-ui-'));
   const src = path.join(dir, 'src'), out = path.join(dir, 'public');
   fs.mkdirSync(src);
-  for (const [name, id] of [['full-0022600301.json', '0022600301'], ['postgame-only-0022600300.json', '0022600300'], ['abstain-0022600299.json', '0022600299']])
+  for (const [name, id] of [['full-0022600301.json', '0022600301'], ['postgame-only-0022600300.json', '0022600300'], ['abstain-0022600299.json', '0022600299'], ['real-0022600274.json', '0022600274']])
     fs.writeFileSync(path.join(src, id + '.json'), JSON.stringify(fx(name)));
   execFileSync(process.execPath, [path.resolve(__dirname, '../../scripts/build-public-release.js'), out, '--reader-v3-home', '--analysis-dir', src]);
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -51,7 +51,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.equal(await page.locator('#research-prediction .pa-baseline').innerText(), 'Home-court baseline: Rockets');
       assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(),
         ['Record', 'Conference rank', 'Games back', 'Streak', 'Last 10', 'Home', 'Road', 'Rest days', 'Back-to-back']);
-      assert.equal(await page.locator('#pa-pre-lines li').count(), 3);
+      assert.equal(await page.locator('#pa-pre-lines li').count(), fx('full-0022600301.json').pregame.sentences.length);
       assert.match(await page.locator('#analysis-postgame-entry').innerText(), /Rockets 131–93 76ers[\s\S]*Miss/);
       assert.match(await page.locator('#analysis-postgame-entry a').getAttribute('href'), /^review\.html\?.*game=0022600301/);
       // The research card is its own aside, apart from team stats; no percent anywhere in analysis.
@@ -85,13 +85,22 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.deepEqual(await page.locator('.pa-diffs tbody th').allTextContents(), ['Fast-break points', 'Points in the paint', 'Assists']);
       assert.equal(await page.locator('.pa-diffs td.val.ahead').count(), 3);
       assert.match(await page.locator('#prediction-check').innerText(), /Research prediction[\s\S]*76ers · Miss[\s\S]*Home-court baseline: Rockets · Hit/);
-      assert.equal(await page.locator('#pa-post-lines li').count(), 6);
+      assert.equal(await page.locator('#pa-post-lines li').count(), fx('full-0022600301.json').postgame.sentences.length);
       assert.equal(await page.locator('.pa-sources a').count(), 2);
       assert.doesNotMatch(await page.locator('#analysis-review').innerText(), /%|probab|odds|chance|機率|勝率/i);
       assert.ok(await noOverflow(page), 'review overflow ' + width);
       await page.goto(base + 'review.html' + q('en') + '&game=0022600300', { waitUntil: 'networkidle' });
       await page.locator('#prediction-check').waitFor();
       assert.match(await page.locator('#prediction-check').innerText(), /No pregame prediction/);
+
+      // Real 0274: the private Mosport-NBA record is named in plain text with its time, never linked.
+      await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600274', { waitUntil: 'networkidle' });
+      await page.locator('#research-prediction').waitFor();
+      assert.equal(await page.locator('a[href*="github.com/mikemm5216/Mosport-NBA"]').count(), 0);
+      assert.match(await page.locator('#research-prediction .pa-meta').first().innerText(), /NBA internal record · \d{2}\/\d{2}, \d{2}:\d{2} Taipei/);
+      assert.match(await page.locator('#analysis-pregame .pa-sources').innerText(), /^NBA internal record · /);
+      assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(), ['Record']);
+      assert.ok(await noOverflow(page));
 
       // Today: chips only on games with blocks.
       await page.goto(base + 'reader-v3.html' + q('en') + '&date=2026-11-29', { waitUntil: 'networkidle' });

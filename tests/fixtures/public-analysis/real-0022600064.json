@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Verbatim copy of DATA PR #58 (5ada52f) site/data/analysis/0022600064.json for regression; never copy into site/data/analysis/.",
+  "_fixture": "TEST ONLY. Verbatim copy of DATA PR #58 (9446af5) site/data/analysis/0022600064.json for regression.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600064",
   "away": "MIA",

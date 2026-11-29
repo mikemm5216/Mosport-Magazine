@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Never copy into site/data/analysis/. Pregame facts are fixture values; postgame numbers match the repo box/result for this game.",
+  "_fixture": "TEST ONLY. Never copy into site/data/analysis/. Pregame facts are fixture values; sentences and postgame facts come from DATA scripts/nba-analysis.js (renderPregameSentences, renderPostgameSentences, postgameFacts) over the repo verified result and box.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600300",
   "away": "OKC",
@@ -33,8 +33,8 @@
         "period": 3,
         "away": 18,
         "home": 34,
-        "margin": 16,
-        "team": "MIL"
+        "team": "MIL",
+        "margin": 16
       },
       "biggestLead": {
         "away": 10,
@@ -109,7 +109,7 @@
         ]
       },
       {
-        "id": "pointsoffturnovers",
+        "id": "points-off-turnovers",
         "en": "points off turnovers: OKC 22, MIL 14.",
         "zh": "利用失誤得分：OKC 22，MIL 14。",
         "bindings": [

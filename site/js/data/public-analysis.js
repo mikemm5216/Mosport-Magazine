@@ -24,7 +24,8 @@
   var STATS = ['rebounds', 'assists', 'steals', 'blocks', 'turnovers', 'pointsOffTurnovers', 'pointsInPaint', 'fastBreakPoints'];
   var TEAM_FACTS = ['wins', 'losses', 'conference', 'confRank', 'gamesBack', 'streak', 'lastTen', 'homeRecord', 'roadRecord', 'restDays', 'backToBack'];
   /* No probability, odds or percent chance; no adjective the numbers do not imply. */
-  var FORBIDDEN = /\b(?:probabilit(?:y|ies)|odds|chances?|percent(?:age)?s?|confidence|confident|dominant|dominat(?:e|es|ed|ing)|struggl(?:e|es|ed|ing)|favou?rites?|favou?red|guaranteed?|likely|unlikely|lock of the|outclass(?:ed|es)?|overwhelm(?:ed|ing)?|bets?|betting)\b|[%％]|機率|概率|勝率|賠率|勝算|百分[比之]|信心|碾壓|壓倒|掙扎|低迷|必勝|穩贏/i;
+  /* DATA's list (scripts/nba-analysis.js `forbidden`, kept identical; a unit test compares them), applied after NFKC. */
+  var FORBIDDEN = /\b(?:probabilit(?:y|ies)|odds|chances?|percent(?:age)?s?|per[\s-]+cent|pct|likelihood|probable|underdogs?|projected|projections?|certainty|certain|assured|predict(?:ed|ing)\s+to\s+win|expected\s+to\s+win|crush(?:ed|es|ing)?|elite|confidence|confident|dominant|dominat(?:e|es|ed|ing)|struggl(?:e|es|ed|ing)|favou?rites?|favou?red|guaranteed?|likely|unlikely|lock of the|outclass(?:ed|es)?|overwhelm(?:ed|ing)?|bets?|betting)\b|[%‰‱]|看好|被看好|預期獲勝|有望獲勝|可能|機率|概率|勝率|賠率|勝算|百分[比之]|信心|碾壓|壓倒|掙扎|低迷|必勝|穩贏/i;
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype; }
@@ -34,9 +35,19 @@
     return required.every(function (k) { return own(o, k); }) && keys.every(function (k) { return allowed.indexOf(k) !== -1; });
   }
   function count(n) { return Number.isSafeInteger(n) && n >= 0; }
-  function text(s) { return typeof s === 'string' && s.trim().length > 0 && s.length <= 500 && !FORBIDDEN.test(s); }
-  var ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-  function at(s) { return typeof s === 'string' && ISO.test(s) ? Date.parse(s) : NaN; }
+  function clean(s) { return !FORBIDDEN.test(s) && !FORBIDDEN.test(s.normalize('NFKC')); }
+  function text(s) { return typeof s === 'string' && s.trim().length > 0 && s.length <= 500 && clean(s); }
+  var ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|([+-])(\d{2}):(\d{2}))$/;
+  /* Calendar-valid only: Date.parse would roll 2026-09-31 over to 10-01. */
+  function at(s) {
+    var m = typeof s === 'string' && ISO.exec(s);
+    if (!m) return NaN;
+    var y = +m[1], mo = +m[2], d = +m[3], h = +m[4], mi = +m[5], sec = m[6] === undefined ? 0 : +m[6];
+    var probe = new Date(Date.UTC(y, mo - 1, d));
+    if (mo < 1 || mo > 12 || d < 1 || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d || h > 23 || mi > 59 || sec > 59) return NaN;
+    if (m[7] && (+m[8] > 14 || +m[9] > 59)) return NaN;
+    return Date.parse(s);
+  }
   function instant(s) { return Number.isFinite(at(s)); }
   function safeUrl(s) {
     if (typeof s !== 'string' || s.length > 400 || /[\s"<>\\]/.test(s)) return false;
@@ -85,7 +96,10 @@
     if (!values.every(function (v) { return (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || text(v); })) return false;
     var bound = values.map(String);
     return [s.en, s.zh].every(function (t) {
-      return text(t) && (t.match(/\d+/g) || []).every(function (run) { return bound.indexOf(run) !== -1; });
+      /* Any Unicode digit counts; a full-width or other non-ASCII digit is refused outright. */
+      var runs = t.match(/\p{Nd}+/gu) || [];
+      return text(t) && runs.every(function (run) { return /^[0-9]+$/.test(run) && bound.indexOf(run) !== -1; }) &&
+        (t.normalize('NFKC').match(/\p{Nd}+/gu) || []).length === runs.length;
     });
   }
   function sentences(block) {
@@ -191,16 +205,6 @@
     return [];
   }
 
-  function checkEditorial(e, tip, now) {
-    if (!exact(e, ['en', 'zh', 'sources', 'preparedAt'])) return false;
-    var prepared = at(e.preparedAt);
-    if (!Number.isFinite(prepared) || prepared > now) return false;
-    return ['en', 'zh'].every(function (l) {
-      return exact(e[l], ['title', 'body']) && text(e[l].title) && Array.isArray(e[l].body) && e[l].body.length > 0 && e[l].body.length <= 20 &&
-        e[l].body.every(function (p) { return typeof p === 'string' && p.trim() && p.length <= 2000 && !FORBIDDEN.test(p); });
-    }) && sources(e.sources, prepared);
-  }
-
   /** { envelope: [problems], pregame: [problems], postgame: [problems] } */
   function validate(raw, opts) {
     opts = opts || {};
@@ -209,16 +213,17 @@
     var out = { envelope: [], pregame: [], postgame: [] };
     function env(code) { out.envelope.push({ code: code, path: '' }); return out; }
     if (!Number.isFinite(now)) return env('NO_CLOCK');
-    var editorial = raw && raw.origin === 'EDITORIAL';
-    if (!exact(raw, ['schema', 'nbaGameId', 'away', 'home', 'tipoffAt', 'origin', 'authority', 'pregame', 'postgame'], editorial ? ['editorial'] : [])) return env('SHAPE');
+    /* Founder L2 2026-11-29 covers template copy only. EDITORIAL (free text, approval not recorded in
+       this schema) is not public: the whole file is refused, so none of its text can ship. */
+    if (raw && raw.origin === 'EDITORIAL') return env('EDITORIAL_NOT_PUBLIC');
+    if (!exact(raw, ['schema', 'nbaGameId', 'away', 'home', 'tipoffAt', 'origin', 'authority', 'pregame', 'postgame'])) return env('SHAPE');
     if (raw.schema !== SCHEMA) return env('SCHEMA');
     if (typeof raw.nbaGameId !== 'string' || !/^00[246]\d{7}$/.test(raw.nbaGameId)) return env('GAME_ID');
     if (typeof raw.away !== 'string' || typeof raw.home !== 'string' || raw.away === raw.home || !isTeam(raw.away) || !isTeam(raw.home)) return env('TEAMS');
     var tip = at(raw.tipoffAt);
     if (!Number.isFinite(tip)) return env('TIPOFF');
-    if (raw.origin !== 'TEMPLATE_V1' && raw.origin !== 'EDITORIAL') return env('ORIGIN');
+    if (raw.origin !== 'TEMPLATE_V1') return env('ORIGIN');
     if (raw.authority !== AUTHORITY) return env('AUTHORITY');
-    if (editorial && !checkEditorial(raw.editorial, tip, now)) return env('EDITORIAL');
     if (raw.pregame === null && raw.postgame === null) return env('EMPTY');
     out.pregame = checkPregame(raw.pregame, raw, tip, now);
     out.postgame = checkPostgame(raw.postgame, raw, tip, now, out.pregame.length ? null : raw.pregame);

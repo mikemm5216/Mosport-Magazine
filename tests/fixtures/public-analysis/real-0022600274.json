@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Verbatim copy of DATA PR #58 (5ada52f) site/data/analysis/0022600274.json for regression; never copy into site/data/analysis/.",
+  "_fixture": "TEST ONLY. Verbatim copy of DATA PR #58 (9446af5) site/data/analysis/0022600274.json for regression.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600274",
   "away": "MIL",
@@ -58,7 +58,7 @@
     "sentences": [
       {
         "id": "away-record",
-        "en": "MIL season record: 1 wins, 15 losses.",
+        "en": "MIL season record: 1 win, 15 losses.",
         "zh": "MIL 本季戰績為 1 勝 15 敗。",
         "bindings": [
           "facts.away.wins",

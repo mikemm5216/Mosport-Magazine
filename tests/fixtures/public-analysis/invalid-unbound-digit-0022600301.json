@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Never copy into site/data/analysis/. Pregame facts are fixture values; postgame numbers match the repo box/result for this game.",
+  "_fixture": "TEST ONLY. Never copy into site/data/analysis/. Pregame facts are fixture values; sentences and postgame facts come from DATA scripts/nba-analysis.js (renderPregameSentences, renderPostgameSentences, postgameFacts) over the repo verified result and box.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600301",
   "away": "PHI",
@@ -117,6 +117,58 @@
         ]
       },
       {
+        "id": "away-rank",
+        "en": "PHI conference rank: 1.",
+        "zh": "PHI 分區排名第 1。",
+        "bindings": [
+          "facts.away.confRank"
+        ]
+      },
+      {
+        "id": "away-streak",
+        "en": "PHI current streak: 5 consecutive wins.",
+        "zh": "PHI 目前 5 連勝。",
+        "bindings": [
+          "facts.away.streak.count",
+          "facts.away.streak.type"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "PHI plays 1 calendar day after its previous game.",
+        "zh": "PHI 本場與上一場比賽日期相隔 1 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "away-last-ten",
+        "en": "PHI recent record: 8 wins, 2 losses.",
+        "zh": "PHI 近期戰績為 8 勝 2 敗。",
+        "bindings": [
+          "facts.away.lastTen.wins",
+          "facts.away.lastTen.losses"
+        ]
+      },
+      {
+        "id": "away-home-record",
+        "en": "PHI home record: 9 wins, 2 losses.",
+        "zh": "PHI 主場戰績為 9 勝 2 敗。",
+        "bindings": [
+          "facts.away.homeRecord.wins",
+          "facts.away.homeRecord.losses"
+        ]
+      },
+      {
+        "id": "away-road-record",
+        "en": "PHI road record: 7 wins, 2 losses.",
+        "zh": "PHI 客場戰績為 7 勝 2 敗。",
+        "bindings": [
+          "facts.away.roadRecord.wins",
+          "facts.away.roadRecord.losses"
+        ]
+      },
+      {
         "id": "home-record",
         "en": "HOU season record: 14 wins, 5 losses.",
         "zh": "HOU 本季戰績為 14 勝 5 敗。",
@@ -126,12 +178,64 @@
         ]
       },
       {
-        "id": "streaks",
-        "en": "Streaks: PHI W5, HOU W2.",
-        "zh": "連勝敗：PHI W5，HOU W2。",
+        "id": "home-rank",
+        "en": "HOU conference rank: 3.",
+        "zh": "HOU 分區排名第 3。",
         "bindings": [
-          "facts.away.streak.count",
-          "facts.home.streak.count"
+          "facts.home.confRank"
+        ]
+      },
+      {
+        "id": "home-streak",
+        "en": "HOU current streak: 2 consecutive wins.",
+        "zh": "HOU 目前 2 連勝。",
+        "bindings": [
+          "facts.home.streak.count",
+          "facts.home.streak.type"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "HOU plays 2 calendar days after its previous game.",
+        "zh": "HOU 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "home-last-ten",
+        "en": "HOU recent record: 7 wins, 3 losses.",
+        "zh": "HOU 近期戰績為 7 勝 3 敗。",
+        "bindings": [
+          "facts.home.lastTen.wins",
+          "facts.home.lastTen.losses"
+        ]
+      },
+      {
+        "id": "home-home-record",
+        "en": "HOU home record: 8 wins, 2 losses.",
+        "zh": "HOU 主場戰績為 8 勝 2 敗。",
+        "bindings": [
+          "facts.home.homeRecord.wins",
+          "facts.home.homeRecord.losses"
+        ]
+      },
+      {
+        "id": "home-road-record",
+        "en": "HOU road record: 6 wins, 3 losses.",
+        "zh": "HOU 客場戰績為 6 勝 3 敗。",
+        "bindings": [
+          "facts.home.roadRecord.wins",
+          "facts.home.roadRecord.losses"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Toyota Center, Houston.",
+        "zh": "場館：Houston，Toyota Center。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
         ]
       },
       {
@@ -169,8 +273,8 @@
         "period": 4,
         "away": 18,
         "home": 38,
-        "margin": 20,
-        "team": "HOU"
+        "team": "HOU",
+        "margin": 20
       },
       "biggestLead": {
         "away": 8,
@@ -239,7 +343,7 @@
         ]
       },
       {
-        "id": "fastbreakpoints",
+        "id": "fast-break-points",
         "en": "fast-break points: PHI 13, HOU 32.",
         "zh": "快攻得分：PHI 13，HOU 32。",
         "bindings": [
@@ -248,7 +352,7 @@
         ]
       },
       {
-        "id": "pointsinpaint",
+        "id": "points-in-paint",
         "en": "points in the paint: PHI 48, HOU 66.",
         "zh": "禁區得分：PHI 48，HOU 66。",
         "bindings": [

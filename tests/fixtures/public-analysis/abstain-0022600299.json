@@ -1,5 +1,5 @@
 {
-  "_fixture": "TEST ONLY. Never copy into site/data/analysis/. Pregame facts are fixture values; postgame numbers match the repo box/result for this game.",
+  "_fixture": "TEST ONLY. Never copy into site/data/analysis/. Pregame facts are fixture values; sentences and postgame facts come from DATA scripts/nba-analysis.js (renderPregameSentences, renderPostgameSentences, postgameFacts) over the repo verified result and box.",
   "schema": "mosport-b/public-analysis@1",
   "nbaGameId": "0022600299",
   "away": "IND",
@@ -106,8 +106,8 @@
         "period": 4,
         "away": 23,
         "home": 30,
-        "margin": 7,
-        "team": "CHI"
+        "team": "CHI",
+        "margin": 7
       },
       "biggestLead": {
         "away": 17,
@@ -176,7 +176,7 @@
         ]
       },
       {
-        "id": "pointsoffturnovers",
+        "id": "points-off-turnovers",
         "en": "points off turnovers: IND 22, CHI 17.",
         "zh": "利用失誤得分：IND 22，CHI 17。",
         "bindings": [
@@ -185,7 +185,7 @@
         ]
       },
       {
-        "id": "fastbreakpoints",
+        "id": "fast-break-points",
         "en": "fast-break points: IND 11, CHI 7.",
         "zh": "快攻得分：IND 11，CHI 7。",
         "bindings": [

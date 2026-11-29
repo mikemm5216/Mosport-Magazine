@@ -142,20 +142,10 @@ test('view model carries no unknown field and is a copy', () => {
   assert.doesNotMatch(JSON.stringify(vm), /probab|odds|%|勝率|機率/i);
 });
 
-test('EDITORIAL origin requires a valid editorial block', () => {
-  const raw = fx('full-0022600301.json');
-  raw.origin = 'EDITORIAL';
-  assert.equal(v(raw).envelope[0].code, 'EDITORIAL');
-  raw.editorial = { en: { title: 'Rockets pull away', body: ['Houston scored 38 in the fourth.'] }, zh: { title: '火箭拉開', body: ['火箭第四節得 38 分。'] },
-    sources: [{ label: 'NBA box score', url: 'https://www.nba.com/game/0022600301/box-score', observedAt: '2026-11-29T06:12:34.933Z' }], preparedAt: '2026-11-29T07:00:00Z' };
-  assert.ok(clean(v(raw)));
-  raw.editorial.en.body.push('They were dominant.');
-  assert.equal(v(raw).envelope[0].code, 'EDITORIAL');
-});
-
 const teams = new Set(Object.keys(require('../../site/data/asset-registry.json').teamLogos.entries));
 const catalog = require('../../site/data/nba-season-2026-27.json');
 const games = new Map(catalog.games.map(([id, away, home, tipoff]) => [id, { id, away, home, tipoff }]));
+const boxes = require('../../site/data/nba-game-boxes.json');
 const finals = new Map(['0022600299', '0022600300', '0022600301'].map(id => [id, require('../../site/data/results/' + id + '.json')]));
 function withDir(files, fn) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-analysis-'));
@@ -178,17 +168,17 @@ test('build switch: valid files publish, invalid blocks are withheld whole, noth
     '0022600274.json': '{not json',
     'notes.txt': 'x'
   }, d => {
-    const out = analysisGate(games, finals, teams, NOW, d);
+    const out = analysisGate(games, finals, teams, NOW, d, boxes);
     assert.deepEqual([...out.files.keys()], ['data/analysis/0022600301.json']);
     assert.deepEqual(out.index, { '0022600301': { pregame: true, postgame: true } });
     assert.equal(out.withheld['0022600299.json'], 'GAME_MISMATCH');
-    assert.equal(out.withheld['0022600300.json#postgame'], 'FINAL_MISMATCH');
+    assert.equal(out.withheld['0022600300.json'], 'POSTGAME_SENTENCE'); // the changed final unbinds its sentence
     assert.equal(out.withheld['0022600274.json'], 'JSON');
     assert.equal(out.withheld['notes.txt'], 'NOT_AN_ANALYSIS_FILE');
     assert.deepEqual(JSON.parse(out.files.get('data/analysis/0022600301.json')), fx('full-0022600301.json'));
   });
   withDir({ '0022600301.json': fx('invalid-forbidden-word-0022600301.json'), '0022600299.json': swapped }, d => {
-    const out = analysisGate(games, finals, teams, NOW, d);
+    const out = analysisGate(games, finals, teams, NOW, d, boxes);
     const shipped = JSON.parse(out.files.get('data/analysis/0022600301.json'));
     assert.equal(shipped.postgame, null);
     assert.deepEqual(shipped.pregame, fx('full-0022600301.json').pregame);
@@ -196,15 +186,15 @@ test('build switch: valid files publish, invalid blocks are withheld whole, noth
     assert.equal(out.withheld['0022600299.json'], 'GAME_MISMATCH');
   });
   withDir({ '0022600301.json': fx('invalid-pregame-after-tip-0022600301.json') }, d => {
-    const out = analysisGate(games, finals, teams, NOW, d);
+    const out = analysisGate(games, finals, teams, NOW, d, boxes);
     assert.equal(out.files.size, 0);
   });
   // A postgame for a game with no verified final in this release is withheld.
   withDir({ '0022600301.json': fx('postgame-only-0022600300.json') }, d => {
-    assert.equal(analysisGate(games, new Map(), teams, NOW, d).withheld['0022600301.json'], 'GAME_MISMATCH');
+    assert.equal(analysisGate(games, new Map(), teams, NOW, d, boxes).withheld['0022600301.json'], 'GAME_MISMATCH');
   });
   withDir({ '0022600300.json': fx('postgame-only-0022600300.json') }, d => {
-    const out = analysisGate(games, new Map(), teams, NOW, d);
+    const out = analysisGate(games, new Map(), teams, NOW, d, boxes);
     assert.equal(out.files.size, 0);
     assert.equal(out.withheld['0022600300.json#postgame'], 'FINAL_MISMATCH');
   });
@@ -255,9 +245,9 @@ test('real 0064: the original pinned NBA-<id>-R1 receipt is accepted as is; othe
   withDir({ '0022600064.json': fx('real-0022600064.json') }, d => {
     const result = require('../../site/data/results/0022600064.json');
     assert.equal(result.receiptRef, 'NBA-0022600064-R1');
-    const ok = analysisGate(games, new Map([['0022600064', result]]), teams, NOW, d);
+    const ok = analysisGate(games, new Map([['0022600064', result]]), teams, NOW, d, boxes);
     assert.deepEqual(ok.index, { '0022600064': { pregame: false, postgame: true } });
-    const other = analysisGate(games, new Map([['0022600064', { ...result, receiptRef: 'MAG-AUTO-0022600064-R1' }]]), teams, NOW, d);
+    const other = analysisGate(games, new Map([['0022600064', { ...result, receiptRef: 'MAG-AUTO-0022600064-R1' }]]), teams, NOW, d, boxes);
     assert.equal(other.files.size, 0);
     assert.equal(other.withheld['0022600064.json#postgame'], 'FINAL_MISMATCH');
   });
@@ -278,4 +268,90 @@ test('live-shaped pregame (DATA generator): evidence observed before the lock pa
   variant(x => { x.researchPrediction.evidence.observedAt = '2026-11-01T00:00:00Z'; }, true, 'evidence long before lock');
   variant(x => { x.frozenAt = x.researchPrediction.lockedAt = '2026-11-29T01:20:00.001Z'; }, false, 'inside the 10-minute margin');
   variant(x => { x.frozenAt = x.researchPrediction.lockedAt = '2026-11-29T01:20:00Z'; }, true, 'exactly at the margin');
+});
+
+/* Codex review BLOCK (#59 7253927339) and WORLD BLOCK (7253886201): reproduce each mutation on the
+   real 0301 file at the release gate; every one must be withheld. */
+test('release gate: reviewer mutations are withheld (swapped final, free prose, false lead, unapproved EDITORIAL)', () => {
+  const real = () => fx('real-0022600301.json');
+  const gate = raw => withDir({ '0022600301.json': raw }, d => analysisGate(games, finals, teams, NOW, d, boxes));
+  const base = gate(real());
+  assert.deepEqual(base.index, { '0022600301': { pregame: false, postgame: true } });
+  assert.deepEqual(base.withheld, {});
+
+  // Swapped final digits in copy only (facts intact; the old digit-membership check let this pass).
+  let raw = real();
+  raw.postgame.sentences[0].en = 'Final: PHI 131, HOU 93.';
+  assert.ok(!PA.validate(raw, opts).postgame.length, 'still passes the structural validator');
+  assert.equal(gate(raw).withheld['0022600301.json#postgame'], 'POSTGAME_SENTENCES_NOT_TEMPLATE');
+  // Swapped final in the facts as well.
+  raw = real();
+  Object.assign(raw.postgame.facts.final, { away: 131, home: 93, winner: 'PHI' });
+  assert.equal(gate(raw).files.size, 0);
+  // Free prose with no digits.
+  raw = real();
+  raw.postgame.sentences[0].en = 'The coach was fired.';
+  assert.equal(gate(raw).withheld['0022600301.json#postgame'], 'POSTGAME_SENTENCES_NOT_TEMPLATE');
+  assert.equal(gate(raw).files.size, 0);
+  // biggestLead 999 with the optional sentence omitted.
+  raw = real();
+  raw.postgame.facts.biggestLead.home = 999;
+  raw.postgame.sentences = raw.postgame.sentences.filter(x => x.id !== 'biggest-lead');
+  assert.ok(!PA.validate(raw, opts).postgame.length, 'still passes the structural validator');
+  assert.equal(gate(raw).withheld['0022600301.json#postgame'], 'FACTS_NOT_FROM_VERIFIED_BOX');
+  // Differential and decisive quarter also come from the box.
+  raw = real(); raw.postgame.facts.differentials.pop(); raw.postgame.sentences.pop();
+  assert.equal(gate(raw).withheld['0022600301.json#postgame'], 'FACTS_NOT_FROM_VERIFIED_BOX');
+  raw = real(); raw.postgame.facts.decisiveQuarter = null; raw.postgame.sentences = raw.postgame.sentences.filter(x => x.id !== 'decisive-quarter');
+  assert.equal(gate(raw).withheld['0022600301.json#postgame'], 'FACTS_NOT_FROM_VERIFIED_BOX');
+  // Unapproved EDITORIAL with 'per cent': refused whole, before anything is read from it.
+  raw = real();
+  raw.origin = 'EDITORIAL';
+  raw.editorial = { en: { title: 'x', body: ['Philadelphia is at 80 per cent to win.'] }, zh: { title: 'x', body: ['x'] }, sources: [], preparedAt: '2026-11-29T07:00:00Z' };
+  const ed = gate(raw);
+  assert.equal(ed.files.size, 0);
+  assert.equal(ed.withheld['0022600301.json'], 'EDITORIAL_NOT_PUBLIC');
+  assert.equal(PA.validate(raw, opts).envelope[0].code, 'EDITORIAL_NOT_PUBLIC');
+  assert.equal(PA.view(raw, opts), null);
+  assert.equal(PA.publishable(raw, opts).file, null);
+});
+
+test('EDITORIAL never reaches the public artifact: no file, no index entry, no text anywhere in the build', () => {
+  const raw = fx('full-0022600301.json');
+  raw.origin = 'EDITORIAL';
+  const MARK = 'EDITORIAL-CANARY Philadelphia is at 80 per cent to win';
+  raw.editorial = { en: { title: MARK, body: [MARK] }, zh: { title: MARK, body: [MARK] },
+    sources: [{ label: 'NBA box score', url: 'https://www.nba.com/game/0022600301/box-score', observedAt: '2026-11-29T06:12:34.933Z' }], preparedAt: '2026-11-29T07:00:00Z' };
+  withDir({ '0022600301.json': raw, '0022600300.json': fx('postgame-only-0022600300.json') }, d => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-editorial-'));
+    try {
+      const out = path.join(tmp, 'public');
+      const rec = build(out, { analysisDir: d });
+      assert.equal(rec.publicAnalysis.withheld['0022600301.json'], 'EDITORIAL_NOT_PUBLIC');
+      assert.ok(!rec.files['data/analysis/0022600301.json'] && rec.files['data/analysis/0022600300.json']);
+      const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+      for (const file of walk(out)) {
+        const body = fs.readFileSync(file, 'latin1');
+        assert.ok(!body.includes('EDITORIAL-CANARY') && !body.includes('per cent to win'), file);
+      }
+      const index = /publicAnalysis: (\{.*?\}\}) \};/.exec(fs.readFileSync(path.join(out, 'js/production-config.js'), 'utf8'))[1];
+      assert.deepEqual(Object.keys(JSON.parse(index)), ['0022600300']);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  });
+});
+
+test('calendar-valid timestamps, NFKC, DATA forbidden list parity, full-width digits', () => {
+  const T = require('../../scripts/nba-analysis.js');
+  for (const bad of ['2026-09-31T12:00:00Z', '2026-02-29T12:00:00Z', '2026-13-01T00:00:00Z', '2026-11-29T24:00:00Z', '2026-11-29T12:60:00Z', '2026-11-29T12:00:60Z', '2026-00-10T00:00:00Z']) {
+    const raw = fx('full-0022600301.json'); raw.pregame.sources[1].observedAt = bad;
+    assert.equal(v(raw).pregame[0]?.code, 'PREGAME_SOURCES', bad);
+  }
+  { const raw = fx('full-0022600301.json'); raw.pregame.sources[1].observedAt = '2028-02-29T12:00:00Z'; assert.equal(v(raw).pregame[0]?.code, 'PREGAME_SOURCES', 'leap day is valid but in the future'); }
+  { const raw = fx('full-0022600301.json'); raw.tipoffAt = '2026-11-31T01:30:00Z'; assert.equal(v(raw).envelope[0].code, 'TIPOFF'); }
+  const words = ['per cent', 'per-cent', 'likelihood', 'pct', 'underdog', 'projected', 'certain', 'elite', 'crushed', 'expected to win', '８０％', '80‰', '看好', '可能', 'ｐｅｒｃｅｎｔ', 'ｏｄｄｓ', 'a fair game', 'Final: PHI 93, HOU 131.'];
+  for (const w of words) assert.equal(!PA.FORBIDDEN.test(w.normalize('NFKC')), T.publicText(w), w);
+  const sentence = (en, zh) => { const r = fx('full-0022600301.json'); r.pregame.sentences = [{ id: 'x', en, zh, bindings: ['facts.away.wins'] }]; return v(r).pregame; };
+  assert.equal(sentence('PHI won １６.', 'PHI 16 勝。')[0]?.code, 'PREGAME_SENTENCE');
+  assert.equal(sentence('PHI won 16 per cent.', 'PHI 16 勝。')[0]?.code, 'PREGAME_SENTENCE');
+  assert.equal(sentence('PHI ｗｏｎ 16 ｌｉｋｅｌｙ.', 'PHI 16 勝。')[0]?.code, 'PREGAME_SENTENCE');
 });
