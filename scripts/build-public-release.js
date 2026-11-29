@@ -238,11 +238,16 @@ function publicHtml(bytes, brandIcon) {
 }
 function officialGate() {
   const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
+  // A saved per-game file must be a pregame observation valid exactly until tip-off, never a season row.
+  const isPerGamePregame = entry => entry.schema === C.SCHEMAS.schedule && entry.game.status === 'SCHEDULED' &&
+    C.parseInstant(entry.source.observedAt) < C.parseInstant(entry.game.tipoff) &&
+    C.parseInstant(entry.validUntil) === C.parseInstant(entry.game.tipoff);
   const pins = require(path.join(sourceRoot, 'js/data/result-pins.js'));
   const schedule = JSON.parse(read(`data/schedules/${GAME_ID}.json`));
   const result = JSON.parse(read(`data/results/${GAME_ID}.json`));
   const now = new Date().toISOString();
   if (C.validateSchedule(schedule, { now }).length) throw Error('OFFICIAL_SCHEDULE_REJECTED');
+  if (!isPerGamePregame(schedule)) throw Error('NOT_A_PER_GAME_PREGAME_SCHEDULE: ' + GAME_ID);
   if (C.validateGameResult(result, schedule, pins[GAME_ID], now).length) throw Error('OFFICIAL_FINAL_REJECTED');
   if (schedule.contextSnapshot != null) throw Error('PRIVATE_SNAPSHOT_MUST_NOT_SHIP');
   if (result.receiptRef !== 'NBA-0022600051-R1' || result.awayScore !== 104 || result.homeScore !== 106)
@@ -267,11 +272,7 @@ function officialGate() {
     const entry = JSON.parse(read(schedulePath));
     if (C.validateSchedule(entry, { now }).length || entry.game.gameId !== id)
       throw Error('OFFICIAL_SCHEDULE_REJECTED: ' + id);
-    // A saved per-game file must be a pregame observation valid exactly until tip-off, never a season row.
-    if (entry.schema !== C.SCHEMAS.schedule || entry.game.status !== 'SCHEDULED' ||
-        !(C.parseInstant(entry.source.observedAt) < C.parseInstant(entry.game.tipoff)) ||
-        C.parseInstant(entry.validUntil) !== C.parseInstant(entry.game.tipoff))
-      throw Error('NOT_A_PER_GAME_PREGAME_SCHEDULE: ' + id);
+    if (!isPerGamePregame(entry)) throw Error('NOT_A_PER_GAME_PREGAME_SCHEDULE: ' + id);
     if (entry.contextSnapshot != null) throw Error('PRIVATE_SNAPSHOT_MUST_NOT_SHIP: ' + id);
     if (entry.editorial != null || entry.source.rightsStatus !== 'LINK_ONLY' ||
         Object.keys(entry).some(key => !['schema', 'mode', 'validUntil', 'game', 'source', 'editorial', 'contextSnapshot'].includes(key)) ||

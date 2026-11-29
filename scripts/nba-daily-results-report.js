@@ -20,9 +20,10 @@ function table(report) {
   }
   return out.join('\n');
 }
-function evidenceLines(report) {
+function evidenceLines(report, writtenOnly) {
   const out = [];
   for (const d of report.days) {
+    if (writtenOnly && !d.games.some(g => g.state === 'VERIFIED' || g.state === 'CAPTURED')) continue;
     for (const [k, e] of [['NBA 當日列表', d.listing], ['ESPN 記分板', d.espn]]) {
       if (e) out.push('- ' + d.day + ' ' + k + '：' + e.url + ' · ' + e.observedAt + ' · sha256 `' + e.sha256 + '`');
     }
@@ -43,11 +44,17 @@ function main() {
   const blocked = rows(report).filter(g => g.state === 'BLOCKED');
   if (mode === 'summary') {
     console.log('### NBA daily ' + report.step + ' · ' + report.mode + '\n\n' + table(report) + '\n');
-  } else if (mode === 'title') {
+  } else if (mode === 'title' || mode === 'commit') {
     const parts = [];
     if (captured.length) parts.push('save ' + captured.length + ' pregame schedule observation(s)');
     if (verified.length) parts.push('publish ' + verified.length + ' two-source verified NBA final(s)');
-    console.log('NBA daily: ' + (parts.join(', ') || 'no change') + ' (' + report.days.map(d => d.day).join(', ') + ' ET)');
+    const title = 'NBA daily: ' + (parts.join(', ') || 'no change') + ' (' + report.days.map(d => d.day).join(', ') + ' ET)';
+    if (mode === 'title') console.log(title);
+    else {
+      const lines = [...captured, ...verified].map(g => '- ' + g.gameId + ' ' + g.matchup + '：' +
+        (g.verification ? g.verification.score + '（NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH）' : '賽前觀測'));
+      console.log(title + '\n\n' + lines.join('\n') + '\n\n' + evidenceLines(report, true) + '\n');
+    }
   } else if (mode === 'pr') {
     console.log([
       PREAMBLE, '',
@@ -66,7 +73,7 @@ function main() {
     const key = crypto.createHash('sha256').update(JSON.stringify(blocked.map(g => [g.day, g.gameId, String(g.reason).split(':')[0]]))).digest('hex').slice(0, 16);
     console.log('<!-- mosport-daily-blocked:' + key + ' -->');
   } else {
-    throw new Error('Usage: summary|title|pr|blocked|alert-key <report.json>');
+    throw new Error('Usage: summary|title|commit|pr|blocked|alert-key <report.json>');
   }
 }
 main();
