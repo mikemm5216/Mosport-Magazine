@@ -78,7 +78,7 @@ async function run(opts = {}) {
   await one('threads', sec.threadsReady, sec.threads.token,
     THREADS_BASE + '/me?fields=id,username', 'THREADS_TOKEN_EXPIRES_AT');
   await one('instagram', sec.igReady, sec.ig.token,
-    IG_BASE + '/me?fields=id,username', 'IG_TOKEN_EXPIRES_AT');
+    IG_BASE + '/me?fields=id,user_id,username', 'IG_TOKEN_EXPIRES_AT');
   out.reason = out.failures.length ? 'FAIL' : (out.warnings.length ? 'WARN' : 'OK');
   return out;
 }

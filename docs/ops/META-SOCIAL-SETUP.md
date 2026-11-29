@@ -84,7 +84,7 @@ curl -sS "https://graph.instagram.com/access_token?grant_type=ig_exchange_token&
 3. Read the user id:
 
 ```bash
-curl -sS "https://graph.instagram.com/v1.0/me?fields=id,username&access_token=LONG_LIVED_TOKEN"
+curl -sS "https://graph.instagram.com/v27.0/me?fields=id,user_id,username&access_token=LONG_LIVED_TOKEN"
 ```
 
 Put `id` in `IG_USER_ID` and the token in `IG_ACCESS_TOKEN`. Confirm `username` is `mosp_ort`. The Instagram professional account must be able to publish (Business or Creator). Set `IG_TOKEN_EXPIRES_AT` the same way as Threads.

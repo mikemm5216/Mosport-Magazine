@@ -280,6 +280,15 @@ function dailyGate() {
         throw Error('DAILY_SCORE_MISMATCH: ' + g.nbaGameId);
       if (result.officialUrl !== g.officialUrl) throw Error('DAILY_URL_MISMATCH: ' + g.nbaGameId);
     }
+    const Report = require(path.join(__dirname, 'nba-daily-report.js'));
+    Report.useSiteRoot(sourceRoot);
+    const expectedSlate = Report.tonightSlate(report.slateDay);
+    if (JSON.stringify(expectedSlate) !== JSON.stringify(report.slate))
+      throw Error('DAILY_SLATE_MISMATCH: ' + day);
+    const expectedCopy = Report.buildCopy(report.leagueDay, report.finals, report.slate);
+    if (!report.copy || report.copy.threads !== expectedCopy.threads ||
+        report.copy.instagram !== expectedCopy.instagram)
+      throw Error('DAILY_COPY_MISMATCH: ' + day);
     files.push(rel);
     const cardRel = report.card.file;
     if (cardRel !== 'data/daily/' + day + '-ig.jpg') throw Error('DAILY_CARD_PATH: ' + day);

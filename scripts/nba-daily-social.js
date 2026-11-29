@@ -6,7 +6,7 @@
 const { parseArgs } = require('node:util');
 
 const THREADS_BASE = 'https://graph.threads.net/v1.0';
-const IG_BASE = 'https://graph.instagram.com/v1.0';
+const IG_BASE = 'https://graph.instagram.com/v27.0';
 const MARKER_RE = /MOSPORT daily report · (\d{4}-\d{2}-\d{2})/;
 const THREADS_QUOTA = 250;
 const IG_QUOTA = 50;

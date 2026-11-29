@@ -413,7 +413,9 @@ jobs:
 
   social_alert:
     needs: social
-    if: always() && needs.social.result == 'failure'
+    if: >-
+      always() && needs.social.result == 'failure' &&
+      !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
