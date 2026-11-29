@@ -11,6 +11,10 @@
  */
 (function (root) {
   'use strict';
+  /* Canonical analysis envelope with postgame set to null. Append-only. */
+  var pregamePins = Object.freeze({
+    '0022600274': '2f2c81255e42804d7394c41b86fbb8f9a8c6d5e32911e2899b8f439784113218'
+  });
   var pins = Object.freeze({
     /* NBA #171 / #174: A receipt revision 1 (mosport-a/nba-official-result@1, NBA main 1c8bf31),
        NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. Digest independently recomputed (#171 7058351609;
@@ -50,5 +54,8 @@
     '0022600274': Object.freeze({ digest: 'e2e8aab277d50dc92db22fbd829e18a33081d65f57608473f51baeeb488f3fb5', receiptRef: 'MAG-AUTO-0022600274-R1' })
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = pins;
-  else root.MOSPORT_RESULT_PINS = pins;
+  else {
+    root.MOSPORT_RESULT_PINS = pins;
+    root.MOSPORT_PREGAME_PINS = pregamePins;
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

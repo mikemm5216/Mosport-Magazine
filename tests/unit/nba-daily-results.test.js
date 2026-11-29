@@ -331,3 +331,21 @@ test('standings require complete matching W-L and official seed order', async ()
     assert.equal(fs.readFileSync(standingsPath, 'utf8'), previous);
   }
 });
+
+test('ESPN transport failure preserves NBA schedule capture and freezes a missing-record abstention', async () => {
+  const dir = scratchSite();
+  const now = clock('2026-11-28T12:00:00Z');
+  const official = world({ status: 1 });
+  const fetchImpl = async (url, options) => {
+    if (url.includes('espn.com')) throw new TypeError('fetch failed');
+    return official(url, options);
+  };
+  const report = await D.pregame(DAY, { fetchImpl, now, analysis: true });
+  assert.equal(report.games[0].state, 'CAPTURED');
+  assert.deepEqual(D.apply(report, now), ['data/schedules/' + ID + '.json', 'data/analysis/' + ID + '.json']);
+  const analysis = JSON.parse(fs.readFileSync(path.join(dir, 'data/analysis', ID + '.json')));
+  const prediction = analysis.pregame.researchPrediction;
+  assert.equal(prediction.pick, null);
+  assert.equal(prediction.abstainReason, 'MISSING_RECORD');
+  assert.equal(prediction.baseline.pick, null);
+});

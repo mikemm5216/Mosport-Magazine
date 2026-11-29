@@ -350,7 +350,7 @@ function officialGate(catalog, teams) {
     if (!isPerGamePregame(entry)) throw Error('NOT_A_PER_GAME_PREGAME_SCHEDULE: ' + id);
     if (entry.contextSnapshot != null) throw Error('PRIVATE_SNAPSHOT_MUST_NOT_SHIP: ' + id);
     if (entry.editorial != null || entry.source.rightsStatus !== 'LINK_ONLY' ||
-        Object.keys(entry).some(key => !['schema', 'mode', 'validUntil', 'game', 'source', 'editorial', 'contextSnapshot'].includes(key)) ||
+        Object.keys(entry).some(key => !['schema', 'mode', 'validUntil', 'game', 'source', 'editorial', 'contextSnapshot', 'provenance'].includes(key)) ||
         Object.keys(entry.game).some(key => !['gameId', 'away', 'home', 'status', 'tipoff'].includes(key)) ||
         Object.keys(entry.source).some(key => !['schema', 'id', 'kind', 'originalUrl', 'publisher', 'observedAt', 'rightsStatus', 'accessMethod', 'contentFingerprint', 'language', 'verificationState', 'demo'].includes(key)))
       throw Error('NON_PUBLIC_SCHEDULE_FIELDS: ' + id);

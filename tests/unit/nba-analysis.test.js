@@ -61,6 +61,12 @@ test('sentence validation rejects unresolved bindings, unbound digits, and forbi
   for (const en of ['MIL 14 losses.', 'MIL dominant with 1 win.', 'MIL has a 1% chance.', 'Odds: 1.', 'MIL ２ wins.'])
     assert.ok(!A.validSentence(block, { ...sentence, en }), en);
   assert.ok(!A.validSentence(block, { ...sentence, zh: '勝率為 1。' }));
+  assert.ok(!A.validSentence(block, { ...sentence, en: 'MIL season record: 15 wins, 1 loss.' }));
+  assert.ok(!A.validSentence(block, { ...sentence, zh: 'MIL 本季戰績為 15 勝 1 敗。' }));
+  assert.ok(!A.validSentence(block, { ...sentence, en: 'MIL has 1 win.' }));
+  for (const word of ['per cent', 'pct', 'likelihood', 'expected to win', 'favored', 'favourite', 'crushed', 'elite', '可能', '機率'])
+    assert.ok(!A.validSentence(block, { ...sentence, en: sentence.en + ' ' + word }), word);
+  assert.match(sentence.en, /1 win, 15 losses/);
   assert.ok(!A.validSentence(block, { ...sentence, bindings: ['facts.away.absent'] }));
   assert.ok(!A.validSentence(block, { ...sentence, bindings: [] }));
 });
@@ -123,10 +129,14 @@ test('data-only workflow gates accept flat analysis files and reject sibling cod
     ]) assert.ok(!matches((modeGuard ? ' create mode 100644 ' : '') + bad));
     if (modeGuard) assert.ok(!matches(' create mode 120000 site/data/analysis/' + id + '.json'));
   }
+  const newPins = fs.readFileSync(path.join(site, 'js/data/result-pins.js'), 'utf8');
+  const basePins = newPins.replace(/(var pregamePins = Object\.freeze\(\{)\n    '0022600274': '[a-f0-9]{64}'/, '$1');
   const args = {
+    basePins, newPins,
     nameStatus: 'A\tsite/data/analysis/' + id + '.json', written: ['data/analysis/' + id + '.json'],
     analysisFiles: { [id]: { next: { ...example, postgame: null }, reported: { ...example, postgame: null } } }
   };
+  args.nameStatus += '\nM\tsite/js/data/result-pins.js';
   assert.deepEqual(D.checkPublishDiff(args).added, ['site/data/analysis/' + id + '.json']);
   assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: args.nameStatus.replace('A\t', 'D\t') }), /PUBLISH_DIFF_UNEXPECTED/);
   assert.throws(() => D.checkPublishDiff({ ...args, analysisFiles: {} }), /PUBLISH_ANALYSIS_NOT_REPORT/);
@@ -178,4 +188,35 @@ test('every verified historical box has a schema-shaped postgame document and it
       assert.deepEqual(post.predictionCheck, { status: 'NO_PREGAME_PREDICTION', pick: null, winner: post.facts.final.winner, baseline: null });
     }
   }
+});
+
+test('Addendum 2 admits both source and lock orderings and enforces the inclusive margin', () => {
+  const pre = example.pregame;
+  const make = (now, lockedAt, observedAt) => {
+    const evidence = { ...source, observedAt };
+    return A.pregameDocument(game, {
+      now, sources: [evidence], facts: pre.facts,
+      prediction: { ...pre.researchPrediction, lockedAt, evidence }
+    });
+  };
+  const margin = '2026-11-21T17:50:00.000Z';
+  const oneSecondBefore = '2026-11-21T17:49:59.000Z';
+  const oneMsAfter = '2026-11-21T17:50:00.001Z';
+  assert.ok(make(margin, margin, oneSecondBefore).pregame);
+  assert.ok(make(margin, oneSecondBefore, margin).pregame);
+  assert.throws(() => make(oneMsAfter, margin, margin), /ANALYSIS_PREGAME_CHRONOLOGY/);
+  assert.throws(() => make(margin, oneMsAfter, margin), /ANALYSIS_PREGAME_CHRONOLOGY/);
+  assert.throws(() => make(margin, margin, oneMsAfter), /ANALYSIS_PREGAME_CHRONOLOGY/);
+});
+
+test('CI refuses a manual edit to frozen analysis and refuses replacement of its trusted pin', () => {
+  const pins = fs.readFileSync(path.join(site, 'js/data/result-pins.js'), 'utf8');
+  assert.doesNotThrow(() => D.checkPregamePins(pins, { [id]: example }));
+  const changed = structuredClone(example);
+  changed.pregame.facts.home.wins++;
+  assert.throws(() => D.checkPregamePins(pins, { [id]: changed }), /PREGAME_PIN_MISMATCH/);
+  assert.throws(() => D.checkPregamePins(pins, {}), /PREGAME_PIN_DOCUMENT_MISSING/);
+  const replacedPin = pins.replace(D.pregameDigest(example), D.pregameDigest(changed));
+  assert.throws(() => D.checkPregamePinsAppendOnly(pins, replacedPin), /PREGAME_PINS_NOT_APPEND_ONLY/);
+  assert.deepEqual(json('schedules/' + id + '.json').provenance, { url: source.url, createdAt: source.observedAt });
 });

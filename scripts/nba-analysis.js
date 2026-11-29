@@ -2,6 +2,7 @@
 
 const { isDeepStrictEqual } = require('node:util');
 
+const PREGAME_MARGIN_MS = 10 * 60 * 1000;
 const AUTHORITY = 'https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563';
 const SIDES = ['away', 'home'];
 const dayET = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
@@ -37,12 +38,14 @@ function research(game, nba, espn, lockedAt, evidence) {
   return {
     label: { en: 'Research prediction', zh: '研究預測' }, rule: 'season-record@1',
     pick: abstainReason ? null : delta > 0 ? game.away : game.home, abstainReason, inputs,
+    // NBA also checks its captured NBA.G.HOME_COURT feature (researchForecast.ts:413-416).
+    // Magazine's venue baseline uses only the two providers' explicit venue assertions.
     baseline: { rule: 'home-court@1', pick: nba.isNeutral === false && espn?.neutralSite === false ? game.home : null },
     lockedAt, evidence
   };
 }
 
-const forbidden = /\b(?:probabilit(?:y|ies)|odds|chances?|percent(?:age)?s?|confidence|confident|dominant|dominat(?:e|es|ed|ing)|struggl(?:e|es|ed|ing)|favou?rites?|favou?red|guaranteed?|likely|unlikely|lock of the|outclass(?:ed|es)?|overwhelm(?:ed|ing)?|bets?|betting)\b|[%％]|機率|概率|勝率|賠率|勝算|百分[比之]|信心|碾壓|壓倒|掙扎|低迷|必勝|穩贏/i;
+const forbidden = /\b(?:probabilit(?:y|ies)|odds|chances?|percent(?:age)?s?|per[\s-]+cent|pct|likelihood|expected\s+to\s+win|crush(?:ed|es|ing)?|elite|confidence|confident|dominant|dominat(?:e|es|ed|ing)|struggl(?:e|es|ed|ing)|favou?rites?|favou?red|guaranteed?|likely|unlikely|lock of the|outclass(?:ed|es)?|overwhelm(?:ed|ing)?|bets?|betting)\b|[%％]|可能|機率|概率|勝率|賠率|勝算|百分[比之]|信心|碾壓|壓倒|掙扎|低迷|必勝|穩贏/i;
 
 const publicText = text => typeof text === 'string' && !!text.trim() && text.length <= 500 && !forbidden.test(text);
 
@@ -55,10 +58,11 @@ function validSentence(block, sentence) {
   });
   if (!values.every(value => (typeof value === 'number' && Number.isFinite(value)) ||
       typeof value === 'boolean' || publicText(value))) return false;
+  const digits = values.filter(value => typeof value === 'number').map(String);
   return ['en', 'zh'].every(lang => {
     const text = sentence[lang];
     return publicText(text) &&
-      (text.match(/\p{Nd}+/gu) || []).every(digits => values.some(value => String(value) === digits));
+      isDeepStrictEqual(text.match(/\p{Nd}+/gu) || [], digits);
   });
 }
 
@@ -74,28 +78,38 @@ function envelope(game) {
   };
 }
 
+function assertPregameChronology(tipoffAt, block) {
+  const tip = Date.parse(tipoffAt), frozen = Date.parse(block.frozenAt);
+  const prediction = block.researchPrediction;
+  if (!(frozen <= tip - PREGAME_MARGIN_MS) ||
+      !block.sources.every(s => Date.parse(s.observedAt) <= frozen) ||
+      (prediction && (!(Date.parse(prediction.lockedAt) <= frozen) ||
+        !(Date.parse(prediction.evidence.observedAt) <= frozen) ||
+        !block.sources.some(s => isDeepStrictEqual(s, prediction.evidence)))))
+    throw new Error('ANALYSIS_PREGAME_CHRONOLOGY');
+}
+
+const quantity = (n, singular, plural = singular + 's') => `${n} ${n === 1 ? singular : plural}`;
+
 function pregameDocument(game, { now, sources, facts, prediction }) {
   const document = envelope(game);
-  if (!(Date.parse(now) < Date.parse(game.tipoff)) ||
-      !sources.every(s => Date.parse(s.observedAt) <= Date.parse(now)) ||
-      !(Date.parse(prediction.lockedAt) <= Date.parse(now)) ||
-      !sources.some(s => isDeepStrictEqual(s, prediction.evidence))) throw new Error('ANALYSIS_PREGAME_CHRONOLOGY');
   const block = { frozenAt: now, sources, facts, researchPrediction: prediction, sentences: [] };
+  assertPregameChronology(game.tipoff, block);
   for (const side of SIDES) {
     const { wins, losses, confRank, streak, restDays } = facts[side];
     if (count(wins) && count(losses)) appendSentence(block, side + '-record',
-      `${game[side]} season record: ${wins} wins, ${losses} losses.`,
+      `${game[side]} season record: ${quantity(wins, 'win')}, ${quantity(losses, 'loss', 'losses')}.`,
       `${game[side]} 本季戰績為 ${wins} 勝 ${losses} 敗。`,
       [`facts.${side}.wins`, `facts.${side}.losses`]);
     if (count(confRank)) appendSentence(block, side + '-rank',
       `${game[side]} conference rank: ${confRank}.`, `${game[side]} 分區排名第 ${confRank}。`,
       [`facts.${side}.confRank`]);
     if (streak) appendSentence(block, side + '-streak',
-      `${game[side]} current streak: ${streak.count} consecutive ${streak.type === 'W' ? 'wins' : 'losses'}.`,
+      `${game[side]} current streak: ${streak.count} consecutive ${streak.type === 'W' ? (streak.count === 1 ? 'win' : 'wins') : (streak.count === 1 ? 'loss' : 'losses')}.`,
       `${game[side]} 目前 ${streak.count} 連${streak.type === 'W' ? '勝' : '敗'}。`,
       [`facts.${side}.streak.count`, `facts.${side}.streak.type`]);
     if (count(restDays)) appendSentence(block, side + '-rest',
-      `${game[side]} plays ${restDays} calendar days after its previous game.`,
+      `${game[side]} plays ${quantity(restDays, 'calendar day')} after its previous game.`,
       `${game[side]} 本場與上一場比賽日期相隔 ${restDays} 天。`, [`facts.${side}.restDays`]);
     for (const [key, en, zh] of [
       ['lastTen', 'recent record', '近期戰績'], ['homeRecord', 'home record', '主場戰績'],
@@ -103,7 +117,7 @@ function pregameDocument(game, { now, sources, facts, prediction }) {
     ]) {
       const split = facts[side][key];
       if (split) appendSentence(block, side + '-' + key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()),
-        `${game[side]} ${en}: ${split.wins} wins, ${split.losses} losses.`,
+        `${game[side]} ${en}: ${quantity(split.wins, 'win')}, ${quantity(split.losses, 'loss', 'losses')}.`,
         `${game[side]} ${zh}為 ${split.wins} 勝 ${split.losses} 敗。`,
         [`facts.${side}.${key}.wins`, `facts.${side}.${key}.losses`]);
     }
@@ -115,12 +129,18 @@ function pregameDocument(game, { now, sources, facts, prediction }) {
   return document;
 }
 
-function scheduleRest(game, team, schedule, verified) {
+function previousScheduledGame(game, team, schedule) {
   const tip = Date.parse(game.tipoff);
   const prior = schedule.filter(row => (row[1] === team || row[2] === team) && Date.parse(row[3]) < tip)
     .sort((a, b) => Date.parse(b[3]) - Date.parse(a[3]));
-  if (!prior.length || !verified.has(prior[0][0]) || Date.parse(prior[0][3]) === Date.parse(prior[1]?.[3])) return {};
-  const days = (Date.parse(dayET.format(tip)) - Date.parse(dayET.format(new Date(prior[0][3])))) / 86400000;
+  return Date.parse(prior[0]?.[3]) === Date.parse(prior[1]?.[3]) ? undefined : prior[0];
+}
+
+function scheduleRest(game, team, schedule, verified) {
+  const prior = previousScheduledGame(game, team, schedule);
+  if (!prior || !verified.has(prior[0])) return {};
+  const tip = Date.parse(game.tipoff);
+  const days = (Date.parse(dayET.format(tip)) - Date.parse(dayET.format(new Date(prior[3])))) / 86400000;
   return { restDays: days, backToBack: days === 1 };
 }
 
@@ -143,6 +163,7 @@ function postgameDocument(game, previous, result, box, now) {
   if (!Object.values(result.confirmations).every(s => Date.parse(s.observedAt) <= Date.parse(now)))
     throw new Error('ANALYSIS_POSTGAME_CHRONOLOGY');
   document.pregame = previous?.pregame ?? null;
+  if (document.pregame) assertPregameChronology(game.tipoff, document.pregame);
   const winnerSide = result.awayScore > result.homeScore ? 'away' : 'home';
   const winner = game[winnerSide];
   let decisiveQuarter = null;
@@ -200,4 +221,4 @@ function assertAnalysisAppend(previous, next) {
     throw new Error('ANALYSIS_PREGAME_CHANGED');
 }
 
-module.exports = { research, source, parseRecord, publicText, validSentence, pregameDocument, postgameDocument, scheduleRest, assertAnalysisAppend };
+module.exports = { PREGAME_MARGIN_MS, assertPregameChronology, research, source, parseRecord, publicText, validSentence, pregameDocument, postgameDocument, previousScheduledGame, scheduleRest, assertAnalysisAppend };

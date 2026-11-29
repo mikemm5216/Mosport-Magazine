@@ -57,7 +57,7 @@
     "sentences": [
       {
         "id": "away-record",
-        "en": "MIL season record: 1 wins, 15 losses.",
+        "en": "MIL season record: 1 win, 15 losses.",
         "zh": "MIL 本季戰績為 1 勝 15 敗。",
         "bindings": [
           "facts.away.wins",

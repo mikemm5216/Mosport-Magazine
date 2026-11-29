@@ -31,7 +31,7 @@ const C = require(path.join(root, 'site/js/contracts/contracts.js'));
 function useSiteRoot(dir) { siteRoot = path.resolve(dir); }
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36';
-const PREGAME_MARGIN_MS = 10 * 60 * 1000; // never save a "pregame" observation this close to tip-off
+const { PREGAME_MARGIN_MS } = A;
 const RECEIPT_PREFIX = 'MAG-AUTO-';
 /* ESPN abbreviations that differ from the official NBA tricode. */
 const ESPN_TO_NBA = { GS: 'GSW', NO: 'NOP', NY: 'NYK', SA: 'SAS', UTAH: 'UTA', WSH: 'WAS', PHO: 'PHX', BRK: 'BKN' };
@@ -160,18 +160,18 @@ const teamCode = code => ESPN_TO_NBA[code] || code;
 
 function verifiedFinals(schedule, now) {
   const pins = loadPins();
-  const verified = new Set();
+  const verified = new Map();
   for (const [gameId, away, home, tipoff] of schedule) {
     if (!pins[gameId] || instant(tipoff) >= instant(now)) continue;
     const result = readJson('data/results/' + gameId + '.json');
     if (!C.validateGameResult(result, { game: { gameId, away, home, tipoff } }, pins[gameId], now).length)
-      verified.add(gameId);
+      verified.set(gameId, result);
   }
   return verified;
 }
 
-function captureAnalysis(card, g, page, feeds, schedule, finals, now) {
-  const { espn, matches, standings, listing } = feeds;
+function captureAnalysis(card, g, page, feeds, catalog, finals, now) {
+  const { espn, matches, standings } = feeds;
   const matchesGame = matches.filter(e => e.scheduled && e.away === card.away && e.home === card.home &&
     instant(e.tipoff) === instant(card.tipoff));
   const secondary = matchesGame.length === 1 ? matchesGame[0] : null;
@@ -183,17 +183,29 @@ function captureAnalysis(card, g, page, feeds, schedule, finals, now) {
   const prediction = A.research(card, g, secondary, now, nba);
   const facts = {};
   for (const side of ['away', 'home']) {
+    const rest = A.scheduleRest(card, card[side], catalog.games, finals);
+    const prior = rest.restDays !== undefined && A.previousScheduledGame(card, card[side], catalog.games);
+    const scheduled = prior && catalog.sources[prior[4]];
+    const includeRest = scheduled && instant(scheduled.observedAt) <= instant(now);
+    if (includeRest) {
+      const final = finals.get(prior[0]);
+      const receipt = final.confirmations.nba;
+      for (const witness of [
+        A.source('NBA season schedule (prior game)', scheduled),
+        A.source('NBA pinned prior final', { url: receipt.url || final.officialUrl, observedAt: receipt.observedAt })
+      ]) {
+        if (!sources.some(source => isDeepStrictEqual(source, witness))) sources.push(witness);
+      }
+    }
     facts[side] = {
       ...(prediction.inputs[side] || {}),
       ...standings?.analysisFacts?.[card[side]],
-      ...A.scheduleRest(card, card[side], schedule, finals)
+      ...(includeRest ? rest : {})
     };
   }
   const { arenaName, arenaCity } = g.arena || {};
   if (A.publicText(arenaName) && A.publicText(arenaCity))
     facts.venue = { name: arenaName, city: arenaCity };
-  if (facts.away.restDays !== undefined || facts.home.restDays !== undefined)
-    sources.push(A.source('NBA schedule', listing));
   return A.pregameDocument(card, { now, sources, facts, prediction });
 }
 
@@ -202,7 +214,7 @@ async function pregame(day, { fetchImpl, now = () => new Date().toISOString(), t
   const report = { step: 'pregame', day, listing: null, games: [] };
   const listing = await get(listingUrl(day));
   report.listing = evidence(listing);
-  let feeds, schedule, finals;
+  let feeds, catalog, finals;
   for (const card of parseListing(listing, day, teams)) {
     const row = { gameId: card.gameId, matchup: card.away + ' @ ' + card.home, tipoff: card.tipoff };
     report.games.push(row);
@@ -212,7 +224,7 @@ async function pregame(day, { fetchImpl, now = () => new Date().toISOString(), t
         if (existing.game.away !== card.away || existing.game.home !== card.home || instant(existing.game.tipoff) !== instant(card.tipoff))
           throw new Blocked('SAVED_SCHEDULE_CONFLICT', 'official listing changed after the saved observation');
         if (!analysis || readJson(analysisPath(card.gameId)) || card.status !== 1 ||
-          instant(now()) + PREGAME_MARGIN_MS >= instant(card.tipoff)) { row.state = 'ALREADY_SAVED'; continue; }
+          instant(now()) + PREGAME_MARGIN_MS > instant(card.tipoff)) { row.state = 'ALREADY_SAVED'; continue; }
       }
       // Already captured in an open bot PR awaiting review: do not capture it a second time.
       if (pendingSchedules.has(card.gameId)) { row.state = 'PENDING_IN_OPEN_PR'; continue; }
@@ -236,21 +248,20 @@ async function pregame(day, { fetchImpl, now = () => new Date().toISOString(), t
           const [secondary, officialStandings] = await Promise.allSettled([
             get(espnUrl(day)), refreshStandings(get, now, teams, teamCode, { analysis: true })
           ]);
-          if (secondary.status === 'rejected' && !(secondary.reason instanceof Blocked)) throw secondary.reason;
           if (officialStandings.status === 'rejected') throw officialStandings.reason;
           const espn = secondary.value;
           let matches = [];
           try { if (espn) matches = espnGames(espn, day); } catch (error) {
             if (!(error instanceof Blocked)) throw error;
           }
-          feeds = { espn, matches, standings: officialStandings.value, listing };
+          feeds = { espn, matches, standings: officialStandings.value };
           if (espn && matches.length) report.espn = evidence(espn);
-          schedule = seasonSchedule();
-          finals = verifiedFinals(schedule, now());
+          catalog = readJson('data/nba-season-2026-27.json');
+          finals = verifiedFinals(catalog.games, now());
         }
         const frozenAt = now();
-        if (instant(frozenAt) + PREGAME_MARGIN_MS < instant(card.tipoff))
-          row.write[analysisPath(card.gameId)] = captureAnalysis((existing || entry).game, g, page, feeds, schedule, finals, frozenAt);
+        if (instant(frozenAt) + PREGAME_MARGIN_MS <= instant(card.tipoff))
+          row.write[analysisPath(card.gameId)] = captureAnalysis((existing || entry).game, g, page, feeds, catalog, finals, frozenAt);
         if (!Object.keys(row.write).length) delete row.write;
       }
     } catch (e) {
@@ -505,17 +516,68 @@ function checkPinsAppendOnly(baseText, branchText) {
   return ids;
 }
 
+const PREGAME_PIN_MAP = /(  var pregamePins = Object\.freeze\(\{)([\s\S]*?)(\n  \}\);)/;
+const PREGAME_PIN_ITEM = /'([0-9]{10})': '([0-9a-f]{64})'/g;
+const pinPath = 'js/data/result-pins.js';
+
+function pregamePinMap(text) {
+  const match = PREGAME_PIN_MAP.exec(text);
+  if (!match || !/^(?:\n    '[0-9]{10}': '[0-9a-f]{64}'(?:,\n    '[0-9]{10}': '[0-9a-f]{64}')*)?$/.test(match[2]))
+    throw new Error('PREGAME_PIN_LAYOUT');
+  const entries = [...match[2].matchAll(PREGAME_PIN_ITEM)].map(m => [m[1], m[2]]);
+  const pins = Object.fromEntries(entries);
+  if (Object.keys(pins).length !== entries.length) throw new Error('PREGAME_PIN_DUPLICATE');
+  return { match, pins };
+}
+
+function checkPregamePinsAppendOnly(base, next) {
+  const old = PREGAME_PIN_MAP.test(base) ? pregamePinMap(base).pins : {};
+  const { pins } = pregamePinMap(next);
+  const previous = Object.entries(old), current = Object.entries(pins);
+  // NBA IDs start with zero, so JS preserves insertion order for these string keys.
+  if (!isDeepStrictEqual(previous, current.slice(0, previous.length))) throw new Error('PREGAME_PINS_NOT_APPEND_ONLY');
+  return current.slice(previous.length).map(([id]) => id);
+}
+
+function pregameDigest(doc) {
+  A.assertPregameChronology(doc.tipoffAt, doc.pregame);
+  return C.sha256(C.canonical({ ...doc, postgame: null }));
+}
+
+function checkPregamePins(text, documents) {
+  const { pins } = pregamePinMap(text);
+  for (const [id, doc] of Object.entries(documents)) {
+    if (doc.nbaGameId !== id || (doc.pregame !== null
+      ? pins[id] !== pregameDigest(doc) : Object.hasOwn(pins, id)))
+      throw new Error('PREGAME_PIN_MISMATCH: ' + id);
+  }
+  for (const id of Object.keys(pins)) {
+    if (!Object.hasOwn(documents, id)) throw new Error('PREGAME_PIN_DOCUMENT_MISSING: ' + id);
+  }
+}
+
+function addPregamePin(id, doc) {
+  const file = path.join(siteRoot, pinPath);
+  const text = fs.readFileSync(file, 'utf8');
+  const { match, pins } = pregamePinMap(text);
+  if (Object.hasOwn(pins, id)) throw new Error('PREGAME_PIN_DUPLICATE: ' + id);
+  const at = match.index + match[1].length + match[2].length;
+  const line = "\n    '" + id + "': '" + pregameDigest(doc) + "'";
+  fs.writeFileSync(file, text.slice(0, at) + (match[2] ? ',' : '') + line + text.slice(at));
+}
+
 function apply(report, now = () => new Date().toISOString()) {
   const written = [];
   for (const row of report.games) {
     if (!row.write) continue;
     if (report.step === 'pregame') {
       for (const [rel, value] of Object.entries(row.write)) {
-        if (rel === analysisPath(row.gameId) && instant(now()) + PREGAME_MARGIN_MS >= instant(value.tipoffAt)) {
+        if (rel === analysisPath(row.gameId) && instant(now()) + PREGAME_MARGIN_MS > instant(value.tipoffAt)) {
           delete row.write[rel];
           continue;
         }
         writeNew(rel, value);
+        if (rel === analysisPath(row.gameId)) addPregamePin(row.gameId, value);
         written.push(rel);
       }
     } else {
@@ -577,6 +639,7 @@ function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, 
   const want = new Set(written.filter(rel => rel !== STANDINGS_FILE).map(rel => 'site/' + rel));
   const results = written.filter(rel => /^data\/results\/\d{10}\.json$/.test(rel)).map(rel => rel.slice(13, 23));
   const added = new Set();
+  const newPregames = [];
   let boxesChanged = false, pinsChanged = false, standingsChanged = false;
   for (const line of nameStatus.split('\n').filter(Boolean)) {
     const [st, file, extra] = line.split('\t');
@@ -596,8 +659,13 @@ function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, 
       } else if (!pair.next.pregame || results.includes(id) || (pair.schedule && (
         pair.schedule.game.gameId !== id || pair.schedule.game.away !== pair.next.away ||
         pair.schedule.game.home !== pair.next.home || instant(pair.schedule.game.tipoff) !== instant(pair.next.tipoffAt)
-      )) || !(instant(pair.next.pregame.frozenAt) + PREGAME_MARGIN_MS < instant(pair.next.tipoffAt))) {
+      )) || !(instant(pair.next.pregame.frozenAt) + PREGAME_MARGIN_MS <= instant(pair.next.tipoffAt))) {
         throw new Error('PUBLISH_ANALYSIS_BLOCK_MISMATCH: ' + file);
+      }
+      if (pair.next.pregame) {
+        if (newPins && pregamePinMap(newPins).pins[id] !== pregameDigest(pair.next))
+          throw new Error('PUBLISH_PREGAME_PIN_MISMATCH: ' + id);
+        if (!pair.previous) newPregames.push(id);
       }
       added.add(file);
     }
@@ -612,13 +680,21 @@ function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, 
     validateStandings(standings.data, teamCodes(), new Date().toISOString());
   }
   if (added.size !== want.size || [...want].some(f => !added.has(f))) throw new Error('PUBLISH_DIFF_NOT_REPORT');
-  if (boxesChanged !== results.length > 0 || pinsChanged !== results.length > 0) throw new Error('PUBLISH_DIFF_INDEX_MISMATCH');
+  if (boxesChanged !== results.length > 0 || pinsChanged !== (results.length + newPregames.length > 0)) throw new Error('PUBLISH_DIFF_INDEX_MISMATCH');
+  if (newPregames.length || (basePins && PREGAME_PIN_MAP.test(basePins))) {
+    const added = checkPregamePinsAppendOnly(basePins, newPins);
+    if (!isDeepStrictEqual(added.sort(), newPregames.sort())) throw new Error('PUBLISH_PREGAME_PIN_SET_MISMATCH');
+  }
+  const oldResultPins = basePins?.replace(PREGAME_PIN_MAP, '');
+  const nextResultPins = newPins?.replace(PREGAME_PIN_MAP, '');
+  if (!results.length && oldResultPins !== nextResultPins)
+    throw new Error('PUBLISH_RESULT_PINS_CHANGED');
   if (results.length) {
     const oldB = JSON.parse(baseBoxes), newB = JSON.parse(newBoxes);
     for (const k of Object.keys(oldB)) if (JSON.stringify(oldB[k]) !== JSON.stringify(newB[k])) throw new Error('PUBLISH_BOX_CHANGED: ' + k);
     const extra = Object.keys(newB).filter(k => !(k in oldB)).sort();
     if (JSON.stringify(extra) !== JSON.stringify([...results].sort())) throw new Error('PUBLISH_BOX_SET_MISMATCH');
-    const pinIds = checkPinsAppendOnly(basePins, newPins).slice().sort();
+    const pinIds = checkPinsAppendOnly(oldResultPins, nextResultPins).slice().sort();
     if (JSON.stringify(pinIds) !== JSON.stringify([...results].sort())) throw new Error('PUBLISH_PIN_SET_MISMATCH');
     // Each new pin must bind the staged result file it points at.
     for (const id of results) {
@@ -650,6 +726,7 @@ function applyStandings({ data, reason }, now) {
 async function main() {
   const { values } = parseArgs({ options: {
     'check-pins': { type: 'string', multiple: true },
+    'check-analysis-pins': { type: 'boolean' }, 'pin-base': { type: 'string' },
     step: { type: 'string' }, date: { type: 'string', multiple: true }, write: { type: 'boolean' },
     report: { type: 'string' }, 'diagnostic-without-pregame': { type: 'boolean' },
     recheck: { type: 'string', multiple: true },
@@ -657,6 +734,21 @@ async function main() {
     'pending-standings': { type: 'boolean' },
     'allow-before-start': { type: 'boolean' }, 'backfill-w2': { type: 'boolean' }, 'check-publish': { type: 'string' }, 'publish-base': { type: 'string' }
   } });
+  if (values['check-analysis-pins']) {
+    const text = fs.readFileSync(path.join(siteRoot, pinPath), 'utf8');
+    if (values['pin-base']) {
+      const base = values['pin-base'];
+      if (!/^[0-9a-f]{40}$/.test(base)) throw new Error('PIN_BASE_INVALID');
+      const { execFileSync } = require('node:child_process');
+      const previous = execFileSync('git', ['show', base + ':site/' + pinPath], { encoding: 'utf8' });
+      checkPregamePinsAppendOnly(previous, text);
+    }
+    const dir = path.join(siteRoot, 'data/analysis');
+    const files = fs.readdirSync(dir).filter(file => /^\d{10}\.json$/.test(file));
+    checkPregamePins(text, Object.fromEntries(files.map(file => [file.slice(0, -5), readJson('data/analysis/' + file)])));
+    console.log('Frozen pregame analysis pins verified');
+    return;
+  }
   if (values['check-publish']) {
     // Run on the publish job against the staged index (git apply --index), base = origin/main.
     const { execFileSync } = require('node:child_process');
@@ -762,4 +854,4 @@ if (require.main === module) {
   // One printable-ASCII line only: source text inside an error can never start a runner command (::...).
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + String(err && err.message).replace(/[^\x20-\x7E]/g, '?').replace(/::/g, ': :').slice(0, 500)); process.exitCode = 1; });
 }
-module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
+module.exports = { useSiteRoot, pregameDigest, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };

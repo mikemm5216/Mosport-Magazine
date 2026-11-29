@@ -180,7 +180,7 @@ jobs:
           if [ "$ENABLED" = all ]; then
             allowed='^(site/data/(schedules|analysis)/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/data/nba-standings\.json|site/js/data/result-pins\.js)$'
           else
-            allowed='^site/data/(schedules|analysis)/[0-9]{10}\.json$'
+            allowed='^(site/data/(schedules|analysis)/[0-9]{10}\.json|site/js/data/result-pins\.js)$'
           fi
           tree=$(git status --porcelain --no-renames --untracked-files=all)
           bad=$(printf '%s\n' "$tree" | cut -c4- | sed '/^$/d' | { grep -Ev "$allowed" || [ $? = 1 ]; })

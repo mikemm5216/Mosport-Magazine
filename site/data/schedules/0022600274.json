@@ -23,5 +23,9 @@
     "verificationState": "CONFIRMED",
     "demo": false
   },
-  "contextSnapshot": null
+  "contextSnapshot": null,
+  "provenance": {
+    "url": "https://github.com/mikemm5216/Mosport-NBA/issues/176#issuecomment-7059004271",
+    "createdAt": "2026-11-21T07:03:25Z"
+  }
 }
