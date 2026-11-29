@@ -413,8 +413,15 @@ function officialGate(catalog, teams) {
      js/data/public-analysis.js from its kind and the game (a recorded URL the builder would not produce
      withholds the file); sentences are re-rendered by DATA's renderPregameSentences;
    - postgame: receipt, sources, facts and predictionCheck from the verified result, the official box and
-     DATA's postgameFacts; sentences from renderPostgameSentences; only generatedAt is taken from the input;
+     DATA's postgameFacts; sentences from renderPostgameSentences; generatedAt from the verified sources;
    - the canonical hash of the rebuilt object must equal the input's, or the file is withheld whole.
+   Codex re-review 4 BLOCK 7255780997 / WORLD re-check 3 7255783681:
+   - the public manifest carries only fixed reason codes (PUBLIC_REASONS); diff paths, input keys, values
+     and odd file names go to the local build log (stderr) only;
+   - pin presence mirrors DATA's checkPregamePins: a committed pin with pregame null is PREGAME_PIN_MISSING,
+     a non-matching pregame is PREGAME_NOT_PINNED (digest by DATA's exported pregameDigest);
+   - postgame.generatedAt is never taken from the input: the input value must be a valid instant, and the
+     published value is the latest observedAt of the rebuilt verified sources (rendered as "Data observed").
    The rebuilt object (not the input bytes) is what ships. The owner edition is never read here. */
 function loadPregamePins() {
   const vm = require('node:vm');
@@ -422,6 +429,14 @@ function loadPregamePins() {
   vm.runInNewContext(fs.readFileSync(path.join(sourceRoot, 'js/data/result-pins.js'), 'utf8'), sandbox, { timeout: 1000 });
   return { ...(sandbox.window.MOSPORT_PREGAME_PINS || {}) };
 }
+const PUBLIC_REASONS = new Set(['NOT_AN_ANALYSIS_FILE', 'NOT_REGULAR_FILE', 'JSON', 'SHAPE', 'EDITORIAL_NOT_PUBLIC',
+  'GAME_MISMATCH', 'PREGAME_NOT_PINNED', 'PREGAME_PIN_MISSING', 'FINAL_OR_BOX_MISSING', 'SOURCE_URL_NOT_BUILT', 'NOT_REBUILDABLE',
+  'AUTHORITY', 'EMPTY', 'GAME_ID', 'NO_CLOCK', 'ORIGIN', 'SCHEMA', 'TEAMS', 'TIPOFF',
+  'POSTGAME_CHECK', 'POSTGAME_CHECK_BASELINE', 'POSTGAME_CHECK_WITHOUT_PREDICTION', 'POSTGAME_DIFFERENTIALS', 'POSTGAME_FACTS',
+  'POSTGAME_FINAL', 'POSTGAME_FROM_THE_FUTURE', 'POSTGAME_LEAD', 'POSTGAME_QUARTER', 'POSTGAME_RECEIPT', 'POSTGAME_SENTENCE',
+  'POSTGAME_SHAPE', 'POSTGAME_SOURCES', 'POSTGAME_TIME', 'PREGAME_FACTS', 'PREGAME_FROM_THE_FUTURE', 'PREGAME_NOT_BEFORE_TIPOFF',
+  'PREGAME_PREDICTION', 'PREGAME_SENTENCE', 'PREGAME_SHAPE', 'PREGAME_SOURCES', 'PREGAME_TIME', 'PREGAME_VENUE']);
+const publicReason = code => (PUBLIC_REASONS.has(code) ? code : 'NOT_PUBLISHABLE');
 function firstDifference(a, b, at = '') {
   if (Object.is(a, b)) return null;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return at || '(root)';
@@ -463,8 +478,12 @@ function rebuildAnalysis(raw, game, { final, box, pin, catalog, verifiedFinals }
     return o;
   }
   try {
+    // DATA's pin invariant (scripts/nba-daily-results.js checkPregamePins): a pinned game cannot drop its pregame.
+    if (raw.pregame === null && pin) return fail('PREGAME_PIN_MISSING');
     if (raw.pregame !== null) {
-      if (!pin || pin !== C.sha256(C.canonical({ ...raw, postgame: null }))) return fail('PREGAME_NOT_PINNED');
+      let digest = null;
+      try { digest = require('./nba-daily-results.js').pregameDigest(raw); } catch { /* not pinnable */ }
+      if (!pin || pin !== digest) return fail('PREGAME_NOT_PINNED');
       const P = raw.pregame;
       const facts = { away: teamFacts(P.facts && P.facts.away), home: teamFacts(P.facts && P.facts.home) };
       if (P.facts && P.facts.venue && typeof P.facts.venue.name === 'string' && typeof P.facts.venue.city === 'string')
@@ -488,24 +507,34 @@ function rebuildAnalysis(raw, game, { final, box, pin, catalog, verifiedFinals }
       const sources = [src(boxSrc)];
       const espn = final.confirmations && final.confirmations.espn;
       if (espn && espn.url) sources.push(src({ label: 'ESPN scoreboard', url: espn.url, observedAt: espn.observedAt }));
-      const block = { generatedAt: String(raw.postgame && raw.postgame.generatedAt), receiptRef: final.receiptRef, sources,
+      // The input's generatedAt is never published; it only has to be a valid instant after tip-off.
+      const given = raw.postgame && typeof raw.postgame.generatedAt === 'string' ? Date.parse(raw.postgame.generatedAt) : NaN;
+      const iso = Number.isFinite(given) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(raw.postgame.generatedAt);
+      if (!iso || new Date(given).toISOString().slice(0, 19) !== raw.postgame.generatedAt.slice(0, 19) || !(given > Date.parse(game.tipoff)))
+        return fail('POSTGAME_TIME');
+      const observed = new Date(Math.max(...sources.map(s => Date.parse(s.observedAt)))).toISOString();
+      const block = { generatedAt: observed, receiptRef: final.receiptRef, sources,
         ...T.postgameFacts(box, final, env.pregame) };
       env.postgame = { ...block, sentences: T.renderPostgameSentences({ ...block, away: game.away, home: game.home }) };
     }
   } catch (e) { return fail(e.code || 'NOT_REBUILDABLE'); }
-  const diff = firstDifference(JSON.parse(C.canonical(env)), JSON.parse(C.canonical(raw)));
-  if (diff) return fail('NOT_REBUILDABLE: ' + diff);
+  const given = JSON.parse(C.canonical(raw));
+  if (given.postgame && env.postgame) given.postgame.generatedAt = env.postgame.generatedAt; // replaced, never compared
+  const diff = firstDifference(JSON.parse(C.canonical(env)), given);
+  if (diff) return { reason: 'NOT_REBUILDABLE', detail: diff }; // detail stays in the local build log
   return { doc: env };
 }
-function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { pregamePins = loadPregamePins(), catalog } = {}) {
+function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { pregamePins = loadPregamePins(), catalog, log = null } = {}) {
   const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
   catalog = catalog || JSON.parse(read('data/nba-season-2026-27.json'));
   const files = new Map(), index = {}, withheld = {};
   if (!fs.existsSync(dir)) return { files, index, withheld };
   const opts = { now, isTeam: code => teams.has(code) };
+  let other = 0;
   for (const name of fs.readdirSync(dir).sort()) {
     const m = /^(\d{10})\.json$/.exec(name);
-    if (!m) { withheld[name] = 'NOT_AN_ANALYSIS_FILE'; continue; }
+    // An arbitrary file name is input text: it never reaches the public manifest.
+    if (!m) { withheld['other-file-' + (++other)] = 'NOT_AN_ANALYSIS_FILE'; continue; }
     const id = m[1], p = path.join(dir, name);
     const stat = fs.lstatSync(p);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024) { withheld[name] = 'NOT_REGULAR_FILE'; continue; }
@@ -517,17 +546,21 @@ function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { 
     if (raw.nbaGameId !== id || !game) { withheld[name] = 'GAME_MISMATCH'; continue; }
     if (!('pregame' in raw) || !('postgame' in raw)) { withheld[name] = 'SHAPE'; continue; }
     const out = rebuildAnalysis(raw, game, { final: verifiedFinals.get(id), box: gameBoxes[id], pin: pregamePins[id], catalog, verifiedFinals });
-    if (!out.doc) { withheld[name] = out.reason; continue; }
+    if (!out.doc) {
+      withheld[name] = publicReason(out.reason);
+      if (out.detail && log) log('public analysis ' + name + ' withheld ' + out.reason + ' at ' + JSON.stringify(out.detail));
+      continue;
+    }
     // The rebuilt object must also pass every public check (timing, wording, links).
     const v = PA.validate(out.doc, opts);
     const problems = [...v.envelope, ...v.pregame, ...v.postgame];
-    if (problems.length) { withheld[name] = problems[0].code; continue; }
+    if (problems.length) { withheld[name] = publicReason(problems[0].code); continue; }
     files.set('data/analysis/' + name, Buffer.from(JSON.stringify(out.doc, null, 2) + '\n'));
     index[id] = { pregame: out.doc.pregame !== null, postgame: out.doc.postgame !== null };
   }
   return { files, index, withheld };
 }
-function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null } = {}) {
+function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, log = null } = {}) {
   const destination = path.resolve(outDir);
   if (destination === sourceRoot || destination === root || destination.startsWith(sourceRoot+path.sep))
     throw Error('UNSAFE_OUTPUT');
@@ -544,7 +577,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const releasedGames = new Map([...editions, ...season.seasonEditions].map(e => [e.id, e]));
   const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
     new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes,
-    { pregamePins: pregamePins || loadPregamePins() }) : { files: new Map(), index: null, withheld: {} };
+    { pregamePins: pregamePins || loadPregamePins(), log }) : { files: new Map(), index: null, withheld: {} };
   const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output
@@ -606,7 +639,7 @@ if (require.main === module) {
     });
     if (positionals.length > 1) throw Error('EXPECTED_ONE_OUTPUT_DIRECTORY');
     const out = positionals[0] || path.join(root, 'dist-public');
-    const x = build(out, { readerV3Home: values['reader-v3-home'],
+    const x = build(out, { readerV3Home: values['reader-v3-home'], log: line => console.error(line),
       ...(values['analysis-dir'] ? { analysisDir: path.resolve(values['analysis-dir']) } : {}) });
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }

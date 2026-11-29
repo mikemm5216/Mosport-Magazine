@@ -168,7 +168,7 @@
       })) + '</section>' : '';
     return '<article class="pa-review" id="analysis-review" aria-labelledby="pa-rv-h"><header class="pa-card pa-review-head"><div class="rv-top">' + mark(c, vm.away, 'md') + mark(c, vm.home, 'md') +
       '<p class="rv-codes">' + c.esc(vm.away) + ' @ ' + c.esc(vm.home) + '</p></div><p class="pa-kicker">' + tr(c, 'MOSPORT postgame review', 'MOSPORT 賽後檢討') + '</p>' +
-      '<h2 id="pa-rv-h">' + finalLine(c, vm) + '</h2><p class="pa-meta">' + c.T('final') + ' · ' + tr(c, 'Written ', '產生於 ') + time(c, post.generatedAt) + '</p>' +
+      '<h2 id="pa-rv-h">' + finalLine(c, vm) + '</h2><p class="pa-meta">' + c.T('final') + ' · ' + tr(c, 'Data observed ', '數據擷取 ') + time(c, post.generatedAt) + '</p>' +
       (facts.length ? '<dl class="pa-dl">' + facts.join('') + '</dl>' : '') + lines(c, post.sentences, 'pa-post-lines') + '</header>' +
       diffs + checkBlock(c, vm) + (links || '') +
       '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources, vm) + '</footer></article>';

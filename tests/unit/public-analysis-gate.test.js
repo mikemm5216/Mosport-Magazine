@@ -33,8 +33,62 @@ test('rebuild: all 17 real files are reproduced exactly from fixed code and veri
   const out = analysisGate(games, finals, teams, NOW, dir, boxes, { pregamePins: loadPregamePins(), catalog });
   assert.equal(out.files.size, 17);
   assert.deepEqual(out.withheld, {});
-  for (const [rel, bytes] of out.files)
-    assert.equal(C.canonical(JSON.parse(bytes)), C.canonical(JSON.parse(fs.readFileSync(path.join(dir, path.basename(rel))))), rel);
+  for (const [rel, bytes] of out.files) {
+    const shipped = JSON.parse(bytes), input = JSON.parse(fs.readFileSync(path.join(dir, path.basename(rel))));
+    // generatedAt is never copied from the input: it is the latest observedAt of the verified sources.
+    if (input.postgame) {
+      assert.equal(shipped.postgame.generatedAt, new Date(Math.max(...shipped.postgame.sources.map(s => Date.parse(s.observedAt)))).toISOString(), rel);
+      input.postgame.generatedAt = shipped.postgame.generatedAt;
+    }
+    assert.equal(C.canonical(shipped), C.canonical(input), rel);
+  }
+});
+
+const T = require('../../scripts/nba-analysis.js');
+const PROSE_KEY = 'Philadelphia has an 80 in 100 shot at winning.';
+/* Re-generate the postgame block with DATA's own functions after a pregame edit (Codex probe 2, re-review 4). */
+function regeneratePostgame(r) {
+  const block = { generatedAt: r.postgame.generatedAt, receiptRef: r.postgame.receiptRef, sources: r.postgame.sources,
+    ...T.postgameFacts(boxes[r.nbaGameId], finals.get(r.nbaGameId), r.pregame) };
+  r.postgame = { ...block, sentences: T.renderPostgameSentences({ ...block, away: r.away, home: r.home }) };
+}
+
+test('pin presence (re-review 4 #2): a committed pin with pregame nulled is withheld, even with the postgame regenerated', () => {
+  const raw = fx('real-0022600274.json');
+  raw.pregame = null; regeneratePostgame(raw);
+  assert.equal(raw.postgame.predictionCheck.status, 'NO_PREGAME_PREDICTION');
+  let out = gate({ '0022600274.json': raw });
+  assert.equal(out.withheld['0022600274.json'], 'PREGAME_PIN_MISSING');
+  assert.equal(out.files.size, 0);
+  // A regenerated, non-matching pregame (away wins +1) is not pinned.
+  const edited = fx('real-0022600274.json');
+  edited.pregame.facts.away.wins += 1;
+  if (edited.pregame.researchPrediction.inputs.away) edited.pregame.researchPrediction.inputs.away.wins += 1;
+  edited.pregame.sentences = T.renderPregameSentences({ ...edited.pregame, away: edited.away, home: edited.home });
+  regeneratePostgame(edited);
+  out = gate({ '0022600274.json': edited });
+  assert.equal(out.withheld['0022600274.json'], 'PREGAME_NOT_PINNED');
+});
+
+test('generatedAt (re-review 4 #3): a changed input generatedAt does not change the published JSON', () => {
+  const clean = gate({ '0022600301.json': fx('real-0022600301.json') });
+  const moved = fx('real-0022600301.json'); moved.postgame.generatedAt = '2026-11-29T09:00:00.000Z';
+  const out = gate({ '0022600301.json': moved });
+  assert.deepEqual(out.withheld, {});
+  assert.equal(out.files.get('data/analysis/0022600301.json').toString(), clean.files.get('data/analysis/0022600301.json').toString());
+  assert.ok(!out.files.get('data/analysis/0022600301.json').toString().includes('2026-11-29T09:00:00'));
+});
+
+test('manifest reasons are fixed codes (re-review 4 #1): unknown key and value text never reach the reason or a file name key', () => {
+  const key = fx('real-0022600301.json'); key.postgame[PROSE_KEY] = true;
+  const value = fx('real-0022600301.json'); value.postgame.note = PROSE;
+  const logged = [];
+  const out = withDir({ '0022600301.json': key, '0022600300.json': Object.assign(fx('postgame-only-0022600300.json'), { [PROSE_KEY]: PROSE }),
+    [PROSE_KEY + '.json']: value }, d => analysisGate(games, finals, teams, NOW, d, boxes, { pregamePins: loadPregamePins(), catalog, log: l => logged.push(l) }));
+  const text = JSON.stringify(out.withheld);
+  assert.ok(!/80 in 100|coach was fired|Philadelphia|note/.test(text), text);
+  for (const reason of Object.values(out.withheld)) assert.match(reason, /^[A-Z][A-Z_]+$/);
+  assert.ok(logged.some(l => l.includes(PROSE_KEY)), 'detailed diff stays in the local log');
 });
 
 test('pregame: a live-shaped file from DATA pregameDocument publishes only with its committed pin; unknown or changed fields are withheld', () => {
@@ -45,10 +99,12 @@ test('pregame: a live-shaped file from DATA pregameDocument publishes only with 
   assert.equal(gate({ '0022600301.json': live }, {}).withheld['0022600301.json'], 'PREGAME_NOT_PINNED');
   // Pinned with an extra field: the whitelist drops it, so the rebuild differs and the file is withheld.
   const extra = fx('live-pregame-evidence-before-lock-0022600301.json'); extra.pregame.facts.away.note = PROSE;
-  assert.match(gate({ '0022600301.json': extra }, { '0022600301': pinOf(extra) }).withheld['0022600301.json'], /^NOT_REBUILDABLE: pregame\.facts\.away\.note$/);
+  assert.equal(gate({ '0022600301.json': extra }, { '0022600301': pinOf(extra) }).withheld['0022600301.json'], 'NOT_REBUILDABLE');
   // A pinned source URL the builder would not produce for this game and kind.
   const swapped = fx('live-pregame-evidence-before-lock-0022600301.json');
   swapped.pregame.sources[0].url = 'https://www.nba.com/game/mia-vs-nyk-0022600064';
+  // Keep the evidence equal to its source so DATA's pregameDigest accepts the block and the URL builder decides.
+  if (swapped.pregame.researchPrediction) swapped.pregame.researchPrediction.evidence = { ...swapped.pregame.sources[0] };
   assert.equal(gate({ '0022600301.json': swapped }, { '0022600301': pinOf(swapped) }).withheld['0022600301.json'], 'SOURCE_URL_NOT_BUILT');
   // A synthetic full fixture with its own pin rebuilds too (pregame + postgame from the verified box).
   const full = fx('full-0022600301.json');
@@ -92,7 +148,11 @@ const PROBES = [
   ['pinned pregame: evidence URL ?note=', '0274', r => { r.pregame.researchPrediction.evidence.url += '?note=' + encodeURIComponent(PROSE); }],
   ['pinned pregame: source URL to another record', '0274', r => { r.pregame.sources[0].url = 'https://github.com/mikemm5216/Mosport-NBA/issues/176#issuecomment-7064230903'; }],
   ['pinned pregame: extra field', '0274', r => { r.pregame.note = PROSE; }],
-  ['pinned pregame: sentence swap', '0274', r => { sw(r.pregame.sentences, 0, 1); }]
+  ['pinned pregame: sentence swap', '0274', r => { sw(r.pregame.sentences, 0, 1); }],
+  /* Codex re-review 4 7255780997 / WORLD re-check 3 7255783681. */
+  ['unknown postgame key with prose name', '0301', r => { r.postgame[PROSE_KEY] = true; }],
+  ['unknown postgame value with prose', '0301', r => { r.postgame.note = PROSE; }],
+  ['pinned pregame nulled, postgame regenerated', '0274', r => { r.pregame = null; regeneratePostgame(r); }]
 ];
 
 test('probes: every Codex mutation is withheld from the artifact and absent from the DOM; no prose, no foreign href', async () => {
@@ -112,8 +172,11 @@ test('probes: every Codex mutation is withheld from the artifact and absent from
       table.push({ name, id, reason, shipped: !!rec.files['data/analysis/' + id + '.json'] });
       // Published JSON: the mutated file is not in the artifact, and no artifact file carries the prose.
       assert.ok(reason && !table[i].shipped, name + ': withheld from the artifact');
-      for (const f of Object.keys(rec.files).filter(f => /\.(json|js)$/.test(f)))
-        assert.ok(!fs.readFileSync(path.join(root, 'p' + i, f), 'utf8').includes('coach was fired'), name + ' ' + f);
+      // Every shipped file and the public manifest itself carry no input canary.
+      for (const f of [...Object.keys(rec.files).filter(f => /\.(json|js|html|css|txt)$/.test(f)), 'public-release-manifest.json']) {
+        const body = fs.readFileSync(path.join(root, 'p' + i, f), 'utf8');
+        assert.ok(!/coach was fired|80 in 100 shot/.test(body), name + ' ' + f);
+      }
     });
     const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
     const server = http.createServer((req, res) => {
