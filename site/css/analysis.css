@@ -102,3 +102,13 @@ html[lang="zh-Hant"] .page-review .sheet-head h1 {font:900 42px/1.1 var(--f-cjk-
 @media(max-width:620px){.page-review .sheet-head h1{font-size:40px}.page-review .rv-article,.page-review .edition-article{padding-inline:14px}.page-review .pill{white-space:normal}}
 .page-review .rv-top mo-team-logo {--size:44px}
 .pa-review footer.pa-sources {background:none;color:var(--ink2)} /* not the Reader V3 site footer */
+
+/* Founder-approved original columns (EDITORIAL, allowlisted). Article layout, apart from the research card. */
+.pa-ed-group {display:grid;gap:16px;min-width:0;max-width:860px;width:100%;margin-inline:auto}
+.pa-ed h2 {font:700 27px/1.2 var(--f-cond);margin:4px 0 6px}
+.pa-ed p + p {margin-top:10px}
+.pa-ed p {line-height:1.65;overflow-wrap:anywhere}
+.pa-ed .pa-dek {font-weight:650}
+.pa-ed-desk {border-inline-start:4px solid var(--ink2)}
+.pa-ed-note {margin-top:-4px}
+@media(max-width:620px){.pa-ed h2{font-size:23px}}

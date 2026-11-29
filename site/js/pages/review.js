@@ -23,8 +23,9 @@ window.MOSPORT_PAGE = {
     if (pub && pub.postgame) {
       var back = '<p class="edition-index pa-links"><a class="pill" href="' + esc('reader-v3.html?' + new URLSearchParams({ lang: L, theme: c.theme, game: publicId }).toString()) + '">' +
         (pub.pregame ? (L === 'zh' ? '賽前看點與研究預測' : 'Pregame and research prediction') : esc(T('gameDetails'))) + ' <span aria-hidden="true">→</span></a></p>';
+      var ed = A.loadEditorial(publicId, function () { window.MOSPORT_APP.render(); });
       return c.readerNav('review') + '<main class="sheet">' + '<header class="sheet-head"><p class="kicker">MOSPORT</p><h1>' + T('reviewTitle') + '</h1></header>' +
-        A.postgameReview(c, pub, back) + '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
+        A.editorialPostgame(c, ed) + A.postgameReview(c, pub, back) + '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
     }
     if (R.status !== 'OK' && R.status !== 'SCHEDULE_ONLY') return c.readerNav('review') + '<main class="sheet">' + c.stateMessage(R) + '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
     var reviews = R.stories.filter(function (s) { return s.type === 'REVIEW' && s.approvalMode === 'HUMAN'; });

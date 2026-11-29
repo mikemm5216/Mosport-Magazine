@@ -311,9 +311,66 @@
     return { file: file, pregame: pre, postgame: post, problems: v.pregame.concat(v.postgame) };
   }
 
+  /* ---- Founder-approved EDITORIAL originals (mosport-b/public-editorial@1), separate from the template file.
+     The build publishes one only for a game in site/data/editorial-allowlist.json whose every article matches its
+     pinned sha256; the browser re-checks those digests from the build index. Text is shown as written, never edited.
+     A win probability or percent chance is refused outright (season W-L wording such as 勝率 / win rate is allowed). */
+  var EDITORIAL_SCHEMA = 'mosport-b/public-editorial@1';
+  var DESK_IDS = ['season-record', 'turnovers', 'second-chance'];
+  var EDITORIAL_FORBIDDEN = /[%％‰]|\bodds\b|\bwin(?:ning)?\s+(?:probabilit|chance)|\bchances?\s+(?:of|to)\s+win|\bprobability\s+of\s+winning|\bper\s*-?\s*cent\b|勝算|賠率|獲勝機率|贏球機率|勝出機率|致勝機率|\d+\s*成把握/i;
+  function editorialText(s, max) {
+    return typeof s === 'string' && s.trim().length > 0 && s.length <= max && !EDITORIAL_FORBIDDEN.test(s) && !EDITORIAL_FORBIDDEN.test(s.normalize('NFKC'));
+  }
+  function editorialCopy(x) {
+    return exact(x, ['title', 'body']) && editorialText(x.title, 300) && Array.isArray(x.body) && x.body.length > 0 && x.body.length <= 20 &&
+      x.body.every(function (p) { return editorialText(p, 3000); });
+  }
+  function editorialArticle(a, deskId, now) {
+    if (!exact(a, deskId ? ['id', 'zh', 'en'] : ['zh', 'en'], ['preparedAt'])) return false;
+    if (deskId && a.id !== deskId) return false;
+    if (own(a, 'preparedAt') && !(Number.isFinite(at(a.preparedAt)) && at(a.preparedAt) <= now)) return false;
+    return editorialCopy(a.zh) && editorialCopy(a.en);
+  }
+  function editorialDesks(list, now) {
+    return Array.isArray(list) && list.length === 3 && list.every(function (d, i) { return editorialArticle(d, DESK_IDS[i], now); });
+  }
+  /** [[key, article]] in display order, e.g. ['pregame.main', {...}], ['postgame.desks.turnovers', {...}]. */
+  function editorialArticles(raw) {
+    var e = raw.editorial, out = [];
+    if (e.pregame) { out.push(['pregame.main', e.pregame.main]); e.pregame.desks.forEach(function (d) { out.push(['pregame.desks.' + d.id, d]); }); }
+    if (e.postgame) { out.push(['postgame.overall', e.postgame.overall]); e.postgame.desks.forEach(function (d) { out.push(['postgame.desks.' + d.id, d]); }); }
+    return out;
+  }
+  /** Problems for an editorial file; [] when it may be considered (the allowlist and digests are checked by the caller). */
+  function validateEditorial(raw, opts) {
+    opts = opts || {};
+    var now = opts.now == null ? Date.now() : at(opts.now);
+    var bad = function (code) { return [{ code: code, path: 'editorial' }]; };
+    if (!Number.isFinite(now)) return bad('NO_CLOCK');
+    if (!exact(raw, ['schema', 'nbaGameId', 'editorial']) || raw.schema !== EDITORIAL_SCHEMA) return bad('EDITORIAL_SHAPE');
+    if (typeof raw.nbaGameId !== 'string' || !/^00[246]\d{7}$/.test(raw.nbaGameId)) return bad('GAME_ID');
+    var e = raw.editorial;
+    if (!exact(e, ['pregame', 'postgame']) || (e.pregame === null && e.postgame === null)) return bad('EDITORIAL_SHAPE');
+    if (e.pregame !== null && !(exact(e.pregame, ['main', 'desks']) && editorialArticle(e.pregame.main, null, now) && editorialDesks(e.pregame.desks, now))) return bad('EDITORIAL_PREGAME');
+    if (e.postgame !== null && !(exact(e.postgame, ['overall', 'desks']) && editorialArticle(e.postgame.overall, null, now) && editorialDesks(e.postgame.desks, now))) return bad('EDITORIAL_POSTGAME');
+    return [];
+  }
+  /** The editorial view, or null. digests: { key: sha256 } from the build index; every article must match. */
+  function editorialView(raw, digests, opts) {
+    if (validateEditorial(raw, opts).length || !digests || typeof digests !== 'object') return null;
+    var C = typeof module !== 'undefined' && module.exports ? require('../contracts/contracts.js') : root.MOSPORT_CONTRACTS;
+    var list = editorialArticles(raw);
+    if (list.length !== Object.keys(digests).length) return null;
+    for (var i = 0; i < list.length; i++) {
+      if (!own(digests, list[i][0]) || digests[list[i][0]] !== C.sha256(C.canonical(list[i][1]))) return null;
+    }
+    return clone(raw.editorial);
+  }
+
   var api = { SCHEMA: SCHEMA, AUTHORITY: AUTHORITY, STATS: STATS, FORBIDDEN: FORBIDDEN, PREGAME_MARGIN_MS: PREGAME_MARGIN_MS,
     validate: validate, view: view, publishable: publishable, safeUrl: safeUrl, sourceKind: sourceKind, builtUrl: builtUrl,
-    SOURCE_KINDS: SOURCE_KINDS, NBA_STANDINGS_URL: NBA_STANDINGS_URL, ESPN_STANDINGS_URL: ESPN_STANDINGS_URL, INTERNAL_RECORDS: INTERNAL_RECORDS, seasonRecordPick: seasonRecordPick };
+    SOURCE_KINDS: SOURCE_KINDS, NBA_STANDINGS_URL: NBA_STANDINGS_URL, ESPN_STANDINGS_URL: ESPN_STANDINGS_URL, INTERNAL_RECORDS: INTERNAL_RECORDS, seasonRecordPick: seasonRecordPick,
+    EDITORIAL_SCHEMA: EDITORIAL_SCHEMA, EDITORIAL_FORBIDDEN: EDITORIAL_FORBIDDEN, validateEditorial: validateEditorial, editorialArticles: editorialArticles, editorialView: editorialView };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_PUBLIC_ANALYSIS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
