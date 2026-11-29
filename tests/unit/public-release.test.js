@@ -93,7 +93,8 @@ test('M6 production build publishes only allowlisted files, exact source and tru
     assert.ok(!fs.readFileSync(path.join(__dirname,'../../site',file),'utf8').includes('_vercel/'),'prototype '+file);
   for(const rel of [...(fs.readFileSync(path.join(dest,'css/fonts.css'),'utf8')).matchAll(/url\('\.\.\/([^']+)'\)/g)].map(m=>m[1]))
     assert.ok(shipped.includes(rel),'font referenced by CSS missing '+rel);
-  assert.ok(!shipped.includes('site/data/schedules/0022600274.json'));
+  // Founder L2 2026-11-29 16:28 Asia/Taipei, Magazine #50 comment 7253143563.
+  assert.ok(shipped.includes('data/schedules/0022600274.json'));
 }));
 test('only pinned editorial team identities are copied, and removing approval restores fallback', () => {
   assert.throws(() => cleanRegistry(sourceRegistry, { ...publicTeamApproval, decision:'unrecorded' }), /TEAM_MARK_PUBLICATION_INVALID/);

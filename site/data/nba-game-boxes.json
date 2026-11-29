@@ -1184,5 +1184,84 @@
       "name": "Toyota Center",
       "city": "Houston"
     }
+  },
+  "0022600274": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600274",
+    "receiptRef": "MAG-AUTO-0022600274-R1",
+    "officialUrl": "https://www.nba.com/game/0022600274/box-score",
+    "observedAt": "2026-11-29T08:35:53.671Z",
+    "away": {
+      "team": "MIL",
+      "periods": [
+        30,
+        29,
+        33,
+        37
+      ],
+      "fieldGoals": [
+        48,
+        101
+      ],
+      "threePointers": [
+        16,
+        44
+      ],
+      "freeThrows": [
+        17,
+        18
+      ],
+      "rebounds": 49,
+      "assists": 25,
+      "record": {
+        "wins": 1,
+        "losses": 16
+      },
+      "steals": 3,
+      "blocks": 8,
+      "turnovers": 8,
+      "pointsOffTurnovers": 6,
+      "pointsInPaint": 62,
+      "fastBreakPoints": 22,
+      "biggestLead": 7
+    },
+    "home": {
+      "team": "PHI",
+      "periods": [
+        29,
+        31,
+        38,
+        34
+      ],
+      "fieldGoals": [
+        45,
+        88
+      ],
+      "threePointers": [
+        9,
+        28
+      ],
+      "freeThrows": [
+        33,
+        37
+      ],
+      "rebounds": 42,
+      "assists": 33,
+      "record": {
+        "wins": 14,
+        "losses": 3
+      },
+      "steals": 5,
+      "blocks": 4,
+      "turnovers": 4,
+      "pointsOffTurnovers": 14,
+      "pointsInPaint": 64,
+      "fastBreakPoints": 18,
+      "biggestLead": 13
+    },
+    "arena": {
+      "name": "Xfinity Mobile Arena",
+      "city": "Philadelphia"
+    }
   }
 }

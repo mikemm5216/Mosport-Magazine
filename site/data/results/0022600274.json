@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600274",
+  "espnGameId": "401910023",
+  "away": "MIL",
+  "home": "PHI",
+  "awayScore": 129,
+  "homeScore": 132,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/mil-vs-phi-0022600274",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-29T08:35:53.671Z",
+      "url": "https://www.nba.com/game/0022600274/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-29T08:35:55.069Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261121&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600274-R1"
+}
