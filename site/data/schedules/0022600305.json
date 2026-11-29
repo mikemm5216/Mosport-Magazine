@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-11-29T20:30:00Z",
+  "game": {
+    "gameId": "0022600305",
+    "away": "MIA",
+    "home": "CLE",
+    "status": "SCHEDULED",
+    "tipoff": "2026-11-29T20:30:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600305-20261129T125956",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/mia-vs-cle-0022600305",
+    "publisher": "NBA",
+    "observedAt": "2026-11-29T12:59:56.436Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "416a0ad7d7ece1807fc869d8ab5d03e86ab179b1d5c9b12ecbc0c1e00acf652f",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-11-29T22:00:00Z",
+  "game": {
+    "gameId": "0022600304",
+    "away": "PHX",
+    "home": "UTA",
+    "status": "SCHEDULED",
+    "tipoff": "2026-11-29T22:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600304-20261129T130017",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/phx-vs-uta-0022600304",
+    "publisher": "NBA",
+    "observedAt": "2026-11-29T13:00:17.585Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "4affcba81da2c9864f73e597bcba9a18850ecca9bb4eccc6b56f46c9f9c7720a",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

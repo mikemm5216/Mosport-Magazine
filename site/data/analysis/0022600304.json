@@ -1,0 +1,132 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600304",
+  "away": "PHX",
+  "home": "UTA",
+  "tipoffAt": "2026-11-29T22:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-11-29T13:00:17.587Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phx-vs-uta-0022600304",
+        "observedAt": "2026-11-29T13:00:17.585Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-29T12:59:56.515Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/games?date=2026-11-27",
+        "observedAt": "2026-11-28T06:02:09.522Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600070/box-score",
+        "observedAt": "2026-11-29T06:12:31.572Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600072/box-score",
+        "observedAt": "2026-11-29T06:12:32.070Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 9,
+        "losses": 9,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 3,
+        "losses": 17,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Delta Center",
+        "city": "Salt Lake City"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "PHX",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 9,
+          "losses": 9
+        },
+        "home": {
+          "wins": 3,
+          "losses": 17
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "UTA"
+      },
+      "lockedAt": "2026-11-29T13:00:17.587Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phx-vs-uta-0022600304",
+        "observedAt": "2026-11-29T13:00:17.585Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "PHX season record: 9 wins, 9 losses.",
+        "zh": "PHX 本季戰績為 9 勝 9 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "PHX plays 2 calendar days after its previous game.",
+        "zh": "PHX 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "UTA season record: 3 wins, 17 losses.",
+        "zh": "UTA 本季戰績為 3 勝 17 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "UTA plays 2 calendar days after its previous game.",
+        "zh": "UTA 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Delta Center, Salt Lake City.",
+        "zh": "場館：Salt Lake City，Delta Center。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}
