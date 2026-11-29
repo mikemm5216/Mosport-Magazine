@@ -11,7 +11,7 @@ const { build, analysisGate, ALLOW, PUBLIC_ANALYSIS } = require('../../scripts/b
 
 const DIR = path.join(__dirname, '../fixtures/public-analysis');
 const fx = name => { const raw = JSON.parse(fs.readFileSync(path.join(DIR, name))); delete raw._fixture; return raw; };
-const NOW = '2026-11-29T08:00:00Z';
+const NOW = '2026-11-29T12:00:00Z';
 const TEAMS = new Set(Object.keys(require('../../site/data/asset-registry.json').teamLogos.entries));
 const opts = { now: NOW, isTeam: c => TEAMS.has(c) };
 const v = raw => PA.validate(raw, opts);
@@ -226,3 +226,39 @@ test('build: the switch off ships no analysis file and a null index; on, the fil
     assert.match(fs.readFileSync(path.join(tmp, 'off/js/production-config.js'), 'utf8'), /publicAnalysis: null/);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }));
+
+/* Regression: real DATA PR #58 (5ada52f) files that the first validator wrongly refused. */
+test('real 0274: a lock published later (lockedAt <= evidence.observedAt <= frozenAt < tip) passes, sparse facts render as records only', () => {
+  const raw = fx('real-0022600274.json');
+  assert.ok(clean(v(raw)));
+  const vm = PA.view(raw, opts);
+  assert.deepEqual(vm.pregame.facts.away, { wins: 1, losses: 15 });
+  assert.equal(vm.pregame.facts.venue, null);
+  assert.equal(vm.pregame.prediction.pick, 'PHI');
+  assert.equal(vm.postgame.check.status, 'HIT');
+  const ordering = (mutate, ok) => { const r = fx('real-0022600274.json'); mutate(r.pregame); assert.equal(clean(v(r)), ok); };
+  ordering(p => { p.researchPrediction.evidence.observedAt = '2026-11-21T06:55:24.000Z'; p.sources[0].observedAt = '2026-11-21T06:55:24.000Z'; }, false); // evidence before lock
+  ordering(p => { p.researchPrediction.evidence.observedAt = '2026-11-21T07:03:26Z'; }, false); // evidence after freeze
+  ordering(p => { p.researchPrediction.lockedAt = '2026-11-21T07:03:26Z'; }, false); // lock after freeze
+  ordering(p => { p.researchPrediction.evidence.observedAt = p.researchPrediction.lockedAt; }, true); // equal is allowed
+  ordering(p => { p.frozenAt = '2026-11-21T17:50:01Z'; }, false); // inside the 10-minute capture margin (tip 18:00Z)
+  ordering(p => { p.frozenAt = '2026-11-21T17:50:00Z'; }, true);
+});
+
+test('real 0064: the original pinned NBA-<id>-R1 receipt is accepted as is; other forms are not', () => {
+  const raw = fx('real-0022600064.json');
+  assert.equal(raw.postgame.receiptRef, 'NBA-0022600064-R1');
+  assert.ok(clean(v(raw)));
+  for (const ref of ['NBA-0022600068-R1', 'MAG-0022600064-R1', 'NBA-0022600064', 'nba-0022600064-R1', 'XNBA-0022600064-R1'])
+    { const r = fx('real-0022600064.json'); r.postgame.receiptRef = ref; assert.equal(v(r).postgame[0]?.code, 'POSTGAME_RECEIPT', ref); }
+  // The build still requires the receipt to equal the verified result's receiptRef.
+  withDir({ '0022600064.json': fx('real-0022600064.json') }, d => {
+    const result = require('../../site/data/results/0022600064.json');
+    assert.equal(result.receiptRef, 'NBA-0022600064-R1');
+    const ok = analysisGate(games, new Map([['0022600064', result]]), teams, NOW, d);
+    assert.deepEqual(ok.index, { '0022600064': { pregame: false, postgame: true } });
+    const other = analysisGate(games, new Map([['0022600064', { ...result, receiptRef: 'MAG-AUTO-0022600064-R1' }]]), teams, NOW, d);
+    assert.equal(other.files.size, 0);
+    assert.equal(other.withheld['0022600064.json#postgame'], 'FINAL_MISMATCH');
+  });
+});

@@ -111,9 +111,11 @@
     if (!exact(p, ['label', 'rule', 'pick', 'abstainReason', 'inputs', 'baseline', 'lockedAt', 'evidence'])) return false;
     if (!exact(p.label, ['en', 'zh']) || p.label.en !== 'Research prediction' || p.label.zh !== '研究預測') return false;
     if (p.rule !== 'season-record@1') return false;
+    /* Contract addendum (16:55): lockedAt <= evidence.observedAt <= frozenAt < tipoffAt. The evidence
+       may be the later public record of an earlier lock (e.g. an NBA #176 comment). */
     var lock = at(p.lockedAt);
     if (!Number.isFinite(lock) || !(lock < tip) || lock > notAfter) return false;
-    if (!source(p.evidence, lock)) return false;
+    if (!source(p.evidence, notAfter) || at(p.evidence.observedAt) < lock) return false;
     if (!exact(p.inputs, ['away', 'home'])) return false;
     var ins = p.inputs;
     if (!['away', 'home'].every(function (side) { return ins[side] === null || wl(ins[side]); })) return false;
@@ -152,7 +154,10 @@
     var made = at(b.generatedAt);
     if (!Number.isFinite(made) || !(made > tip)) return bad('POSTGAME_TIME');
     if (made > now) return bad('POSTGAME_FROM_THE_FUTURE');
-    if (typeof b.receiptRef !== 'string' || !/^MAG-AUTO-\d{10}-R\d{1,3}$/.test(b.receiptRef) || b.receiptRef.indexOf(raw.nbaGameId) !== 9) return bad('POSTGAME_RECEIPT');
+    /* The original pinned receipt id of site/data/results/<id>.json, either form; never rewritten.
+       The build also requires it to equal that result's receiptRef. */
+    var receipt = typeof b.receiptRef === 'string' && /^(MAG-AUTO|NBA)-(\d{10})-R\d{1,3}$/.exec(b.receiptRef);
+    if (!receipt || receipt[2] !== raw.nbaGameId) return bad('POSTGAME_RECEIPT');
     if (!sources(b.sources, made)) return bad('POSTGAME_SOURCES');
     var f = b.facts;
     if (!exact(f, ['final', 'decisiveQuarter', 'biggestLead', 'differentials'])) return bad('POSTGAME_FACTS');
