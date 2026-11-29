@@ -1,4 +1,4 @@
-/* Public analysis in a browser: Reader V3 match view, review.html?game=, Today chips.
+/* Public analysis in a browser: Reader V3 match view, review.html?game=, Game Day cards.
    A throw-away production build with test fixtures (tests/fixtures/public-analysis) passed
    through --analysis-dir; site/data/analysis/ is never written. */
 'use strict';
@@ -57,6 +57,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(),
         ['Record', 'Conference rank', 'Games back', 'Streak', 'Last 10', 'Home', 'Road', 'Rest days', 'Back-to-back']);
       assert.equal(await page.locator('#pa-pre-lines li').count(), fx('full-0022600301.json').pregame.sentences.length);
+      assert.equal(await page.locator('#pa-pre-lines svg.card-icon').count(), 0);
       assert.match(await page.locator('#analysis-postgame-entry').innerText(), /Rockets 131–93 76ers[\s\S]*Miss/);
       assert.match(await page.locator('#analysis-postgame-entry a').getAttribute('href'), /^review\.html\?.*game=0022600301/);
       // The research card is its own aside, apart from team stats; no percent anywhere in analysis.
@@ -107,12 +108,115 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(), ['Record']);
       assert.ok(await noOverflow(page));
 
-      // Today: chips only on games with blocks.
-      await page.goto(base + 'reader-v3.html' + q('en') + '&date=2026-11-29', { waitUntil: 'networkidle' });
-      await page.locator('.cards .card').first().waitFor();
-      assert.deepEqual(await page.locator('.cards a[href*="0022600301"] .pa-chip').allTextContents(), ['Preview', 'Review']);
-      assert.deepEqual(await page.locator('.cards a[href*="0022600300"] .pa-chip').allTextContents(), ['Review']);
-      assert.equal(await page.locator('.cards a[href*="0022600297"] .pa-chip').count(), 0);
+      const card = id => page.locator('.cards [data-game="' + id + '"]');
+      const toggle = id => card(id).getByRole('button');
+      const list = (lang, date) => page.goto(base + 'reader-v3.html' + q(lang) + '&date=' + date, { waitUntil: 'networkidle' });
+      const assertIcon = async (parent, type) => {
+        const icon = parent.locator('svg[data-icon="' + type + '"]');
+        assert.equal(await icon.count(), 1, type);
+        assert.equal(await icon.getAttribute('aria-hidden'), 'true');
+        assert.equal(await icon.locator('title').count(), 0);
+        assert.equal(await icon.getAttribute('stroke'), 'currentColor');
+        assert.equal(await icon.getAttribute('stroke-width'), '2');
+        assert.equal(await icon.getAttribute('stroke-linecap'), 'round');
+        assert.equal(await icon.getAttribute('stroke-linejoin'), 'round');
+        return icon;
+      };
+      const sentence = (gameCard, id) => gameCard.locator('.pa-lines li[data-sentence="' + id + '"]');
+      const full = fx('full-0022600301.json');
+      await list('en', '2026-11-29');
+      const missed = card('0022600301');
+      assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport: 76ers · Miss');
+      await assertIcon(missed.locator('.card-pick'), 'target');
+      const missIcon = await assertIcon(missed.locator('.card-pick'), 'miss');
+      assert.equal(await missIcon.evaluate(el => getComputedStyle(el).color), theme === 'dark' ? 'rgb(236, 145, 149)' : 'rgb(155, 28, 34)');
+      await assertIcon(missed.locator('.card-meta b'), 'flag');
+      assert.equal(await page.locator('.lead .card-icon, .side .card-icon, .rail .card-icon').count(), 0);
+      assert.equal(await missed.locator('.card-hook').count(), 0);
+      assert.equal(await toggle('0022600301').getAttribute('aria-expanded'), 'false');
+      assert.equal(await missed.getByRole('link').count(), 0);
+      const listUrl = page.url();
+      await toggle('0022600301').click();
+      assert.equal(page.url(), listUrl);
+      assert.equal(await toggle('0022600301').getAttribute('aria-expanded'), 'true');
+      assert.deepEqual(await missed.locator('.pa-lines li').allTextContents(),
+        [...full.pregame.sentences, ...full.postgame.sentences].map(line => line.en));
+      for (const [id, type] of [['away-record', 'record'], ['away-rest', 'rest'], ['venue', 'venue'],
+        ['final', 'score'], ['decisive-quarter', 'quarter'], ['biggest-lead', 'lead'], ['assists', 'assists']]) {
+        await assertIcon(sentence(missed, id), type);
+      }
+      for (const id of ['away-rank', 'away-streak', 'away-last-ten', 'fast-break-points', 'points-in-paint']) {
+        assert.equal(await sentence(missed, id).count(), 1);
+        assert.equal(await sentence(missed, id).locator('svg').count(), 0);
+        assert.equal(await sentence(missed, id).locator('.card-line-dot[aria-hidden="true"]').count(), 1);
+      }
+      const rows = await missed.locator('.pa-lines li').evaluateAll(items => items.map(li => {
+        const style = getComputedStyle(li);
+        const marker = li.firstElementChild;
+        const text = li.lastElementChild;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return {
+          id: li.dataset.sentence,
+          markerVisible: marker.getBoundingClientRect().width > 0,
+          columns: style.gridTemplateColumns.split(' '),
+          listStyle: style.listStyleType,
+          textStarts: Array.from(range.getClientRects(), rect => rect.left)
+        };
+      }));
+      const textStart = rows[0].textStarts[0];
+      const markerWidth = rows[0].columns[0];
+      assert.ok(parseFloat(markerWidth) > 0);
+      for (const row of rows) {
+        assert.equal(row.listStyle, 'none', row.id);
+        assert.equal(row.columns.length, 2, row.id);
+        assert.equal(row.columns[0], markerWidth, row.id);
+        assert.ok(row.markerVisible && row.textStarts.length > 0, row.id);
+        assert.ok(row.textStarts.every(left => Math.abs(left - textStart) < 1), row.id);
+      }
+      const cta = missed.getByRole('link', { name: 'Read the full analysis →', exact: true });
+      assert.match(await cta.getAttribute('href'), /^reader-v3\.html\?.*game=0022600301/);
+      await assertIcon(cta, 'article');
+      assert.ok(await noOverflow(page));
+      await toggle('0022600301').press('Enter');
+      assert.equal(await toggle('0022600301').getAttribute('aria-expanded'), 'false');
+      assert.equal(await missed.getByRole('link').count(), 0);
+
+      await list('zh', '2026-11-29');
+      assert.equal(await page.locator('.card-legend').innerText(), 'Mosport 依固定賽前規則選邊，點開比賽看依據與賽後檢討。');
+      assert.doesNotMatch(await page.locator('.board-main').textContent(), /研究預測/);
+      assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport：76人 · 未命中');
+      for (const [id, status] of [['0022600300', '無賽前選隊'], ['0022600299', '棄權'], ['0022600297', null]]) {
+        assert.equal(await card(id).locator('.card-pick').count(), 0);
+        await toggle(id).press('Space');
+        assert.deepEqual(await card(id).locator('.card-pick-status').allTextContents(), status ? [status] : []);
+        assert.equal(await card(id).locator('svg[data-icon="hit"], svg[data-icon="miss"]').count(), 0);
+      }
+      assert.equal(await card('0022600300').locator('[id^="card-pre-"]').count(), 0);
+      assert.equal(await card('0022600297').locator('.pa-lines').count(), 0);
+
+      await page.clock.setFixedTime(new Date('2026-11-29T09:00:00Z'));
+      await list('zh', '2026-11-22');
+      const real = card('0022600274');
+      assert.equal(await real.locator('.card-hook').innerText(), 'Ware 補進了那一球，公鹿為什麼還是差三分？');
+      assert.equal(await real.locator('.card-pick').innerText(), 'Mosport：76人 · 命中');
+      const hitIcon = await assertIcon(real.locator('.card-pick'), 'hit');
+      assert.equal(await hitIcon.evaluate(el => getComputedStyle(el).color), theme === 'dark' ? 'rgb(128, 189, 147)' : 'rgb(31, 122, 63)');
+      await toggle('0022600274').click();
+      await assertIcon(sentence(real, 'points-off-turnovers'), 'turnovers');
+      await assertIcon(sentence(real, 'rebounds'), 'rebounds');
+      await assertIcon(real.getByRole('link', { name: '看完整分析 →', exact: true }), 'article');
+      assert.ok(await noOverflow(page));
+
+      await page.clock.setFixedTime(new Date('2026-11-29T01:00:00Z'));
+      await list('en', '2026-11-29');
+      assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport: 76ers');
+      await assertIcon(missed.locator('.card-meta'), 'clock');
+      assert.equal(await missed.locator('svg[data-icon="hit"], svg[data-icon="miss"], svg[data-icon="flag"]').count(), 0);
+      await page.clock.setFixedTime(new Date('2026-11-29T16:00:00Z'));
+      await list('zh', '2026-11-30');
+      assert.equal(await page.locator('.cards .card').count(), 10);
+      assert.equal(await page.locator('.cards .card-hook').count(), 0);
       assert.ok(await noOverflow(page));
       assert.deepEqual(errors, []);
       await ctx.close();

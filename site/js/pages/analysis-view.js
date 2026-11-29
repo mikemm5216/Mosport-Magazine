@@ -36,9 +36,46 @@
   function sourceLinks(c, list, game) {
     return list.filter(function (s) { return kind(s, game); }).map(function (s) { return sourceRef(c, s, game) + ' · ' + time(c, s.observedAt); }).join('<br>');
   }
-  function lines(c, list, id) {
+  const CARD_ICONS = {
+    target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
+    hit: 'm5 12 4 4L19 6',
+    miss: 'm6 6 12 12M18 6 6 18',
+    clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l3 2',
+    flag: 'M5 21V4c5-4 9 4 14 0v10c-5 4-9-4-14 0',
+    record: 'M5 20V11m7 9V4m7 16V8',
+    rest: 'M20 15A8 8 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z',
+    venue: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Zm-7-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
+    score: 'M3 5h18v14H3zM12 5v14M6 12h3m6 0h3',
+    quarter: 'M4 4h16v16H4zM12 4v16M4 12h16',
+    lead: 'm4 18 6-6 4 4 6-9m-6 0h6v6',
+    assists: 'M4 17c3-6 7-9 15-9m-5-5 5 5-5 5',
+    turnovers: 'M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4',
+    rebounds: 'm4 8 6 10L19 5m-6 0h6v6',
+    article: 'M11 20H5V4h9l4 4v3m-8 5h11m-4-4 4 4-4 4'
+  };
+  const SENTENCE_ICONS = new Map([
+    ['venue', 'venue'], ['final', 'score'], ['decisive-quarter', 'quarter'],
+    ['biggest-lead', 'lead'], ['assists', 'assists'], ['rebounds', 'rebounds']
+  ]);
+  function cardIcon(type) {
+    return '<svg class="card-icon" data-icon="' + type + '" aria-hidden="true" focusable="false" viewBox="0 0 24 24" ' +
+      'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="' + CARD_ICONS[type] + '"/></svg>';
+  }
+  function sentenceIcon(id) {
+    const type = id.endsWith('-record') ? 'record' : id.endsWith('-rest') ? 'rest'
+      : id.includes('turnover') ? 'turnovers' : SENTENCE_ICONS.get(id);
+    return type ? cardIcon(type) : '';
+  }
+  function lines(c, list, id, card = false) {
     if (!list.length) return '';
-    return '<ul class="pa-lines" id="' + id + '">' + list.map(function (s) { return '<li data-sentence="' + c.esc(s.id) + '">' + c.esc(s[c.lang]) + '</li>'; }).join('') + '</ul>';
+    return '<ul class="pa-lines" id="' + id + '"' + (card ? ' role="list"' : '') + '>' + list.map(function (s) {
+      const text = c.esc(s[c.lang]);
+      const content = card
+        ? (sentenceIcon(s.id) || '<span class="card-line-dot" aria-hidden="true"></span>') + '<span>' + text + '</span>'
+        : text;
+      return '<li data-sentence="' + c.esc(s.id) + '">' + content + '</li>';
+    }).join('') + '</ul>';
   }
   function period(c, n) { return tr(c, 'Q' + n, '第 ' + n + ' 節'); }
 
@@ -173,13 +210,29 @@
       diffs + checkBlock(c, vm) + (links || '') +
       '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources, vm) + '</footer></article>';
   }
-  /* Today card chips (labels inside the card link, which opens the match page). flags come from the build's validated index. */
-  function chips(c, flags) {
-    if (!flags) return '';
-    var out = [];
-    if (flags.pregame) out.push('<span class="pa-chip">' + tr(c, 'Preview', '賽前') + '</span>');
-    if (flags.postgame) out.push('<span class="pa-chip pa-chip-review">' + tr(c, 'Review', '檢討') + '</span>');
-    return out.length ? '<span class="pa-chips">' + out.join('') + '</span>' : '';
+  function listCard(c, game, final) {
+    const entry = flags(game.gameId);
+    if (!entry) return { summary: '', analysis: '' };
+    const check = final && entry.checkStatus;
+    const result = CHECK[check];
+    const label = result ? tr(c, result[0], result[1]) : '';
+    const pick = entry.pick ? tr(c, 'Mosport: ', 'Mosport：') + c.teamName(entry.pick, 'nick') : '';
+    const pickLine = pick && label ? pick + ' · ' + label : pick;
+    const title = entry.editorial && entry.editorialTitle?.[c.lang];
+    const score = final ? game.score.away + '–' + game.score.home : '';
+    const hook = title?.trim() && ![pick, pickLine, score].includes(title.trim()) ? title : '';
+    const resultIcon = check === 'HIT' ? cardIcon('hit') : check === 'MISS' ? cardIcon('miss') : '';
+    const pickText = label ? c.esc(pick) + ' · ' + resultIcon + c.esc(label) : c.esc(pick);
+    const summary = (pickLine ? '<p class="card-pick">' + cardIcon('target') + pickText + '</p>' : '') +
+      (hook ? '<p class="card-hook">' + c.esc(hook) + '</p>' : '');
+    const status = pick ? '' : check === 'NO_PREGAME_PREDICTION'
+      ? tr(c, 'No pregame pick', '無賽前選隊')
+      : label || (entry.abstained ? tr(c, CHECK.ABSTAIN[0], CHECK.ABSTAIN[1]) : '');
+    const id = c.esc(game.gameId);
+    const analysis = lines(c, entry.pregameLines || [], 'card-pre-' + id, true) +
+      (final ? lines(c, entry.postgameLines || [], 'card-post-' + id, true) : '') +
+      (status ? '<p class="card-pick-status">' + c.esc(status) + '</p>' : '');
+    return { summary, analysis };
   }
 
   /* One fetch per game id, only for ids the build listed; the answer is validated here again. */
@@ -248,6 +301,6 @@
   }
 
   root.MOSPORT_ANALYSIS_VIEW = { mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
-    postgameEntry: postgameEntry, postgameReview: postgameReview, chips: chips, load: load, flags: flags,
+    postgameEntry: postgameEntry, postgameReview: postgameReview, listCard: listCard, cardIcon: cardIcon, load: load, flags: flags,
     loadEditorial: loadEditorial, editorialPregame: editorialPregame, editorialPostgame: editorialPostgame };
 })(typeof window !== 'undefined' ? window : globalThis);

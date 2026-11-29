@@ -98,7 +98,10 @@ test('manifest reasons are fixed codes (re-review 4 #1): unknown key and value t
 test('pregame: a live-shaped file from DATA pregameDocument publishes only with its committed pin; unknown or changed fields are withheld', () => {
   const live = fx('live-pregame-evidence-before-lock-0022600301.json');
   let out = gate({ '0022600301.json': live }, { '0022600301': pinOf(live) });
-  assert.deepEqual(out.index, { '0022600301': { pregame: true, postgame: false } });
+  const textLines = block => block.sentences.map(({ id, en, zh }) => ({ id, en, zh }));
+  assert.deepEqual(out.index, { '0022600301': {
+    pregame: true, postgame: false, pick: live.pregame.researchPrediction.pick, pregameLines: textLines(live.pregame)
+  } });
   assert.equal(C.canonical(JSON.parse(out.files.get('data/analysis/0022600301.json'))), C.canonical(live));
   assert.equal(gate({ '0022600301.json': live }, {}).withheld['0022600301.json'], 'PREGAME_NOT_PINNED');
   // Pinned with an extra field: the whitelist drops it, so the rebuild differs and the file is withheld.
@@ -112,7 +115,10 @@ test('pregame: a live-shaped file from DATA pregameDocument publishes only with 
   assert.equal(gate({ '0022600301.json': swapped }, { '0022600301': pinOf(swapped) }).withheld['0022600301.json'], 'SOURCE_URL_NOT_BUILT');
   // A synthetic full fixture with its own pin rebuilds too (pregame + postgame from the verified box).
   const full = fx('full-0022600301.json');
-  assert.deepEqual(gate({ '0022600301.json': full }, { '0022600301': pinOf(full) }).index, { '0022600301': { pregame: true, postgame: true } });
+  assert.deepEqual(gate({ '0022600301.json': full }, { '0022600301': pinOf(full) }).index, { '0022600301': {
+    pregame: true, postgame: true, pick: full.pregame.researchPrediction.pick, checkStatus: 'MISS',
+    pregameLines: textLines(full.pregame), postgameLines: textLines(full.postgame)
+  } });
 });
 
 test('switch: off ships no analysis file and a null index', () => withDir({ '0022600300.json': fx('postgame-only-0022600300.json') }, d => {
