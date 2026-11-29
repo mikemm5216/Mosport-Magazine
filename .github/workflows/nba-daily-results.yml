@@ -316,8 +316,9 @@ jobs:
             # Full tests already ran in verify on this exact data. GITHUB_TOKEN PRs do not start
             # other workflows (including required checks), so do not use --auto (it would wait
             # forever). Direct squash-merge does not need allow_auto_merge. No --admin, no force.
+            # Do not pass --yes: gh 2.103 (and current pr merge) rejects that flag.
             head=$(git rev-parse HEAD)
-            if ! gh pr merge --squash --yes --match-head-commit "$head" "$pr_url"; then
+            if ! gh pr merge --squash --match-head-commit "$head" "$pr_url"; then
               echo "merge_failed=true" >> "$GITHUB_OUTPUT"
               exit 1
             fi
