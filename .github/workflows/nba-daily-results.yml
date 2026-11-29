@@ -44,7 +44,6 @@ permissions:
   contents: write       # push the bot branch only (never main; no force)
   pull-requests: write  # open / comment on the bot PR
   issues: write         # fail-loud alert issue
-  actions: write        # start the existing PR verification workflow on the bot branch
 
 concurrency:
   group: mosport-nba-daily-results
@@ -252,11 +251,10 @@ jobs:
           evidence=$(printf '%s\n' "$log" | { grep -E '^(- |  - |NBA daily:)' || [ $? = 1 ]; })
           [ -n "$evidence" ] || { echo "BRANCH_EVIDENCE_MISSING"; exit 1; }
           printf '\n## 本分支所有批次的證據（取自各 commit）\n\n%s\n' "$evidence" >> "$RUNNER_TEMP/body.md"
-          # GITHUB_TOKEN pushes/PRs do not start pull_request workflows; start the existing verification on this branch.
-          # Its result shows on the head commit in the PR; it is not a substitute for the Founder's review.
-          gh workflow run verify-public-vercel.yml --ref "$BOT_BRANCH"
-          { echo; echo "驗證：已以 workflow_dispatch 啟動 \`verify-public-vercel.yml\`（不會出現在 PR Checks）。請在 Actions 核對 head \`$(git rev-parse HEAD)\` 的結果："; \
-            echo "https://github.com/${GITHUB_REPOSITORY}/actions/workflows/verify-public-vercel.yml?query=branch%3A${BOT_BRANCH//\//%2F}"; } >> "$RUNNER_TEMP/body.md"
+          # The full tests and public build above ran on exactly this commit. GITHUB_TOKEN pushes/PRs do not start
+          # pull_request workflows, and this job does not dispatch one (a branch dispatch could run a later commit).
+          { echo; echo "本次流程已在 commit \`$(git rev-parse HEAD)\` 上跑完整 \`npm test\` 與公開建置（執行紀錄：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}）。"; \
+            echo "若要另跑 \`verify-public-vercel.yml\`：關閉再重開本 PR，或在 Actions 手動執行並核對 SHA 與 PR 最新 head 相同。"; } >> "$RUNNER_TEMP/body.md"
           pr=$(gh pr list --head "$BOT_BRANCH" --base main --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository == false)) | .[0].number // empty')
           if [ -n "$pr" ]; then
             if [ "$CHANGED" = true ]; then gh pr comment "$pr" --body-file "$RUNNER_TEMP/body.md"; fi
