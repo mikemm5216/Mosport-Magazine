@@ -37,9 +37,10 @@
   root.MOSPORT_PAGE = {
     id: 'daily',
     skipPipeline: true,
+    readerNav: true,
     defaultSchedule: function () { return null; },
     render: function (c) {
-      return c.topbar + '<main class="daily" id="daily-root"><p>' + c.esc(c.T('loading')) + '</p></main>';
+      return c.readerNav('daily') + '<main class="daily" id="daily-root"><p>' + c.esc(c.T('loading')) + '</p></main>';
     },
     after: function (c) {
       var rootEl = document.getElementById('daily-root');
