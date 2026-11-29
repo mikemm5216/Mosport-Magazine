@@ -132,6 +132,8 @@ jobs:
           branch="$open"
           # 2) else the newest bot branch that never had a same-repo PR (any state) and still introduces data
           #    changes since its merge base with main: it was pushed but its PR could not be opened.
+          #    Such a branch is resumed only when it carries schedule observations alone; a branch without a
+          #    PR that carries results/pins is never resumed automatically (see the check below).
           if [ -z "$branch" ]; then
             refs=$(git for-each-ref --sort=-committerdate --format='%(refname:short)' "refs/remotes/origin/$BOT_PREFIX")
             for ref in $refs; do
@@ -152,6 +154,11 @@ jobs:
             carried=$(git diff --name-only --no-renames origin/main..."origin/$branch")
             bad=$(printf '%s\n' "$carried" | sed '/^$/d' | { grep -Ev "$(allowed_re)" || [ $? = 1 ]; })
             if [ -n "$bad" ]; then echo "BOT_BRANCH_CARRIES_DISALLOWED_FILES ($branch):"; echo "$bad"; exit 1; fi
+            # Results and pins already on a branch were not verified by this run. Only an open PR (whose whole
+            # diff the Founder reviews before merging) may carry them forward; a PR-less branch must not.
+            if [ -z "$open" ] && grep -qvE '^site/data/schedules/[0-9]{10}\.json$' <<< "$(printf '%s\n' "$carried" | sed '/^$/d')"; then
+              echo "UNREVIEWED_BOT_BRANCH_CARRIES_RESULTS ($branch): a Founder must inspect it; not resumed automatically"; exit 1
+            fi
             # result-pins.js is JavaScript: prove it is append-only pin lines (checked by main's script, still on main).
             if grep -qx 'site/js/data/result-pins.js' <<< "$carried"; then
               base=$(git merge-base origin/main "origin/$branch")
