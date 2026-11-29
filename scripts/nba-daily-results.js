@@ -329,6 +329,28 @@ function addBox(id, box) {
   boxes[id] = box;
   fs.writeFileSync(p, JSON.stringify(boxes, null, 2) + '\n');
 }
+/* A bot branch's result-pins.js is JavaScript, so before any of its content is executed it must be
+   proven to be its merge-base text plus only pin lines in exactly the form addPin() writes. */
+const PIN_BLOCK = /^(?:,\n    \/\* Automated two-source verification \(scripts\/nba-daily-results\.js\), league day \d{4}-\d{2}-\d{2}: NBA OFFICIAL_FINAL_VERIFIED \+ ESPN SCORE_MATCH\. \*\/\n    '(\d{10})': Object\.freeze\(\{ digest: '[0-9a-f]{64}', receiptRef: 'MAG-AUTO-(\d{10})-R1' \}\))+$/;
+const PIN_ITEM = /'(\d{10})': Object\.freeze\(\{ digest: '[0-9a-f]{64}', receiptRef: 'MAG-AUTO-(\d{10})-R1' \}\)/g;
+function checkPinsAppendOnly(baseText, branchText) {
+  if (baseText === branchText) return [];
+  const close = '\n  });\n  if (typeof module';
+  const at = baseText.indexOf(close);
+  if (at < 0 || baseText.indexOf(close, at + 1) >= 0) throw new Blocked('PIN_FILE_LAYOUT_CHANGED');
+  const head = baseText.slice(0, at), tail = baseText.slice(at);
+  if (!branchText.startsWith(head) || !branchText.endsWith(tail) || branchText.length <= baseText.length)
+    throw new Blocked('PIN_FILE_NOT_APPEND_ONLY');
+  const added = branchText.slice(head.length, branchText.length - tail.length);
+  if (!PIN_BLOCK.test(added)) throw new Blocked('PIN_FILE_NOT_APPEND_ONLY');
+  const ids = [];
+  for (const m of added.matchAll(PIN_ITEM)) {
+    if (m[1] !== m[2] || ids.includes(m[1]) || head.includes("'" + m[1] + "'")) throw new Blocked('PIN_FILE_NOT_APPEND_ONLY');
+    ids.push(m[1]);
+  }
+  return ids;
+}
+
 function apply(report) {
   const written = [];
   for (const row of report.games) {
@@ -371,9 +393,17 @@ function publicReport(report) {
 
 async function main() {
   const { values } = parseArgs({ options: {
+    'check-pins': { type: 'string', multiple: true },
     step: { type: 'string' }, date: { type: 'string', multiple: true }, write: { type: 'boolean' },
     report: { type: 'string' }, 'diagnostic-without-pregame': { type: 'boolean' }
   } });
+  if (values['check-pins']) {
+    const [base, branch] = values['check-pins'];
+    if (!base || !branch || values['check-pins'].length !== 2) throw new Error('Usage: --check-pins <base.js> --check-pins <branch.js>');
+    const ids = checkPinsAppendOnly(fs.readFileSync(base, 'utf8'), fs.readFileSync(branch, 'utf8'));
+    console.log(JSON.stringify({ pinsAppendOnly: true, added: ids }));
+    return;
+  }
   const diagnosticWithoutPregame = !!values['diagnostic-without-pregame'];
   if (diagnosticWithoutPregame && (values.write || values.step !== 'results')) throw new Error('DIAGNOSTIC_IS_DRY_RUN_RESULTS_ONLY');
   const step = values.step;
@@ -398,4 +428,4 @@ async function main() {
 if (require.main === module) {
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + (err && err.message)); process.exitCode = 1; });
 }
-module.exports = { useSiteRoot, pregame, results, apply, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX };
+module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX };

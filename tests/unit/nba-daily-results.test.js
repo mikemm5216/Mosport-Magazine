@@ -162,3 +162,20 @@ test('the box read must strictly follow the listing read', async () => {
   assert.equal(r.games[0].state, 'BLOCKED');
   assert.match(r.games[0].reason, /BOX_MUST_FOLLOW_LISTING/);
 });
+
+test('a bot branch pin file is accepted only as append-only pin lines in the exact written form', async () => {
+  const dir = scratchSite();
+  const pinsPath = path.join(dir, 'js/data/result-pins.js');
+  const base = fs.readFileSync(pinsPath, 'utf8');
+  await capturePregame(dir);
+  D.apply(await D.results(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
+  const written = fs.readFileSync(pinsPath, 'utf8');
+  assert.deepEqual(D.checkPinsAppendOnly(base, written), [ID]);
+  assert.deepEqual(D.checkPinsAppendOnly(base, base), []);
+  const evil = written.replace("receiptRef: 'MAG-AUTO-" + ID + "-R1' })", "receiptRef: 'MAG-AUTO-" + ID + "-R1' }), x: require('child_process')");
+  assert.throws(() => D.checkPinsAppendOnly(base, evil), /PIN_FILE_NOT_APPEND_ONLY/);
+  const edited = written.replace("'0022600051': Object.freeze({ digest: '3", "'0022600051': Object.freeze({ digest: '4");
+  assert.throws(() => D.checkPinsAppendOnly(base, edited), /PIN_FILE_NOT_APPEND_ONLY/);
+  const prefixed = '/* x */ ' + written;
+  assert.throws(() => D.checkPinsAppendOnly(base, prefixed), /PIN_FILE_NOT_APPEND_ONLY/);
+});
