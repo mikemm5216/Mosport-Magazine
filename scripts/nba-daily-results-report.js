@@ -46,7 +46,8 @@ function main() {
   const captured = rows(report).filter(g => g.state === 'CAPTURED');
   const blocked = rows(report).filter(g => g.state === 'BLOCKED');
   const standings = report.standings && (report.standings.reason ?
-    'Standings hidden — ' + safe(report.standings.reason) : 'Standings verified against NBA and ESPN.');
+    'Standings refresh skipped or unsuccessful (' + safe(report.standings.reason) + ').' :
+    'Standings win–loss records verified against NBA and ESPN.');
   if (mode === 'summary') {
     console.log('### NBA daily ' + report.step + ' · ' + report.mode + '\n\n' + table(report) + '\n' + (standings ? '\n' + standings + '\n' : ''));
   } else if (mode === 'title' || mode === 'commit') {

@@ -296,10 +296,11 @@ test('standings require complete matching W-L and official seed order', async ()
   assert.deepEqual(verified.data.conferences.East[0], { team: 'ATL', wins: 15, losses: 3, gamesBack: 0, streak: { type: 'W', count: 2 } });
   assert.equal(verified.data.conferences.West.length, 15);
 
-  scratchSite();
+  const dir = scratchSite();
   const published = { standings: verified, standingsText: JSON.stringify(verified.data),
     nameStatus: 'M\tsite/data/nba-standings.json', written: ['data/nba-standings.json'] };
   assert.deepEqual(D.checkPublishDiff(published).added, []);
+  assert.deepEqual(D.checkPublishDiff({ ...published, nameStatus: 'A\tsite/data/nba-standings.json' }).added, []);
   assert.throws(() => D.checkPublishDiff({ ...published, written: [] }), /PUBLISH_STANDINGS_NOT_REPORT/);
   assert.throws(() => D.checkPublishDiff({ ...published, standingsText: '{}' }), /PUBLISH_STANDINGS_MISMATCH/);
   const invalid = structuredClone(verified.data);
@@ -310,4 +311,23 @@ test('standings require complete matching W-L and official seed order', async ()
   const rejected = await refresh();
   assert.equal(rejected.data.conferences, null);
   assert.equal(rejected.reason, 'STANDINGS_RECORD_MISMATCH');
+
+  const standingsPath = path.join(dir, published.written[0]);
+  assert.deepEqual(D.applyStandings(rejected, now()), published.written);
+  assert.equal(JSON.parse(fs.readFileSync(standingsPath, 'utf8')).conferences, null);
+  assert.deepEqual(D.applyStandings(verified, now()), published.written);
+  const previous = fs.readFileSync(standingsPath, 'utf8');
+  assert.deepEqual(D.applyStandings(rejected, now()), []);
+  assert.equal(fs.readFileSync(standingsPath, 'utf8'), previous);
+
+  const { NBA, ESPN } = require('../../scripts/nba-standings.js');
+  for (const [failedUrl, source] of [[NBA, 'NBA'], [ESPN, 'ESPN']]) {
+    const timedOut = await refreshStandings(async url => {
+      if (url === failedUrl) throw new DOMException('Timed out', 'TimeoutError');
+      return { url, observedAt: now(), body: '' };
+    }, now, teams, team => team);
+    assert.equal(timedOut.reason, source + ' TIMEOUT');
+    assert.deepEqual(D.applyStandings(timedOut, now()), []);
+    assert.equal(fs.readFileSync(standingsPath, 'utf8'), previous);
+  }
 });

@@ -475,7 +475,7 @@ function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, 
     if (st === 'A' && /^site\/data\/(schedules|results)\/\d{10}\.json$/.test(file)) added.add(file);
     else if (st === 'M' && file === 'site/data/nba-game-boxes.json') boxesChanged = true;
     else if (st === 'M' && file === 'site/js/data/result-pins.js') pinsChanged = true;
-    else if (st === 'M' && file === 'site/' + STANDINGS_FILE) standingsChanged = true;
+    else if ((st === 'A' || st === 'M') && file === 'site/' + STANDINGS_FILE) standingsChanged = true;
     else throw new Error('PUBLISH_DIFF_UNEXPECTED: ' + line);
   }
   if (standingsChanged !== standingsWritten) throw new Error('PUBLISH_STANDINGS_NOT_REPORT');
@@ -501,6 +501,24 @@ function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, 
   return { added: [...added].sort(), results };
 }
 
+function applyStandings({ data, reason }, now) {
+  const teams = teamCodes();
+  let previous;
+  try {
+    previous = readJson(STANDINGS_FILE);
+    if (previous) validateStandings(previous, teams, now);
+  } catch (error) {
+    if (!(error instanceof SyntaxError) && error.message !== 'NBA_STANDINGS_REJECTED') throw error;
+    previous = null;
+  }
+  if (reason && previous?.conferences) return [];
+  if (previous && JSON.stringify(previous.conferences) === JSON.stringify(data.conferences) &&
+      JSON.stringify(previous.sources.map(s => s.url).sort()) === JSON.stringify(data.sources.map(s => s.url).sort())) return [];
+  validateStandings(data, teams, now);
+  fs.writeFileSync(path.join(siteRoot, STANDINGS_FILE), JSON.stringify(data, null, 2) + '\n');
+  return [STANDINGS_FILE];
+}
+
 async function main() {
   const { values } = parseArgs({ options: {
     'check-pins': { type: 'string', multiple: true },
@@ -508,6 +526,7 @@ async function main() {
     report: { type: 'string' }, 'diagnostic-without-pregame': { type: 'boolean' },
     recheck: { type: 'string', multiple: true },
     'pending-schedule': { type: 'string', multiple: true }, 'pending-result': { type: 'string', multiple: true },
+    'pending-standings': { type: 'boolean' },
     'allow-before-start': { type: 'boolean' }, 'backfill-w2': { type: 'boolean' }, 'check-publish': { type: 'string' }, 'publish-base': { type: 'string' }
   } });
   if (values['check-publish']) {
@@ -572,18 +591,13 @@ async function main() {
       out.days.push({ step, day, games: [], reason: error.message });
     }
   }
-  if (step === 'results') {
+  if (step === 'results' && values['pending-standings']) {
+    out.standings = { reason: 'PENDING_IN_OPEN_PR' };
+  } else if (step === 'results') {
     const now = () => new Date().toISOString();
     const get = url => fetchSource(url, globalThis.fetch, now);
     out.standings = await refreshStandings(get, now, teamCodes(), code => ESPN_TO_NBA[code] || code);
-    const previous = readJson(STANDINGS_FILE);
-    const current = out.standings.data;
-    if (values.write && (!previous || JSON.stringify(previous.conferences) !== JSON.stringify(current.conferences) ||
-        JSON.stringify(previous.sources.map(s => s.url).sort()) !== JSON.stringify(current.sources.map(s => s.url).sort()))) {
-      validateStandings(current, teamCodes(), now());
-      fs.writeFileSync(path.join(siteRoot, STANDINGS_FILE), JSON.stringify(current, null, 2) + '\n');
-      out.written.push(STANDINGS_FILE);
-    }
+    if (values.write) out.written.push(...applyStandings(out.standings, now()));
   }
   const covered = new Set(out.days.flatMap(d => d.games).filter(r => r.carried).map(r => r.gameId));
   for (const [day, ids] of recheckDays) {
@@ -607,4 +621,4 @@ if (require.main === module) {
   // One printable-ASCII line only: source text inside an error can never start a runner command (::...).
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + String(err && err.message).replace(/[^\x20-\x7E]/g, '?').replace(/::/g, ': :').slice(0, 500)); process.exitCode = 1; });
 }
-module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
+module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
