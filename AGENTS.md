@@ -33,6 +33,11 @@ media/editorial workflow. It is a separate product line from MOSPORT-A
 8. **No self-approval or blanket automatic merge.** Follow the impact-based delegation
    below. A green test, a Markdown extension or Capacity ALLOW does not grant
    merge authority. Apply the current scope-specific Founder authorisation.
+   Founder L2 exception (2026-11-29 12:23 Asia/Taipei, recorded on
+   [Mosport-NBA #170](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7250651916)):
+   daily automation bot PRs opened by `.github/workflows/nba-daily-results.yml`
+   that have passed every verify gate are squash-merged by that same workflow.
+   This exception does not authorise automatic merge of any other PR.
 
 ## Current launch scope — Founder decision, 2026-11-19
 

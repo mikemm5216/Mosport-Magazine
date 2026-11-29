@@ -1,17 +1,22 @@
 name: MOSPORT NBA daily verified results
 
 # 本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
-# Founder W1 ALLOW 2026-11-29 10:38 Asia/Taipei (build the automation). Merging and enabling stay with the Founder.
+# Founder W1 ALLOW 2026-11-29 10:38 Asia/Taipei (build the automation).
+# Founder L2 2026-11-29 12:23 Asia/Taipei (Mosport-NBA #170): bot PRs that passed every verify
+# gate are squash-merged by this workflow. Other PRs stay under AGENTS.md rule 8.
 #
 # pregame: save each game's official schedule observation before tip-off (real observedAt).
 # results: after the official FINAL, publish only NBA + ESPN two-source agreement as a
 #          result projection + B-side pin + reduced official box.
 # Output: each run that writes something opens ONE new bot branch from main with ONE commit and ONE
-# ready-for-review PR to main. Runs never continue an existing branch.
+# PR to main, then squash-merges that PR. Runs never continue an existing branch.
 # Jobs: verify (read-only token, no stored git credentials: fetch, gates, write, npm test, build; freezes the
-# verified change and its digest BEFORE npm ci) -> publish (write token, no npm: digest + exact-diff checks, push, PR) -> alert.
-# This workflow never merges, never deploys and never writes main. Vercel production deploys
-# only after a human merges the PR. Any gate failure fails the run and is reported in an issue.
+# verified change and its digest BEFORE npm ci) -> publish (write token, no npm: digest + exact-diff checks,
+# push, PR, squash-merge) -> alert.
+# The publish job writes main only by squash-merging its own PR after verify passed on the exact data
+# (no --admin, no force-push). Vercel production deploys from main after that merge. If the merge
+# fails, the alert job opens or updates the issue and the run is red. Any other gate failure also
+# fails the run and is reported in an issue.
 #
 # ON/OFF SWITCH: the repository variable MOSPORT_DAILY_RESULTS_ENABLED
 # (Settings → Secrets and variables → Actions → Variables):
@@ -202,11 +207,17 @@ jobs:
           npm test
           node scripts/build-public-release.js "$RUNNER_TEMP/dist-public" --reader-v3-home
           d="$RUNNER_TEMP/dist-public"
+          # Same public-artifact gates as verify-public-vercel.yml (M6). GITHUB_TOKEN
+          # squash-merges do not start that workflow, so this job must be equivalent.
           test -f "$d/index.html"
           test -f "$d/public-release-manifest.json"
           test ! -d "$d/internal"
           test ! -d "$d/js/fixtures"
+          test ! -d "$d/assets/teams"
           test ! -f "$d/js/data/owner-edition.js"
+          if grep -Rq 'js/fixtures/' "$d"/*.html; then echo 'UNSAFE_FIXTURE_REFERENCE'; exit 1; fi
+          if grep -Rq 'owner-edition.js' "$d"/*.html; then echo 'UNSAFE_OWNER_REFERENCE'; exit 1; fi
+          if grep -RqE 'internal/' "$d"/*.html; then echo 'UNSAFE_INTERNAL_REFERENCE'; exit 1; fi
           set +e; grep -RqE 'sourceUrl|(drive|docs)\.google\.com' "$d"; rc=$?; set -e
           case "$rc" in 1) ;; 0) echo 'UNSAFE_PRIVATE_SOURCE_LINK'; exit 1 ;; *) echo 'ARTIFACT_SCAN_FAILED'; exit 1 ;; esac
 
@@ -232,20 +243,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Apply the frozen, verified change to main on a NEW branch, commit, push, open ONE PR. No npm install
-  # and no third-party code runs here; only Node built-ins and main's own scripts.
+  # Apply the frozen, verified change to a NEW branch, commit, push, open ONE PR, then squash-merge it.
+  # No npm install and no third-party code runs here; only Node built-ins and main's own scripts.
   publish:
     needs: verify
     if: needs.verify.outputs.dry == 'false' && needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write       # push the new bot branch only (never main; no force)
-      pull-requests: write  # open its PR
+      contents: write       # push the new bot branch and squash-merge the PR into main (no force)
+      pull-requests: write  # open and merge its PR
     outputs:
       pushed: ${{ steps.publish.outputs.pushed }}
       pr_failed: ${{ steps.publish.outputs.pr_failed }}
+      merge_failed: ${{ steps.publish.outputs.merge_failed }}
       branch: ${{ steps.publish.outputs.branch }}
+      pr_url: ${{ steps.publish.outputs.pr_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -257,7 +270,7 @@ jobs:
           name: nba-daily-results
           path: ${{ runner.temp }}/in
 
-      - name: Commit to a new bot branch and open its PR
+      - name: Commit to a new bot branch, open its PR, and squash-merge
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -273,9 +286,13 @@ jobs:
           branch="${BOT_PREFIX}$(date -u +%Y%m%dT%H%M%S)"
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then echo "BOT_BRANCH_EXISTS"; exit 1; fi
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          # Branch from exactly the main commit the verify job tested (it must still be on main).
+          # Branch from exactly the main commit the verify job tested. It must still be the tip
+          # of main; otherwise this run would squash verified data onto an untested combination.
+          # Fail before push so the next run can retry from the new main (no leftover open PR).
           [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "BAD_BASE"; exit 1; }
-          git merge-base --is-ancestor "$BASE" origin/main || { echo "BASE_NOT_ON_MAIN"; exit 1; }
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          main_sha=$(git rev-parse origin/main)
+          [ "$main_sha" = "$BASE" ] || { echo "MAIN_MOVED_SINCE_VERIFY:$BASE:$main_sha"; exit 1; }
           git checkout -B "$branch" "$BASE"
           # Checkers run from a separate pristine checkout of the tested base, never from the patched tree.
           git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
@@ -300,19 +317,53 @@ jobs:
           node "$trusted/nba-daily-results-report.js" pr "$in/report.json" > "$RUNNER_TEMP/body.md"
           # GITHUB_TOKEN pushes/PRs do not start pull_request workflows; the full tests ran in the verify job.
           { echo; echo "本次流程已在驗證工作（同一份資料，摘要 \`$DIGEST\`）跑完整 \`npm test\` 與公開建置；提交 \`$(git rev-parse HEAD)\`（執行紀錄：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}）。"; \
-            echo "若要另跑 \`verify-public-vercel.yml\`：關閉再重開本 PR，或在 Actions 手動執行並核對 SHA 與 PR 最新 head 相同。"; } >> "$RUNNER_TEMP/body.md"
+            echo "同一 publish job 會 squash 合併本 PR。GITHUB_TOKEN 的合併不會觸發其他 Actions（含 \`verify-public-vercel.yml\`）；若要另跑，請在 Actions 手動執行並核對 SHA。"; } >> "$RUNNER_TEMP/body.md"
           title=$(node "$trusted/nba-daily-results-report.js" title "$in/report.json")
-          if ! gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
+          if ! pr_url=$(gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"); then
             echo "pr_failed=true" >> "$GITHUB_OUTPUT"   # reported by the alert job
+          else
+            echo "pr_url=$pr_url" >> "$GITHUB_OUTPUT"
+            # Full tests already ran in verify on this exact data. GITHUB_TOKEN PRs do not start
+            # other workflows (including required checks), so do not use --auto (it would wait
+            # forever). Direct squash-merge does not need allow_auto_merge. No --admin, no force.
+            # Do not pass --yes: gh 2.103 (and current pr merge) rejects that flag.
+            head=$(git rev-parse HEAD)
+            # If merge cannot complete, close the unmerged PR so the next run is not stuck on
+            # PENDING_IN_OPEN_PR and can re-verify from the current main.
+            close_unmerged_pr() {
+              state=$(gh pr view "$pr_url" --json state --jq '.state // empty' || true)
+              if [ "$state" = MERGED ]; then return 0; fi
+              gh pr close "$pr_url" --delete-branch
+            }
+            fail_merge() {
+              echo "$1"
+              echo "merge_failed=true" >> "$GITHUB_OUTPUT"
+              close_unmerged_pr || echo "PR_CLOSE_FAILED"
+              exit 1
+            }
+            # Re-check the tip just before merge. Route fetch/view failures through
+            # fail_merge so errexit cannot skip cleanup of an already-opened PR.
+            git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main || fail_merge "MAIN_FETCH_FAILED_BEFORE_MERGE"
+            main_sha=$(git rev-parse origin/main) || fail_merge "MAIN_REV_PARSE_FAILED_BEFORE_MERGE"
+            if [ "$main_sha" != "$BASE" ]; then
+              fail_merge "MAIN_MOVED_BEFORE_MERGE:$BASE:$main_sha"
+            fi
+            if ! gh pr merge --squash --match-head-commit "$head" "$pr_url"; then
+              fail_merge "PR_MERGE_FAILED"
+            fi
+            merged=$(gh pr view "$pr_url" --json state,mergedAt --jq '(.state // "") + ":" + (.mergedAt // "")') || fail_merge "MERGE_STATUS_LOOKUP_FAILED"
+            [[ "$merged" =~ ^MERGED:.+ ]] || fail_merge "MERGE_NOT_CONFIRMED:$merged"
+            echo "merged=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # Fail loud: blocked games, a failed run, or a PR that could not be opened go to one alert issue.
+  # Fail loud: blocked games, a failed run, a PR that could not be opened, or a failed auto-merge go to one alert issue.
   alert:
     needs: [verify, publish]
     if: >-
       always() && needs.verify.result != 'skipped' && needs.verify.outputs.dry != 'true' &&
       (needs.verify.result == 'failure' || needs.publish.result == 'failure' ||
-       needs.verify.outputs.code == '3' || needs.publish.outputs.pr_failed == 'true')
+       needs.verify.outputs.code == '3' || needs.publish.outputs.pr_failed == 'true' ||
+       needs.publish.outputs.merge_failed == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -338,6 +389,8 @@ jobs:
           BLOCKED: ${{ needs.verify.outputs.code == '3' }}
           PUSHED: ${{ needs.publish.outputs.pushed == 'true' }}
           PR_FAILED: ${{ needs.publish.outputs.pr_failed == 'true' }}
+          MERGE_FAILED: ${{ needs.publish.outputs.merge_failed == 'true' }}
+          PR_URL: ${{ needs.publish.outputs.pr_url }}
           BOT_BRANCH: ${{ needs.publish.outputs.branch }}
           REPORT_DIGEST: ${{ needs.verify.outputs.report_digest }}
         run: |
@@ -356,11 +409,16 @@ jobs:
             key=$(node scripts/nba-daily-results-report.js alert-key "$report")
           fi
           [ "$PR_FAILED" = true ] && key="$key<!-- pr-create-failed:${BOT_BRANCH:-none} -->"
+          [ "$MERGE_FAILED" = true ] && key="$key<!-- pr-merge-failed:${BOT_BRANCH:-none} -->"
           {
             echo '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。'
             echo
-            if [ "$JOB_FAILED" = true ]; then
-              if [ "$PUSHED" = true ]; then echo "**自動流程失敗**（推送之後的步驟）。已推送到 \`${BOT_BRANCH}\` 的資料只在待審分支／PR，不會自動合併。"; \
+            if [ "$MERGE_FAILED" = true ]; then
+              echo "**自動合併失敗**。資料已通過全部 verify 閘門，PR 已開出，但未進入 main，Vercel 不會部署。"
+              if [ -n "$PR_URL" ]; then echo "PR：$PR_URL"; fi
+              echo "分支：\`${BOT_BRANCH}\`"
+            elif [ "$JOB_FAILED" = true ]; then
+              if [ "$PUSHED" = true ]; then echo "**自動流程失敗**（推送之後的步驟）。已推送到 \`${BOT_BRANCH}\` 的資料只在待審分支／PR，尚未合併到 main。"; \
               else echo "**自動流程失敗**，本次沒有推送任何資料。"; fi
             fi
             if [ "$BLOCKED" = true ]; then echo "部分比賽未通過驗證，這些比賽沒有發布。"; fi
