@@ -328,22 +328,30 @@ jobs:
             # forever). Direct squash-merge does not need allow_auto_merge. No --admin, no force.
             # Do not pass --yes: gh 2.103 (and current pr merge) rejects that flag.
             head=$(git rev-parse HEAD)
-            # Re-check the tip just before merge. If main moved, close this PR so the next run
-            # is not blocked by PENDING_IN_OPEN_PR, then fail loud.
+            # If merge cannot complete, close the unmerged PR so the next run is not stuck on
+            # PENDING_IN_OPEN_PR and can re-verify from the current main.
+            close_unmerged_pr() {
+              state=$(gh pr view "$pr_url" --json state --jq '.state // empty' || true)
+              if [ "$state" = MERGED ]; then return 0; fi
+              gh pr close "$pr_url" --delete-branch
+            }
+            fail_merge() {
+              echo "$1"
+              echo "merge_failed=true" >> "$GITHUB_OUTPUT"
+              close_unmerged_pr || echo "PR_CLOSE_FAILED"
+              exit 1
+            }
+            # Re-check the tip just before merge.
             git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
             main_sha=$(git rev-parse origin/main)
             if [ "$main_sha" != "$BASE" ]; then
-              echo "MAIN_MOVED_BEFORE_MERGE:$BASE:$main_sha"
-              gh pr close "$pr_url" --delete-branch || true
-              echo "merge_failed=true" >> "$GITHUB_OUTPUT"
-              exit 1
+              fail_merge "MAIN_MOVED_BEFORE_MERGE:$BASE:$main_sha"
             fi
             if ! gh pr merge --squash --match-head-commit "$head" "$pr_url"; then
-              echo "merge_failed=true" >> "$GITHUB_OUTPUT"
-              exit 1
+              fail_merge "PR_MERGE_FAILED"
             fi
             merged=$(gh pr view "$pr_url" --json state,mergedAt --jq '(.state // "") + ":" + (.mergedAt // "")')
-            [[ "$merged" =~ ^MERGED:.+ ]] || { echo "MERGE_NOT_CONFIRMED:$merged"; echo "merge_failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
+            [[ "$merged" =~ ^MERGED:.+ ]] || fail_merge "MERGE_NOT_CONFIRMED:$merged"
             echo "merged=true" >> "$GITHUB_OUTPUT"
           fi
 
