@@ -26,11 +26,11 @@ function scratchSite() {
 }
 const page = props => '<html><script id="__NEXT_DATA__" type="application/json">' +
   JSON.stringify({ props: { pageProps: props } }) + '</script></html>';
-function team(code, score, periods) {
+function team(code, score, periods, numbers) {
   // Shooting chosen so 2*FGM + 3PM + FTM equals the points.
   const ftm = 10 + (score % 2), tpm = 10, fgm = (score - ftm - tpm) / 2;
   return {
-    teamTricode: code, score, periods: periods.map((s, i) => ({ period: i + 1, score: s })),
+    teamTricode: code, score, periods: periods.map((s, i) => ({ period: numbers ? numbers[i] : i + 1, score: s })),
     statistics: { fieldGoalsMade: fgm, fieldGoalsAttempted: fgm + 40, threePointersMade: tpm, threePointersAttempted: 30,
       freeThrowsMade: ftm, freeThrowsAttempted: 14, reboundsTotal: 44, assists: 25, points: score }
   };
@@ -42,7 +42,7 @@ function world(o = {}) {
     awayTeam: { teamTricode: 'ORL', score: away }, homeTeam: { teamTricode: 'WAS', score: home } };
   const listing = page({ selectedDate: o.selectedDate ?? DAY, gameCardFeed: { nextPageToken: null, modules: [{ cards: [{ cardData: card }] }] } });
   const game = { gameId: ID, gameStatus: o.boxStatus ?? status, gameTimeUTC: TIP,
-    awayTeam: team('ORL', away, o.awayPeriods ?? [30, 28, 30, 28]), homeTeam: team('WAS', home, [21, 17, 30, 23]) };
+    awayTeam: team('ORL', away, o.awayPeriods ?? [30, 28, 30, 28], o.awayPeriodNumbers), homeTeam: team('WAS', home, [21, 17, 30, 23]) };
   const espn = JSON.stringify({ events: [{ id: '401910046', date: o.espnTip ?? '2026-11-28T22:00Z',
     status: { type: { name: o.espnFinal === false ? 'STATUS_IN_PROGRESS' : 'STATUS_FINAL', completed: o.espnFinal !== false } },
     competitions: [{ competitors: [
@@ -113,7 +113,9 @@ const blocked = [
   ['ESPN not final', { espnFinal: false }, /ESPN_NOT_FINAL/, true],
   ['ESPN tip-off instant differs', { espnTip: '2026-11-28T22:30Z' }, /ESPN_GAME_MISSING_OR_CONFLICTING/, true],
   ['NBA box page not final', { boxStatus: 2 }, /OFFICIAL_GAME_NOT_FINAL/, true],
-  ['periods do not sum to the score', { awayPeriods: [30, 28, 30, 27] }, /BOX_PERIODS_DO_NOT_SUM/, true]
+  ['periods do not sum to the score', { awayPeriods: [30, 28, 30, 27] }, /BOX_PERIODS_DO_NOT_SUM/, true],
+  ['periods out of order', { awayPeriodNumbers: [1, 3, 2, 4] }, /BOX_PERIODS_OUT_OF_ORDER/, true],
+  ['teams report different period counts', { awayPeriods: [30, 28, 30, 20, 8] }, /BOX_PERIOD_COUNT_MISMATCH/, true]
 ];
 for (const [name, opts, reason, withPregame] of blocked) {
   test('results fail closed: ' + name, async () => {
@@ -214,4 +216,25 @@ test('games already in an open bot PR are not produced twice; results wait for t
   const q = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z'), pendingResults: new Set([ID]) });
   assert.equal(q.games[0].state, 'PENDING_IN_OPEN_PR');
   assert.equal(D.apply(w).length + D.apply(q).length, 0);
+});
+
+test('the publish job accepts only the exact files this run reported, as additions', async () => {
+  const dir = scratchSite();
+  const read = rel => fs.readFileSync(path.join(dir, rel), 'utf8');
+  const baseBoxes = read('data/nba-game-boxes.json'), basePins = read('js/data/result-pins.js');
+  // Results-only state: the pregame file is treated as already on main.
+  await capturePregame(dir);
+  const written = D.apply(await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
+  const newBoxes = read('data/nba-game-boxes.json'), newPins = read('js/data/result-pins.js');
+  const ok = 'A\tsite/data/results/' + ID + '.json\nM\tsite/data/nba-game-boxes.json\nM\tsite/js/data/result-pins.js\n';
+  const args = { nameStatus: ok, written, baseBoxes, newBoxes, basePins, newPins };
+  assert.deepEqual(D.checkPublishDiff(args).results, [ID]);
+  // An extra file, a modified or deleted data file, a rename, or a changed existing box is refused.
+  assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: ok + 'A\tsite/data/schedules/0022600999.json\n' }), /PUBLISH_DIFF_NOT_REPORT/);
+  assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: ok + 'M\tsite/data/schedules/0022600051.json\n' }), /PUBLISH_DIFF_UNEXPECTED/);
+  assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: ok + 'D\tsite/data/results/0022600051.json\n' }), /PUBLISH_DIFF_UNEXPECTED/);
+  assert.throws(() => D.checkPublishDiff({ ...args, nameStatus: 'R100\ta\tb\n' + ok }), /PUBLISH_DIFF_RENAME/);
+  const tampered = JSON.parse(newBoxes); const k = Object.keys(JSON.parse(baseBoxes))[0]; tampered[k].away.assists += 1;
+  assert.throws(() => D.checkPublishDiff({ ...args, newBoxes: JSON.stringify(tampered) }), /PUBLISH_BOX_CHANGED/);
+  assert.throws(() => D.checkPublishDiff({ ...args, newPins: basePins }), /PUBLISH_PIN_SET_MISMATCH/);
 });

@@ -205,7 +205,10 @@ function espnGames(source, day) {
 
 function boxTeam(team, points) {
   const s = team.statistics || {};
-  const periods = (team.periods || []).map(p => p.score);
+  // Periods must be numbered 1..n in order with no gaps or repeats; output follows that numbering.
+  const raw = Array.isArray(team.periods) ? team.periods : [];
+  if (!raw.every((p, i) => p && p.period === i + 1)) throw new Blocked('BOX_PERIODS_OUT_OF_ORDER', team.teamTricode);
+  const periods = raw.map(p => p.score);
   const out = {
     team: team.teamTricode, periods,
     fieldGoals: [s.fieldGoalsMade, s.fieldGoalsAttempted],
@@ -304,6 +307,7 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
         schema: C.SCHEMAS.gameBox, nbaGameId: card.gameId, receiptRef, officialUrl: boxUrl(card.gameId),
         observedAt: box.observedAt, away: boxTeam(g.awayTeam, nbaAway), home: boxTeam(g.homeTeam, nbaHome)
       };
+      if (gameBox.away.periods.length !== gameBox.home.periods.length) throw new Blocked('BOX_PERIOD_COUNT_MISMATCH');
       const bp = C.validateGameBox(gameBox, result, now());
       if (bp.length) throw new Blocked('BOX_CONTRACT_' + bp[0].code);
       if (diagnostic) {
@@ -422,6 +426,34 @@ function publicReport(report) {
   });
 }
 
+/* Publish-side check: the staged change must be exactly what this run's report wrote. New schedule and
+   result files are additions only; the box index and pin file may only gain the written games. */
+function checkPublishDiff({ nameStatus, written, baseBoxes, newBoxes, basePins, newPins }) {
+  const want = new Set(written.map(rel => 'site/' + rel));
+  const results = written.filter(rel => /^data\/results\/\d{10}\.json$/.test(rel)).map(rel => rel.slice(13, 23));
+  const added = new Set();
+  let boxesChanged = false, pinsChanged = false;
+  for (const line of nameStatus.split('\n').filter(Boolean)) {
+    const [st, file, extra] = line.split('\t');
+    if (extra !== undefined) throw new Error('PUBLISH_DIFF_RENAME: ' + line);
+    if (st === 'A' && /^site\/data\/(schedules|results)\/\d{10}\.json$/.test(file)) added.add(file);
+    else if (st === 'M' && file === 'site/data/nba-game-boxes.json') boxesChanged = true;
+    else if (st === 'M' && file === 'site/js/data/result-pins.js') pinsChanged = true;
+    else throw new Error('PUBLISH_DIFF_UNEXPECTED: ' + line);
+  }
+  if (added.size !== want.size || [...want].some(f => !added.has(f))) throw new Error('PUBLISH_DIFF_NOT_REPORT');
+  if (boxesChanged !== results.length > 0 || pinsChanged !== results.length > 0) throw new Error('PUBLISH_DIFF_INDEX_MISMATCH');
+  if (results.length) {
+    const oldB = JSON.parse(baseBoxes), newB = JSON.parse(newBoxes);
+    for (const k of Object.keys(oldB)) if (JSON.stringify(oldB[k]) !== JSON.stringify(newB[k])) throw new Error('PUBLISH_BOX_CHANGED: ' + k);
+    const extra = Object.keys(newB).filter(k => !(k in oldB)).sort();
+    if (JSON.stringify(extra) !== JSON.stringify([...results].sort())) throw new Error('PUBLISH_BOX_SET_MISMATCH');
+    const pinIds = checkPinsAppendOnly(basePins, newPins).slice().sort();
+    if (JSON.stringify(pinIds) !== JSON.stringify([...results].sort())) throw new Error('PUBLISH_PIN_SET_MISMATCH');
+  }
+  return { added: [...added].sort(), results };
+}
+
 async function main() {
   const { values } = parseArgs({ options: {
     'check-pins': { type: 'string', multiple: true },
@@ -429,8 +461,24 @@ async function main() {
     report: { type: 'string' }, 'diagnostic-without-pregame': { type: 'boolean' },
     recheck: { type: 'string', multiple: true },
     'pending-schedule': { type: 'string', multiple: true }, 'pending-result': { type: 'string', multiple: true },
-    'allow-before-start': { type: 'boolean' }
+    'allow-before-start': { type: 'boolean' }, 'check-publish': { type: 'string' }, 'publish-base': { type: 'string' }
   } });
+  if (values['check-publish']) {
+    // Run on the publish job against the staged index (git apply --index), base = origin/main.
+    const { execFileSync } = require('node:child_process');
+    const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64 << 20 });
+    const base = values['publish-base'] || 'origin/main';
+    if (!/^(origin\/main|[0-9a-f]{40})$/.test(base)) throw new Error('PUBLISH_BASE_INVALID');
+    const report = JSON.parse(fs.readFileSync(values['check-publish'], 'utf8'));
+    if (report.mode !== 'WRITE' || !Array.isArray(report.written)) throw new Error('PUBLISH_REPORT_INVALID');
+    const res = checkPublishDiff({
+      nameStatus: git('diff', '--cached', '--name-status', '--no-renames', base), written: report.written,
+      baseBoxes: git('show', base + ':site/data/nba-game-boxes.json'), newBoxes: git('show', ':site/data/nba-game-boxes.json'),
+      basePins: git('show', base + ':site/js/data/result-pins.js'), newPins: git('show', ':site/js/data/result-pins.js')
+    });
+    console.log(JSON.stringify({ publishDiffMatchesReport: true, ...res }));
+    return;
+  }
   if (values['check-pins']) {
     const [base, branch] = values['check-pins'];
     if (!base || !branch || values['check-pins'].length !== 2) throw new Error('Usage: --check-pins <base.js> --check-pins <branch.js>');
@@ -487,4 +535,4 @@ async function main() {
 if (require.main === module) {
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + (err && err.message)); process.exitCode = 1; });
 }
-module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY };
+module.exports = { useSiteRoot, checkPinsAppendOnly, pregame, results, apply, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
