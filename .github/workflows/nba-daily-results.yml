@@ -207,11 +207,17 @@ jobs:
           npm test
           node scripts/build-public-release.js "$RUNNER_TEMP/dist-public" --reader-v3-home
           d="$RUNNER_TEMP/dist-public"
+          # Same public-artifact gates as verify-public-vercel.yml (M6). GITHUB_TOKEN
+          # squash-merges do not start that workflow, so this job must be equivalent.
           test -f "$d/index.html"
           test -f "$d/public-release-manifest.json"
           test ! -d "$d/internal"
           test ! -d "$d/js/fixtures"
+          test ! -d "$d/assets/teams"
           test ! -f "$d/js/data/owner-edition.js"
+          if grep -Rq 'js/fixtures/' "$d"/*.html; then echo 'UNSAFE_FIXTURE_REFERENCE'; exit 1; fi
+          if grep -Rq 'owner-edition.js' "$d"/*.html; then echo 'UNSAFE_OWNER_REFERENCE'; exit 1; fi
+          if grep -RqE 'internal/' "$d"/*.html; then echo 'UNSAFE_INTERNAL_REFERENCE'; exit 1; fi
           set +e; grep -RqE 'sourceUrl|(drive|docs)\.google\.com' "$d"; rc=$?; set -e
           case "$rc" in 1) ;; 0) echo 'UNSAFE_PRIVATE_SOURCE_LINK'; exit 1 ;; *) echo 'ARTIFACT_SCAN_FAILED'; exit 1 ;; esac
 
