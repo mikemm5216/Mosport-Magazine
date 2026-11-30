@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { RESULTS_FROM_DAY } = require('./nba-daily-results.js');
-const { etDate, addEtDays } = require('./nba-daily-report.js');
+const { etDate, addEtDays, resultsDeadline } = require('./nba-daily-report.js');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -16,7 +16,7 @@ const slots = {
   },
   report: {
     '30 8 * * *': 'report',
-    '52 8 * * *': 'report',
+    '57 8 * * *': 'report',
     '30 9 * * *': 'social',
     '52 9 * * *': 'social'
   }
@@ -76,22 +76,21 @@ function missedProducts(workflow, enabled, now, siteRoot) {
     if (day < RESULTS_FROM_DAY || day > today) continue;
     const next = addEtDays(day, 1);
     if (workflow === 'report') {
-      if (cutoff >= Date.parse(next + 'T09:30:00Z') && !index?.days.includes(day)) {
+      if (inWindow(Date.parse(next + 'T09:30:00Z')) && !index?.days.includes(day)) {
         missing.push({ step: 'report', day, count: games.length });
       }
       continue;
     }
-    const firstTip = Math.min(...games.map(row => Date.parse(row[3])));
-    if (inWindow(firstTip)) {
-      const count = games.filter(([id]) => {
-        const schedule = read('data/schedules/' + id + '.json');
-        const analysis = read('data/analysis/' + id + '.json');
-        return !(Date.parse(schedule?.source?.observedAt) < firstTip &&
-          Date.parse(analysis?.pregame?.frozenAt) < firstTip);
-      }).length;
-      if (count) missing.push({ step: 'pregame', day, count });
-    }
-    if (enabled === 'all' && inWindow(Date.parse(next + 'T08:53:00Z'))) {
+    const missingPregame = games.filter(([id, , , tipoff]) => {
+      const deadline = Date.parse(tipoff);
+      if (!inWindow(deadline)) return false;
+      const schedule = read('data/schedules/' + id + '.json');
+      const analysis = read('data/analysis/' + id + '.json');
+      return !(Date.parse(schedule?.source?.observedAt) < deadline &&
+        Date.parse(analysis?.pregame?.frozenAt) < deadline);
+    }).length;
+    if (missingPregame) missing.push({ step: 'pregame', day, count: missingPregame });
+    if (enabled === 'all' && inWindow(resultsDeadline(day))) {
       const count = games.filter(([id]) => read('data/results/' + id + '.json')?.status !== 'FINAL').length;
       if (count) missing.push({ step: 'results', day, count });
     }

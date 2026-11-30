@@ -222,9 +222,6 @@ async function alreadyPostedX(fetchImpl, creds, leagueDay, env) {
     }
     return null;
   } catch (err) {
-    // Reads may be unavailable or unpaid on the current X access level.
-    // Fall back to the receipt file only; if neither exists, allow a post attempt.
-    if (rec && rec.id) return { id: rec.id, permalink: rec.permalink || null, via: 'receipt' };
     return { readError: redact(err.message) };
   }
 }
@@ -321,6 +318,7 @@ async function run(opts) {
       if (!text) throw new Error('X_COPY_MISSING');
       const existing = await alreadyPostedX(fetchImpl, sec.x, report.leagueDay, env);
       if (existing && existing.id) out.x = { state: 'ALREADY_POSTED', ...existing };
+      else if (opts.scheduled && existing?.readError) throw new Error('X_DEDUPE_UNAVAILABLE: ' + existing.readError);
       else out.x = { state: 'PUBLISHED', ...(await publishX(fetchImpl, sec.x, text, env, report.leagueDay)) };
     } catch (err) {
       out.errors.push('x:' + redact(err.message));
@@ -343,12 +341,13 @@ async function main(argv = process.argv.slice(2)) {
     args: argv,
     options: {
       date: { type: 'string' },
+      scheduled: { type: 'boolean' },
       'dry-run': { type: 'boolean', default: false },
       sha: { type: 'string' }
     }
   });
   if (!values.date) throw new Error('DATE_REQUIRED');
-  const result = await run({ leagueDay: values.date, dryRun: values['dry-run'], expectedSha: values.sha });
+  const result = await run({ leagueDay: values.date, dryRun: values['dry-run'], scheduled: values.scheduled, expectedSha: values.sha });
   console.log(JSON.stringify(result, null, 2));
   return result;
 }

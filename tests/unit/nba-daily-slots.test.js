@@ -24,10 +24,10 @@ test('each declared cron is explicitly routed and unknown schedules fail', () =>
 
 test('rolling slot history attributes arrivals to their own cron and reports unobserved slots', () => {
   const now = '2026-11-30T09:40:00Z';
-  const runs = [{ databaseId: 42, displayTitle: 'NBA schedule: 52 8 * * *', createdAt: '2026-11-30T09:10:00Z' }];
+  const runs = [{ databaseId: 42, displayTitle: 'NBA schedule: 57 8 * * *', createdAt: '2026-11-30T09:10:00Z' }];
   const expected = expectedSlots('report', now);
   assert.deepEqual(expected.map(slot => slot.at), [
-    '2026-11-29T09:52:00Z', '2026-11-30T08:30:00Z', '2026-11-30T08:52:00Z', '2026-11-30T09:30:00Z'
+    '2026-11-29T09:52:00Z', '2026-11-30T08:30:00Z', '2026-11-30T08:57:00Z', '2026-11-30T09:30:00Z'
   ]);
   assert.deepEqual(observedSlots('report', now, runs).map(slot => slot.run), [undefined, undefined, 42, undefined]);
 });
@@ -42,15 +42,21 @@ test('deadlines check product evidence even if GitHub lists a successful slot', 
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(data));
   }
-  write('nba-season-2026-27.json', { games: [game] });
+  const lateGame = ['0022600306', 'LAL', 'GSW', '2026-11-29T23:00:00Z'];
+  write('nba-season-2026-27.json', { games: [game, lateGame] });
+  const timelyForLateGame = '2026-11-29T21:30:00Z';
+  write('schedules/' + lateGame[0] + '.json', { source: { observedAt: timelyForLateGame } });
+  write('analysis/' + lateGame[0] + '.json', { pregame: { frozenAt: timelyForLateGame } });
+  write('results/' + lateGame[0] + '.json', { status: 'FINAL' });
   write('schedules/' + id + '.json', { source: { observedAt: '2026-11-29T20:00:00Z' } });
   write('analysis/' + id + '.json', { pregame: { frozenAt: game[3] } });
   const now = '2026-11-30T09:30:00Z';
   assert.deepEqual(missedProducts('results', 'all', now, site).map(row => row.step), ['pregame', 'results']);
-  assert.deepEqual(missedProducts('results', 'pregame', now, site).map(row => row.step), ['pregame']);
+  assert.deepEqual(missedProducts('results', 'pregame', now, site), [{ step: 'pregame', day: '2026-11-29', count: 1 }]);
   const twoEtDatesLater = '2026-12-01T05:10:00Z';
   assert.deepEqual(missedProducts('results', 'all', twoEtDatesLater, site).map(row => row.step), ['results']);
   assert.deepEqual(missedProducts('report', 'all', now, site).map(row => row.step), ['report']);
+  assert.deepEqual(missedProducts('report', 'all', '2026-12-01T09:30:01Z', site), []);
   write('analysis/' + id + '.json', { pregame: { frozenAt: '2026-11-29T20:00:00Z' } });
   write('results/' + id + '.json', { status: 'FINAL' });
   write('daily/index.json', { days: ['2026-11-29'] });

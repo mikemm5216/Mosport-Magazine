@@ -231,3 +231,51 @@ test('a delayed scheduled report skips in-progress days, surfaces gaps and is id
     R.useSiteRoot(path.join(root, 'site'));
   }
 });
+
+test('scheduled publication includes verified finals and reports unpinned games after the deadline', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-partial-'));
+  t.after(() => {
+    R.useSiteRoot(path.join(root, 'site'));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const unpinned = ['0022699102', 'BOS', 'NYK', '2026-11-29T22:00:00Z'];
+  const site = fixtureSite(tmp, [FINAL_GAME, unpinned]);
+  writePins(site, { [FINAL_GAME[0]]: fixtureGame(site, ...FINAL_GAME, 112, 108) });
+  R.useSiteRoot(site);
+  assert.deepEqual(R.selectScheduledDay('2026-11-30T08:52:59Z'), { day: '', gaps: ['2026-11-29'] });
+  const now = '2026-11-30T08:53:00Z';
+  assert.deepEqual(R.selectScheduledDay(now), { day: '2026-11-29', gaps: [] });
+  const summaryFile = path.join(tmp, 'summary.json');
+  const run = await R.main(['--scheduled', '--date', '2026-11-29', '--now', now,
+    '--skip-card', '--write', '--out-report', summaryFile]);
+  assert.equal(run.publish, true);
+  assert.equal(run.report.finals.length, 1);
+  assert.deepEqual(run.report.blocked, [{ nbaGameId: unpinned[0], code: 'PIN_MISSING' }]);
+  assert.equal(R.selectScheduledDay(now).day, '');
+});
+
+test('scheduled social uses the newest league day only within the current posting window', t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-social-window-'));
+  t.after(() => {
+    R.useSiteRoot(path.join(root, 'site'));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const site = fixtureSite(tmp, []);
+  const dir = path.join(site, 'data/daily');
+  fs.mkdirSync(dir);
+  const days = ['2026-11-28', '2026-11-29'];
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({ schema: R.INDEX_SCHEMA, days, latest: days[1] }));
+  function write(day, generatedAt) {
+    fs.writeFileSync(path.join(dir, day + '.json'), JSON.stringify({ leagueDay: day, generatedAt }));
+  }
+  R.useSiteRoot(site);
+  write(days[0], '2026-11-30T09:15:00Z');
+  write(days[1], '2026-11-30T08:00:00Z');
+  assert.equal(R.scheduledSocialDay('2026-11-30T09:30:00Z'), days[1]);
+  assert.equal(R.scheduledSocialDay('2026-12-01T01:00:00Z'), days[1]);
+  assert.equal(R.scheduledSocialDay('2026-12-01T08:00:00Z'), '');
+  write(days[0], '2026-12-01T09:00:00Z');
+  assert.equal(R.scheduledSocialDay('2026-12-01T09:52:00Z'), '');
+  write(days[1], '2026-12-01T10:00:00Z');
+  assert.equal(R.scheduledSocialDay('2026-12-01T09:52:00Z'), '');
+});

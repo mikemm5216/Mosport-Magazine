@@ -17,7 +17,8 @@ on:
   schedule:
     # 16:30 Asia/Taipei — daily report; the job waits for the 16:23 results run to merge
     - cron: '30 8 * * *'
-    - cron: '52 8 * * *'
+    # Retry after the 08:53 UTC results deadline.
+    - cron: '57 8 * * *'
     # 17:30 Asia/Taipei — social post + token expiry check (after Vercel production)
     - cron: '30 9 * * *'
     - cron: '52 9 * * *'
@@ -54,7 +55,7 @@ jobs:
   report_verify:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.step == 'report' ||
-      github.event_name == 'schedule' && (github.event.schedule == '30 8 * * *' || github.event.schedule == '52 8 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all'
+      github.event_name == 'schedule' && (github.event.schedule == '30 8 * * *' || github.event.schedule == '57 8 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -79,7 +80,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Results has a retry at 08:37 UTC. Do not generate while that
+          # Results has a retry at 08:37 UTC. Do not generate until that
           # workflow is idle so origin/main can include its merge.
           # checkout persist-credentials is false; use the job token only to fetch main.
           gh auth setup-git
@@ -145,11 +146,13 @@ jobs:
         env:
           DRY: ${{ steps.mode.outputs.dry }}
           DATE: ${{ steps.scheduled_day.outputs.day || steps.mode.outputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           base=$(git rev-parse HEAD)
           echo "base=$base" >> "$GITHUB_OUTPUT"
           args=()
+          [ "$EVENT_NAME" = schedule ] && args+=(--scheduled)
           [ -n "$DATE" ] && args+=(--date "$DATE")
           if [ "$DRY" = true ]; then
             node scripts/nba-daily-report.js "${args[@]}" --out-report "$RUNNER_TEMP/out/report.json"
@@ -445,7 +448,7 @@ jobs:
             date=$(node scripts/nba-daily-report.js scheduled-social-day) || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
             if [ -z "$date" ]; then
               echo "skipped=true" >> "$GITHUB_OUTPUT"
-              echo "No completed report on main."
+              echo "No completed report on main for the current posting window."
               exit 0
             fi
           elif [ -z "$date" ]; then
@@ -464,6 +467,7 @@ jobs:
           fi
           expected_sha=$(node -e "const fs=require('fs'),c=require('crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'))" "$report")
           args=(--date "$date" --sha "$expected_sha")
+          [ "$EVENT_NAME" = schedule ] && args+=(--scheduled)
           [ "$DRY" = true ] && args+=(--dry-run)
           # Wait for the checked-out revision to be live on Vercel (live runs only).
           if [ "$DRY" != true ]; then

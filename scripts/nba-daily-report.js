@@ -93,7 +93,7 @@ function loadResult(id) {
   return JSON.parse(fs.readFileSync(p, 'utf8'));
 }
 
-function qualifyingFinals(leagueDay, nowIso) {
+function qualifyingFinals(leagueDay, nowIso, { scheduled = false } = {}) {
   const allPins = pins();
   const teams = loadTeams();
   const season = loadSeasonGames();
@@ -104,7 +104,7 @@ function qualifyingFinals(leagueDay, nowIso) {
     const pin = allPins[row.nbaGameId];
     const result = loadResult(row.nbaGameId);
     const schedule = loadSchedule(row.nbaGameId);
-    if (!pin && !result) continue;
+    if (!pin && !result && !scheduled) continue;
     if (!pin || !result) {
       blocked.push({ nbaGameId: row.nbaGameId, code: pin ? 'RESULT_MISSING' : 'PIN_MISSING' });
       continue;
@@ -269,6 +269,10 @@ function cardRel(day) { return 'data/daily/' + day + '-ig.jpg'; }
 
 // Only scheduled publication uses this selection. Manual dates remain available
 // for investigating missing evidence or making an explicitly requested correction.
+function resultsDeadline(day) {
+  return Date.parse(addEtDays(day, 1) + 'T08:53:00Z');
+}
+
 function selectScheduledDay(nowIso, pending = [], fromDay = require('./nba-daily-results.js').RESULTS_FROM_DAY) {
   const today = etDate(nowIso);
   const excluded = new Set([...readIndex().days, ...pending]);
@@ -281,7 +285,8 @@ function selectScheduledDay(nowIso, pending = [], fromDay = require('./nba-daily
   const gaps = [];
   let selected = '';
   for (const [day, count] of [...expected].sort(([a], [b]) => b.localeCompare(a))) {
-    if (qualifyingFinals(day, nowIso).finals.length === count) {
+    const { finals } = qualifyingFinals(day, nowIso);
+    if (finals.length === count || (finals.length && Date.parse(nowIso) >= resultsDeadline(day))) {
       selected = day;
       break;
     }
@@ -292,8 +297,14 @@ function selectScheduledDay(nowIso, pending = [], fromDay = require('./nba-daily
 
 function scheduledSocialDay(nowIso) {
   const today = etDate(nowIso);
-  const reports = readIndex().days.filter(day => day < today).map(day => readJson(reportRel(day)));
-  return reports.sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt))[0]?.leagueDay || '';
+  const day = readIndex().days.filter(day => day < today).sort().at(-1);
+  if (!day) return '';
+  const now = new Date(nowIso);
+  const windowStart = new Date(now);
+  windowStart.setUTCHours(8, 0, 0, 0);
+  if (windowStart > now) windowStart.setUTCDate(windowStart.getUTCDate() - 1);
+  const generated = Date.parse(readJson(reportRel(day)).generatedAt);
+  return generated >= windowStart.getTime() && generated <= now.getTime() ? day : '';
 }
 
 async function buildReport(opts) {
@@ -301,7 +312,7 @@ async function buildReport(opts) {
   const leagueDay = opts.date || defaultFinalsDay(nowIso);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(leagueDay)) throw new Blocked('BAD_LEAGUE_DAY', leagueDay);
   const slateDay = addEtDays(leagueDay, 1);
-  const { finals, blocked } = qualifyingFinals(leagueDay, nowIso);
+  const { finals, blocked } = qualifyingFinals(leagueDay, nowIso, { scheduled: opts.scheduled });
   const slate = tonightSlate(slateDay);
   const report = {
     schema: SCHEMA,
@@ -379,6 +390,7 @@ async function main(argv = process.argv.slice(2)) {
     args: argv,
     options: {
       date: { type: 'string' },
+      scheduled: { type: 'boolean' },
       now: { type: 'string' },
       write: { type: 'boolean', default: false },
       'skip-card': { type: 'boolean', default: false },
@@ -390,7 +402,7 @@ async function main(argv = process.argv.slice(2)) {
   if (values['check-publish']) {
     return checkPublish(values['check-publish'], values['publish-base']);
   }
-  const built = await buildReport({ date: values.date, now: values.now });
+  const built = await buildReport({ date: values.date, now: values.now, scheduled: values.scheduled });
   const summary = {
     schema: 'mosport-media/daily-report-run@1',
     leagueDay: built.report.leagueDay,
@@ -475,7 +487,7 @@ module.exports = {
   useSiteRoot, buildReport, writeReport, alreadySame, qualifyingFinals, tonightSlate,
   buildCopy, defaultFinalsDay, addEtDays, etDate, pageUrl, SCHEMA, INDEX_SCHEMA,
   emptyIndex, main, Blocked, RECEIPT_PREFIX, officialUrl, cardRel, reportRel, sha256,
-  prTitle, prBody, checkPublish, selectScheduledDay, scheduledSocialDay
+  prTitle, prBody, checkPublish, selectScheduledDay, scheduledSocialDay, resultsDeadline
 };
 
 if (require.main === module) {
