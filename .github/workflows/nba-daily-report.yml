@@ -10,7 +10,7 @@ run-name: >-
 #         to be idle, then open one bot PR with the English daily page data
 #         (MAG-AUTO finals + tonight's slate) and squash-merge it.
 # social: after the page is live on www.mosport.app, post the same facts to Threads,
-#         Instagram (Meta) and X (@Mosport) via official APIs. Skip cleanly when secrets are absent.
+#         Instagram (@mosport.app) and X (@Mosportapp) via official APIs. Skip cleanly when secrets are absent.
 # This workflow never posts during a dry run and never writes repo secrets.
 
 on:
@@ -417,6 +417,10 @@ jobs:
           X_API_SECRET: ${{ secrets.X_API_SECRET }}
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+          X_USER_ID: ${{ vars.X_USER_ID || '2127338444485693441' }}
+          X_HANDLE: ${{ vars.X_HANDLE || 'Mosportapp' }}
+          THREADS_HANDLE: ${{ vars.THREADS_HANDLE || 'mosport.app' }}
+          IG_HANDLE: ${{ vars.IG_HANDLE || 'mosport.app' }}
           X_POST_RECEIPTS_FILE: ${{ runner.temp }}/x-receipts.json
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}

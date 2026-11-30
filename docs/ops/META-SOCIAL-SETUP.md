@@ -2,16 +2,15 @@
 
 本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
 
-Founder L2 (2026-11-29 12:41 Taipei, amended 12:43): verified-fact daily posts go to Threads and Instagram `@mosp_ort` via Meta’s official APIs, from GitHub Actions. This file is the runbook for creating the Meta app and repo secrets. **Do not paste tokens into issues, PRs or chat.**
+On 2026-11-30, Michael extended the 2026-11-29 Meta L2 authorization for verified-fact daily posts to Threads and Instagram `@mosport.app`. The previous `@mosp_ort` handle is retired from this workflow. See the [ELO-21 decision record](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7281782178). This file is the runbook for creating the Meta app and repo secrets. **Do not paste tokens into issues, PRs or chat.**
 
 The site daily report runs without these secrets. Until the secrets exist, the social job skips cleanly (it does not fail red).
 
 
 ## Status notes (2026-11-30)
 
-- Instagram account `@mosp_ort` is currently locked and under Michael's appeal. Instagram posting will not succeed until the account is restored; that must not block Threads or X.
-- A Threads long-lived token is still pending. Threads posting stays skipped until `THREADS_USER_ID` and `THREADS_ACCESS_TOKEN` are set.
-- X (@Mosport) daily posting is documented in `docs/ops/X-SOCIAL-SETUP.md` and uses a separate set of repo secrets. It is independent of Meta.
+- Live credential binding and publication status for `@mosport.app` are **UNKNOWN**.
+- X (@Mosportapp) daily posting is documented in `docs/ops/X-SOCIAL-SETUP.md` and uses a separate set of repo secrets. It is independent of Meta.
 
 ## What the workflow expects
 
@@ -19,12 +18,14 @@ Repo secrets (Settings → Secrets and variables → Actions → Secrets):
 
 | Secret | Purpose |
 |---|---|
-| `THREADS_USER_ID` | Numeric Threads user id for `@mosp_ort` |
+| `THREADS_USER_ID` | Numeric Threads user id for `@mosport.app` |
 | `THREADS_ACCESS_TOKEN` | Long-lived Threads user token (≈ 60 days) |
-| `IG_USER_ID` | Numeric Instagram professional user id for `@mosp_ort` |
+| `IG_USER_ID` | Numeric Instagram professional user id for `@mosport.app` |
 | `IG_ACCESS_TOKEN` | Long-lived Instagram user token (≈ 60 days) |
 | `THREADS_TOKEN_EXPIRES_AT` | Optional ISO 8601 expiry, e.g. `2027-01-27T00:00:00Z` |
 | `IG_TOKEN_EXPIRES_AT` | Optional ISO 8601 expiry |
+
+The workflow reads optional non-secret variables `THREADS_HANDLE` and `IG_HANDLE`, both defaulting to `mosport.app`.
 
 The expiry secrets are dates only, not tokens. A scheduled check opens an alert issue at least 7 days before those dates. Actions never writes secrets.
 
@@ -32,21 +33,21 @@ Also set the repository **variable** `MOSPORT_DAILY_REPORT_ENABLED=all` (Setting
 
 ## 1. Create a Meta app
 
-1. Sign in at [developers.facebook.com](https://developers.facebook.com/) with the MOSPORT / `@mosp_ort` business account.
+1. Sign in at [developers.facebook.com](https://developers.facebook.com/) with the MOSPORT / `@mosport.app` business account.
 2. Create an app (use case: **Business**, or add use cases after).
 3. Add the **Threads API** use case and the **Instagram API with Instagram Login** use case (sometimes labelled “Instagram business login” / content publishing). Prefer Instagram Login over Facebook Page login: it matches the permission names below and posts to a professional Instagram account without a Facebook Page token.
 4. In App settings → Basic, note the **Threads App Secret** and **Instagram App Secret**. These stay in the Meta dashboard (and only on your machine when exchanging tokens). They are **not** GitHub secrets for this workflow, and they must never be committed.
 
 ## 2. Permissions (current names)
 
-Request, then grant as `@mosp_ort`:
+Request, then grant as `@mosport.app`:
 
 - Threads: `threads_basic`, `threads_content_publish`
 - Instagram (Instagram Login): `instagram_business_basic`, `instagram_business_content_publish`
 
 Equivalent older / Facebook-login names you might still see: `instagram_basic`, `instagram_content_publish` (those also need `pages_read_engagement` and a Page token). Use the Instagram Login names if the dashboard offers them.
 
-Add `@mosp_ort` as a tester (or admin) on the app and **accept the tester invite in the Threads app and the Instagram app** before generating tokens. For your own tester account, App Review is not required to publish.
+Add `@mosport.app` as a tester (or admin) on the app and **accept the tester invite in the Threads app and the Instagram app** before generating tokens. For your own tester account, App Review is not required to publish.
 
 ## 3. Long-lived Threads token
 
@@ -67,7 +68,7 @@ The response includes `access_token` and `expires_in` (seconds, typically ~60 da
 curl -sS "https://graph.threads.net/v1.0/me?fields=id,username&access_token=LONG_LIVED_TOKEN"
 ```
 
-Put `id` in `THREADS_USER_ID`. Confirm `username` is `mosp_ort`.
+Put `id` in `THREADS_USER_ID`. Confirm `username` is `mosport.app`.
 
 A long-lived Threads token can be refreshed (still valid, and at least 24 hours old) with:
 
@@ -94,7 +95,7 @@ curl -sS "https://graph.instagram.com/access_token?grant_type=ig_exchange_token&
 curl -sS "https://graph.instagram.com/v27.0/me?fields=id,user_id,username&access_token=LONG_LIVED_TOKEN"
 ```
 
-Put `id` in `IG_USER_ID` and the token in `IG_ACCESS_TOKEN`. Confirm `username` is `mosp_ort`. The Instagram professional account must be able to publish (Business or Creator). Set `IG_TOKEN_EXPIRES_AT` the same way as Threads.
+Put `id` in `IG_USER_ID` and the token in `IG_ACCESS_TOKEN`. Confirm `username` is `mosport.app`. The Instagram professional account must be able to publish (Business or Creator). Set `IG_TOKEN_EXPIRES_AT` the same way as Threads.
 
 Refresh (token at least 24 hours old, not expired):
 
@@ -105,7 +106,7 @@ curl -sS "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh
 ## 5. How posting works
 
 - The 16:30 Taipei job waits for `nba-daily-results.yml` to finish merging, then writes `site/data/daily/YYYY-MM-DD.json` and `site/data/daily/YYYY-MM-DD-ig.jpg`, opens a bot PR, and squash-merges it. Vercel then deploys `https://www.mosport.app/daily.html?date=YYYY-MM-DD`.
-- The 17:30 Taipei job waits until that JSON and PNG are live, then:
+- The 17:30 Taipei job waits until that JSON and JPEG are live, then:
   - Threads: `POST /{user-id}/threads` (`media_type=TEXT`) then `POST /{user-id}/threads_publish`
   - Instagram: `POST /{user-id}/media` with public `image_url=https://www.mosport.app/data/daily/YYYY-MM-DD-ig.jpg (JPEG only; Instagram rejects PNG)` and caption, then `POST /{user-id}/media_publish`
 - Dedupe: at most one post per platform per league day (the copy contains `MOSPORT daily report · YYYY-MM-DD`). Rate limits (Threads 250 / 24h, Instagram 50 / 24h) are checked before publishing. One post per day is far under those caps.
@@ -113,4 +114,6 @@ curl -sS "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh
 
 ## 6. First live post
 
-Do not post by hand for the first day. After secrets are set and `MOSPORT_DAILY_REPORT_ENABLED=all`, the first real site report is the 16:30 Taipei run on the first ET league day that has a MAG-AUTO verified final (earliest expected: 2026-11-30 16:30 Taipei, for ET 2026-11-29, if those games were snapshotted and verified). The first real social posts follow at 17:30 Taipei the same day, only if the page is already live on production.
+Michael adds the repository secrets on his own device. CONTROL reports only whether each secret is set.
+
+Before any live post, the job uses the Threads publishing credentials to read `GET /me?fields=id,username` and checks the returned ID and username against `THREADS_USER_ID` and `THREADS_HANDLE`. It uses the Instagram publishing credentials to read `GET /{IG_USER_ID}?fields=username` and checks the returned username against `IG_HANDLE`. A mismatch reports `CREDENTIAL_ACCOUNT_MISMATCH`. A failed verification request reports `CREDENTIAL_ACCOUNT_UNVERIFIED`. Either status fails the job before any platform can publish. A dry run skips account verification and publishing.

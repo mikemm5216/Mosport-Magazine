@@ -42,6 +42,24 @@ test('redact strips tokens from logs', () => {
 function jsonRes(obj, status = 200) {
   return { status, text: async () => JSON.stringify(obj), arrayBuffer: async () => Buffer.from(JSON.stringify(obj)) };
 }
+function verifiedIdentity(url, opts) {
+  if (opts.method !== 'GET') return null;
+  const { hostname, pathname, searchParams } = new URL(url);
+  if (hostname === 'api.x.com' && pathname === '/2/users/me') {
+    assert.match(opts.headers.authorization, /^OAuth /);
+    return jsonRes({ data: { id: '2127338444485693441', username: 'Mosportapp' } });
+  }
+  if (hostname === 'graph.threads.net' && pathname === '/v1.0/me') {
+    assert.equal(searchParams.get('fields'), 'id,username');
+    return jsonRes({ id: '1', username: 'mosport.app' });
+  }
+  if (hostname === 'graph.instagram.com' && pathname === '/v27.0/2') {
+    assert.equal(searchParams.get('fields'), 'username');
+    return jsonRes({ id: '2', username: 'mosport.app' });
+  }
+  return null;
+}
+
 function bufRes(buf, status = 200) {
   return { status, arrayBuffer: async () => buf, text: async () => buf.toString() };
 }
@@ -70,8 +88,10 @@ test('dedupes an already-published Threads post for the same league day', async 
     const u = String(url);
     if (u.includes('2026-11-29.json')) return bufRes(body);
     if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
+    const identity = verifiedIdentity(u, opts);
+    if (identity) return identity;
     if (u.includes('/threads?') && (!opts.method || opts.method === 'GET')) {
-      return jsonRes({ data: [{ id: 'th1', text: report.copy.threads, permalink: 'https://www.threads.com/@mosp_ort/post/x' }] });
+      return jsonRes({ data: [{ id: 'th1', text: report.copy.threads, permalink: 'https://www.threads.com/@mosport.app/post/x' }] });
     }
     if (u.includes('/media?')) {
       return jsonRes({ data: [] });
@@ -97,6 +117,8 @@ test('dedupes Instagram using the caption produced by buildCopy', async () => {
     const u = String(url);
     if (u.includes('2026-11-29.json')) return bufRes(body);
     if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
+    const identity = verifiedIdentity(u, opts);
+    if (identity) return identity;
     if (u.includes('/media?') && (!opts.method || opts.method === 'GET')) {
       return jsonRes({ data: [{ id: 'ig1', caption: report.copy.instagram, permalink: 'https://www.instagram.com/p/x/' }] });
     }
@@ -136,7 +158,7 @@ test('token check skips when secrets are missing', async () => {
 
 test('token check warns when expiry is within 7 days and fails when expired', async () => {
   const now = '2026-11-29T04:00:00Z';
-  const fetchOk = async () => ({ status: 200, text: async () => JSON.stringify({ id: '1', username: 'mosp_ort' }) });
+  const fetchOk = async () => ({ status: 200, text: async () => JSON.stringify({ id: '1', username: 'mosport.app' }) });
   const warn = await T.run({
     now, fetch: fetchOk,
     env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't', THREADS_TOKEN_EXPIRES_AT: '2026-12-03T00:00:00Z' }
@@ -181,7 +203,9 @@ test('dedupes an already-published X post for the same league day', async () => 
     const u = String(url);
     if (u.includes('2026-11-29.json')) return bufRes(body);
     if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
-    if (u.includes('/users/319952727/tweets') && (!opts.method || opts.method === 'GET')) {
+    const identity = verifiedIdentity(u, opts);
+    if (identity) return identity;
+    if (u.includes('/users/2127338444485693441/tweets') && (!opts.method || opts.method === 'GET')) {
       return jsonRes({ data: [{ id: 'x1', text: report.copy.x, created_at: '2026-11-30T09:30:00Z' }] });
     }
     if (u.includes('api.x.com/2/tweets') && opts.method === 'POST') throw new Error('X_POST_SHOULD_NOT_RUN');
@@ -190,6 +214,7 @@ test('dedupes an already-published X post for the same league day', async () => 
   const out = await S.run({ leagueDay: '2026-11-29', fetch: fetchImpl, env: xEnv });
   assert.equal(out.x.state, 'ALREADY_POSTED');
   assert.equal(out.x.id, 'x1');
+  assert.equal(out.x.permalink, 'https://x.com/Mosportapp/status/x1');
   assert.equal(out.threads.state, 'SKIPPED_NO_SECRETS');
 });
 
@@ -197,15 +222,15 @@ test('falls back to a receipt file when X timeline reads are unavailable', async
   const body = Buffer.from(JSON.stringify(report));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-receipts-'));
   const file = path.join(dir, 'x-receipts.json');
-  fs.writeFileSync(file, JSON.stringify({ days: { '2026-11-29': { id: 'cached1', permalink: 'https://x.com/Mosport/status/cached1' } } }));
+  fs.writeFileSync(file, JSON.stringify({ days: { '2026-11-29': { id: 'cached1', accountId: '2127338444485693441', permalink: 'https://x.com/Mosportapp/status/cached1' } } }));
   try {
     const fetchImpl = async (url, opts = {}) => {
       const u = String(url);
       if (u.includes('2026-11-29.json')) return bufRes(body);
       if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
-      if (u.includes('/users/319952727/tweets')) {
-        return { status: 403, text: async () => JSON.stringify({ title: 'Forbidden' }), arrayBuffer: async () => Buffer.from('{}') };
-      }
+    const identity = verifiedIdentity(u, opts);
+    if (identity) return identity;
+      if (u.includes('/users/2127338444485693441/tweets')) throw new Error('TIMELINE_SHOULD_NOT_RUN');
       if (u.includes('api.x.com/2/tweets') && opts.method === 'POST') throw new Error('X_POST_SHOULD_NOT_RUN');
       throw new Error('unexpected ' + u);
     };
@@ -216,6 +241,17 @@ test('falls back to a receipt file when X timeline reads are unavailable', async
     assert.equal(out.x.state, 'ALREADY_POSTED');
     assert.equal(out.x.id, 'cached1');
     assert.equal(out.x.via, 'receipt');
+
+    fs.writeFileSync(file, JSON.stringify({ days: {
+      '2026-11-29': { id: 'old', permalink: 'https://x.com/Mosport/status/old' }
+    } }));
+    await assert.rejects(S.run({
+      leagueDay: '2026-11-29', fetch: fetchImpl, scheduled: true,
+      env: { ...xEnv, X_POST_RECEIPTS_FILE: file }
+    }), err => {
+      assert.match(err.result.x.error, /X_DEDUPE_UNAVAILABLE: TIMELINE_SHOULD_NOT_RUN/);
+      return true;
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -230,12 +266,14 @@ test('posts to X independently of a Threads failure', async () => {
       const u = String(url);
       if (u.includes('2026-11-29.json')) return bufRes(body);
       if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
+    const identity = verifiedIdentity(u, opts);
+    if (identity) return identity;
       if (u.includes('/threads?')) return jsonRes({ data: [] });
       if (u.includes('threads_publishing_limit')) return jsonRes({ data: [{ quota_usage: 0, config: { quota_total: 250 } }] });
       if (u.includes('/threads') && opts.method === 'POST') {
         return { status: 500, text: async () => 'threads boom', arrayBuffer: async () => Buffer.from('') };
       }
-      if (u.includes('/users/319952727/tweets')) return jsonRes({ data: [] });
+      if (u.includes('/users/2127338444485693441/tweets')) return jsonRes({ data: [] });
       if (u.includes('api.x.com/2/tweets') && opts.method === 'POST') {
         assert.match(opts.headers.authorization, /^OAuth /);
         const payload = JSON.parse(opts.body);
@@ -274,7 +312,9 @@ test('scheduled X refuses to POST when a timeline failure leaves deduplication u
     calls.push(opts.method || 'GET');
     if (u.includes('2026-11-29.json')) return bufRes(Buffer.from(JSON.stringify(report)));
     if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
-    if (u.includes('/users/319952727/tweets')) {
+    const identity = verifiedIdentity(u, opts);
+    if (identity) return identity;
+    if (u.includes('/users/2127338444485693441/tweets')) {
       return { status: 403, text: async () => '{"title":"Forbidden"}' };
     }
     throw new Error('UNEXPECTED_CALL');
@@ -286,5 +326,66 @@ test('scheduled X refuses to POST when a timeline failure leaves deduplication u
     assert.match(err.result.x.error, /X_DEDUPE_UNAVAILABLE: X_HTTP_403/);
     return true;
   });
-  assert.deepEqual(calls, ['GET', 'GET', 'GET']);
+  assert.deepEqual(calls, ['GET', 'GET', 'GET', 'GET']);
+});
+
+
+test('blocks all publishing when an account is mismatched or unverified', async () => {
+  const cases = [
+    ['x', 'api.x.com', jsonRes({ data: { id: '319952727', username: 'Mosportapp' } })],
+    ['x', 'api.x.com', jsonRes({ data: { id: S.X_USER_ID, username: 'Mosport' } })],
+    ['threads', 'graph.threads.net', jsonRes({ id: '99', username: 'mosport.app' })],
+    ['threads', 'graph.threads.net', jsonRes({ id: '1', username: 'other' })],
+    ['instagram', 'graph.instagram.com', jsonRes({ username: 'other' })],
+    ['instagram', 'graph.instagram.com', jsonRes({ error: {} }, 403), 'CREDENTIAL_ACCOUNT_UNVERIFIED']
+  ];
+  const env = { ...xEnv, THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't',
+    IG_USER_ID: '2', IG_ACCESS_TOKEN: 'i' };
+  for (const [platform, host, response, reason = 'CREDENTIAL_ACCOUNT_MISMATCH'] of cases) {
+    const writes = [];
+    const fetch = async (url, opts) => {
+      if (opts.method === 'POST') writes.push(new URL(url).hostname);
+      if (url.endsWith('.json')) return jsonRes(report);
+      if (url.endsWith('-ig.jpg')) return bufRes(jpegBuf);
+      if (new URL(url).hostname === host) return response;
+      return verifiedIdentity(url, opts);
+    };
+    await assert.rejects(S.run({ leagueDay: report.leagueDay, fetch, env }), err => {
+      assert.equal(err.result.reason, reason);
+      assert.equal(err.result[platform].state, reason);
+      return true;
+    });
+    assert.deepEqual(writes, []);
+  }
+});
+
+test('uses configured identities and builds links from the configured handles', async () => {
+  const fetch = async (url, opts) => {
+    const { hostname, pathname } = new URL(url);
+    if (url.endsWith('.json')) return jsonRes(report);
+    if (url.endsWith('-ig.jpg')) return bufRes(jpegBuf);
+    if (pathname === '/2/users/me') return jsonRes({ data: { id: '42', username: 'brandx' } });
+    if (pathname === '/2/users/42/tweets') return jsonRes({ data: [] });
+    if (pathname === '/2/tweets' && opts.method === 'POST') return jsonRes({ data: { id: 'xp' } });
+    if (hostname === 'graph.threads.net' && pathname === '/v1.0/me') {
+      return jsonRes({ id: '1', username: 'brand.threads' });
+    }
+    if (pathname === '/v1.0/1/threads') {
+      return opts.method === 'POST' ? jsonRes({ id: 'tc' }) : jsonRes({ data: [] });
+    }
+    if (pathname === '/v1.0/1/threads_publishing_limit') return jsonRes({ quota_usage: 0 });
+    if (pathname === '/v1.0/tc') return jsonRes({ status: 'FINISHED' });
+    if (pathname === '/v1.0/1/threads_publish') return jsonRes({ id: 'tp' });
+    if (pathname === '/v27.0/2') return jsonRes({ username: 'brand.ig' });
+    if (pathname === '/v27.0/2/media') return jsonRes({ data: [{ id: 'ip', caption: copy.instagram }] });
+    throw new Error('UNEXPECTED_CALL');
+  };
+  const out = await S.run({ leagueDay: report.leagueDay, fetch, env: {
+    ...xEnv, X_USER_ID: '42', X_HANDLE: '@BrandX',
+    THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't', THREADS_HANDLE: '@brand.threads',
+    IG_USER_ID: '2', IG_ACCESS_TOKEN: 'i', IG_HANDLE: '@brand.ig'
+  } });
+  assert.equal(out.x.permalink, 'https://x.com/BrandX/status/xp');
+  assert.equal(out.threads.permalink, 'https://www.threads.net/@brand.threads/post/tp');
+  assert.equal(out.instagram.state, 'ALREADY_POSTED');
 });
