@@ -223,12 +223,13 @@
        when the build published at least one report; without the build's list it stays listed. */
     var schedule = { view: 'schedule' };
     if (opts.date) schedule.date = opts.date;
+    /* opts.noDaily: the Daily page itself found no report (its own index), so it hides itself too. */
     var daily = window.MOSPORT_CONFIG && window.MOSPORT_CONFIG.daily;
-    var hasDaily = !daily || (Array.isArray(daily.days) && daily.days.length > 0);
+    var hasDaily = !opts.noDaily && (!daily || (Array.isArray(daily.days) && daily.days.length > 0));
     return '<header class="nav"><div class="nav-inner"><a href="' + home + '" class="brand">' +
       '<mo-brand-logo tone="on-dark"></mo-brand-logo>MOSPORT</a><nav aria-label="' + esc(T('navLabel')) + '">' +
       item('today', home) + item('schedule', to('reader-v3.html', schedule, true)) +
-      (hasDaily || active === 'daily' ? item('daily', to('daily.html', {}, true)) : '') + item('review', to('review.html', {}, true)) + '</nav>' +
+      (hasDaily ? item('daily', to('daily.html', {}, true)) : '') + item('review', to('review.html', {}, true)) + '</nav>' +
       '<div class="sports"><span>NBA</span><button type="button" data-act="note" data-note="note_sport">MLB <small>' + T('comingSoon') +
       '</small></button><button type="button" data-act="note" data-note="note_sport">CPBL <small>' + T('comingSoon') +
       '</small></button></div>' + utilButtons() + '</div></header>';
@@ -255,7 +256,7 @@
     var model = data.model;
     var ctx = {
       lang: state.lang, theme: state.theme, T: T, esc: esc, teamName: teamName, tipLine: tipLine, tipShort: tipShort, tipDate: tipDate, tipDay: tipDay,
-      issueDate: issueDate, issueDateLong: issueDateLong, dateLabel: dateLabel, clockLabel: clockLabel, dateTime: dateTime, issue: model, meta: model.meta,
+      issueDate: issueDate, issueDateLong: issueDateLong, scoreStrip: scoreStrip, dateLabel: dateLabel, clockLabel: clockLabel, dateTime: dateTime, issue: model, meta: model.meta,
       finalSource: model.reason === 'FINAL' && extra.result ? {
         url: extra.result.officialUrl, observedAt: extra.result.confirmations.nba.observedAt
       } : null,
@@ -271,6 +272,11 @@
     if (window.MOSPORT_REFRESH_SLOTS) window.MOSPORT_REFRESH_SLOTS();
     if (page.after) page.after(ctx);
     railHint();
+  }
+  /* Reader V3 score strip markup, shared by the reader and Daily: the chips plus the overflow button. */
+  function scoreStrip(label, chips) {
+    return '<div class="rail" aria-label="' + esc(label) + '"><button type="button" class="rail-more" data-act="rail-more" hidden aria-label="' +
+      esc(T('scrollMore')) + '"><span aria-hidden="true">›</span></button><div class="rail-inner">' + chips + '</div></div>';
   }
   /* Reader V3 score strip: when cards overflow, a right fade and a › button say so and scroll on. */
   function railHint() {

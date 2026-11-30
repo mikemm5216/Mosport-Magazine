@@ -36,14 +36,13 @@
 
   function strip(c, finals) {
     if (!finals.length) return '';
-    return '<div class="rail" aria-label="' + tr(c, 'Final scores', '終場比分') + '"><button type="button" class="rail-more" data-act="rail-more" hidden aria-label="' +
-      tr(c, 'More games', '更多比賽') + '"><span aria-hidden="true">›</span></button><div class="rail-inner">' + finals.map(function (g) {
+    return c.scoreStrip(tr(c, 'Final scores', '終場比分'), finals.map(function (g) {
       function row(side) {
         var pts = side === 'away' ? g.awayScore : g.homeScore, other = side === 'away' ? g.homeScore : g.awayScore;
         return '<div class="team-row"><span>' + nick(c, g[side]) + '</span><b class="pts' + (pts > other ? ' winner' : '') + '">' + pts + '</b></div>';
       }
       return '<a class="chip" href="' + c.esc(matchHref(c, g)) + '"><span class="chip-status">' + c.esc(c.T('final')) + '</span>' + row('away') + row('home') + '</a>';
-    }).join('') + '</div></div>';
+    }).join(''));
   }
   function footer(c, report) {
     var first = report && report.finals && report.finals[0];
@@ -99,7 +98,13 @@
       }
       fetchJson('data/daily/index.json').then(function (idx) {
         var day = wanted && /^\d{4}-\d{2}-\d{2}$/.test(wanted) ? wanted : idx.latest;
-        if (!day || !idx.days || idx.days.indexOf(day) < 0) {
+        if (!Array.isArray(idx.days) || !idx.days.length) {
+          // Nothing published: Daily leaves its own nav too, matching every other page.
+          nav = c.readerNav('daily', { noDaily: true });
+          done(empty(tr(c, 'No daily report has been published yet.', '目前還沒有發布日報。')));
+          return;
+        }
+        if (!day || idx.days.indexOf(day) < 0) {
           done(empty(tr(c, 'No daily report for this date.', '這一天沒有日報。') +
             (idx.latest ? ' <a href="' + c.esc(link(c, { date: idx.latest })) + '">' + tr(c, 'Latest report', '最新日報') + ' →</a>' : '')));
           return;

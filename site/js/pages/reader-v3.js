@@ -195,10 +195,9 @@
     return '<div class="team-row">' + mark(c, g[side], 'xs') + '<span>' + team(c, g[side]) + '</span>' + pts + '</div>';
   }
   function rail(c, games, current) {
-    return '<div class="rail" aria-label="' + tr(c,'Game scores','本期賽事') + '"><button type="button" class="rail-more" data-act="rail-more" hidden aria-label="' +
-      tr(c,'More games','更多比賽') + '"><span aria-hidden="true">›</span></button><div class="rail-inner">' + games.map(({g, stale}) =>
+    return c.scoreStrip(tr(c,'Game scores','本期賽事'), games.map(({g, stale}) =>
       '<a class="chip" href="' + pathTo(c, g.gameId) + '"' + (current === g.gameId ? ' aria-current="page"' : '') + '><span class="chip-status">' +
-      c.esc(status(c,g,stale) || tipTime(c,g)) + '</span>' + boardRow(c,g,'away') + boardRow(c,g,'home') + '</a>').join('') + '</div></div>';
+      c.esc(status(c,g,stale) || tipTime(c,g)) + '</span>' + boardRow(c,g,'away') + boardRow(c,g,'home') + '</a>').join(''));
   }
   // One score table for every surface. Period columns appear only with a box;
   // the highest single-period score of the game is marked.
@@ -292,10 +291,10 @@
       '</span><b>' + c.esc(item.value) + '</b></li>').join('') + '</ul><p class="side-note">' +
       tr(c,'From ' + facts.games + ' official NBA box ' + (facts.games === 1 ? 'score' : 'scores'), '取自 ' + facts.games + ' 場 NBA 官方技術統計') + '</p></section>';
   }
-  // Standings that predate a final on this page are never shown as current: an "as of" mark.
+  // Standings observed before a final on this page was confirmed are never shown as current: an
+  // "as of" mark with the observation time only (no claim about which results they include).
   let lagging = false;
-  const lagNote = c => lagging ? '<p class="as-of"><b>' + c.esc(tr(c,'As of ' + c.dateTime(standings.observedAt) + ' Taipei', '截至 ' + c.dateTime(standings.observedAt) + '（台北）')) +
-    '</b> · ' + tr(c,'some results on this page are not counted yet.','本頁部分賽果尚未計入。') + '</p>' : '';
+  const lagNote = c => lagging ? '<p class="as-of"><b>' + c.esc(tr(c,'Standings as of ' + c.dateTime(standings.observedAt), '戰績截至 ' + c.dateTime(standings.observedAt))) + '</b></p>' : '';
   function streakBlock(c) {
     const rows = F.streakWatch(standings);
     if (!rows.length) return '';
@@ -337,7 +336,7 @@
         head: tr(c, team(c,top.team) + ': ' + top.streak.count + (top.streak.type === 'W' ? ' straight wins' : ' straight losses'),
           team(c,top.team) + ' ' + top.streak.count + (top.streak.type === 'W' ? ' 連勝' : ' 連敗')),
         deck: tr(c, top.wins + '-' + top.losses + ' · ' + conf + ' No. ' + top.seed, top.wins + '-' + top.losses + '，' + conf + '第 ' + top.seed) +
-          (F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source)) ? tr(c, ' · as of ', '・截至 ') + c.dateTime(standings.observedAt) : '') });
+          (F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source)) ? tr(c, ' · standings as of ', '・戰績截至 ') + c.dateTime(standings.observedAt) : '') });
     }
     const finals = games.filter(r => c.isFinal(r.g) && r.g.gameId !== lead?.gameId && r.g.score.away !== r.g.score.home)
       .sort((a,b) => Math.abs(a.g.score.away - a.g.score.home) - Math.abs(b.g.score.away - b.g.score.home) || a.g.gameId.localeCompare(b.g.gameId));

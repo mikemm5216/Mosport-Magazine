@@ -82,8 +82,10 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.goto(base + 'index.html?lang=en&theme=' + theme + '&date=' + DAY);
       await page.locator('#side-standings').waitFor();
       assert.equal(await page.locator('.side .as-of').count(), 2, 'STREAK WATCH and standings both marked');
-      assert.match(await page.locator('#side-standings ~ .as-of').innerText(), /^As of 29 Nov 14:31 Taipei · some results on this page are not counted yet\.$/);
-      assert.match(await page.locator('.cl-streak .cl-deck').innerText(), / · as of 29 Nov 14:31$/);
+      // A plain observation time, no claim about which results the standings include (Codex #76).
+      assert.equal(await page.locator('#side-standings ~ .as-of').innerText(), 'Standings as of 29 Nov 14:31');
+      assert.match(await page.locator('.cl-streak .cl-deck').innerText(), / · standings as of 29 Nov 14:31$/);
+      assert.equal(await page.getByText(/not counted|尚未計入/).count(), 0);
       for (const href of await page.locator('.side a.source').evaluateAll(as => as.map(a => a.href)))
         assert.equal(href, 'https://www.nba.com/standings');
       assert.equal(await page.locator('a[href*="stats.nba.com"]').count(), 0);
@@ -103,6 +105,7 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.goto(base + 'index.html?lang=zh&theme=' + theme + '&date=' + DAY);
       await page.locator('#side-standings').waitFor();
       assert.match(await page.locator('#side-numbers ~ ul').innerText(), /三分 \d+\/\d+（\d+%）/);
+      if (await page.locator('.as-of').count()) assert.match(await page.locator('.as-of').first().innerText(), /^戰績截至 \d{1,2}月\d{1,2}日 \d{2}:\d{2}$/);
       assert.deepEqual(await page.locator('.standings thead th').evaluateAll(th => [...new Set(th.map(x => x.textContent))]), ['排名', '球隊', '勝-敗', '勝差']);
       const zhText = await page.locator('.cover-lines, #side-numbers ~ ul').allInnerTexts();
       assert.doesNotMatch(zhText.join(' '), /\bQ[1-4]\b|\bOT\d?\b|\bGB\b/);
@@ -165,6 +168,22 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       assert.deepEqual((await page.locator('[data-review]').evaluateAll(a => a.map(x => x.dataset.review))).sort(), reviewIds.sort());
       await page.locator('[data-review]').first().click();
       await page.locator('#analysis-review').waitFor();
+      // An indexed review whose file is missing ends the wait honestly (Codex #76).
+      await page.route('**/data/analysis/' + reviewIds[0] + '.json', r => r.fulfill({ status: 404, body: '' }));
+      await page.goto(base + 'review.html?lang=en&theme=' + theme + '&game=' + reviewIds[0]);
+      await page.locator('.rv-missing').waitFor();
+      assert.equal(await page.locator('main').getAttribute('aria-busy'), 'false');
+      assert.equal(await page.getByText(/Loading/).count(), 0);
+      await page.locator('.rv-missing a').click();
+      await page.locator('.rv-index').waitFor();
+      await page.unroute('**/data/analysis/' + reviewIds[0] + '.json');
+      // The editorial approval disclosure uses the site date format.
+      if (cfg.publicAnalysis['0022600274']?.editorial) for (const [lang, day] of [['en', '29 Nov'], ['zh', '11月29日']]) {
+        await page.goto(base + 'review.html?lang=' + lang + '&theme=' + theme + '&game=0022600274');
+        await page.locator('.pa-ed-note').first().waitFor();
+        const note = await page.locator('.pa-ed-note').first().innerText();
+        assert.ok(note.includes(day) && !/2026-11-29/.test(note), note);
+      }
       // A game page's postgame link opens that review.
       await page.goto(base + 'reader-v3.html?lang=en&theme=' + theme + '&game=' + reviewIds[0] + '&schedule=' + reviewIds[0]);
       const entry = page.locator('#analysis-postgame-entry a');
@@ -177,6 +196,14 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.locator('header.nav').waitFor();
       assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), ['Today', 'Schedule', 'Review']);
       await page.unroute('**/js/production-config.js');
+      // A direct visit to Daily with an empty index: honest empty state, and Daily leaves its own nav.
+      await page.route('**/data/daily/index.json', r => r.fulfill({ contentType: 'application/json',
+        body: JSON.stringify({ schema: 'mosport-media/daily-index@1', latest: null, days: [] }) }));
+      await page.goto(base + 'daily.html?lang=en&theme=' + theme);
+      await page.locator('.daily .empty').waitFor();
+      assert.equal(await page.locator('.daily .empty').innerText(), 'No daily report has been published yet.');
+      assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), ['Today', 'Schedule', 'Review']);
+      await page.unroute('**/data/daily/index.json');
       await page.goto(base + 'index.html?lang=en&theme=' + theme);
       await page.locator('header.nav').waitFor();
       assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), cfg.daily.days.length ? ['Today', 'Schedule', 'Daily', 'Review'] : ['Today', 'Schedule', 'Review']);

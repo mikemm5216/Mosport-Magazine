@@ -242,15 +242,20 @@
     if (!index || !/^\d{10}$/.test(id || '') || !Object.prototype.hasOwnProperty.call(index, id) || typeof fetch !== 'function') return null;
     if (!index[id].pregame && !index[id].postgame) return null;
     if (cache[id]) return cache[id].vm;
-    cache[id] = { vm: null };
+    cache[id] = { vm: null, state: 'loading' };
+    // A missing, unreadable or invalid file ends the wait as 'missing' (re-render once), never "loading" forever.
+    function missing() { cache[id].state = 'missing'; onDone(); }
     fetch('data/analysis/' + id + '.json', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (raw) {
         var vm = raw && root.MOSPORT_PUBLIC_ANALYSIS.view(raw, { now: new Date().toISOString() });
-        if (vm && vm.nbaGameId === id) { cache[id].vm = vm; onDone(); }
-      }, function () {});
+        if (vm && vm.nbaGameId === id) { cache[id].vm = vm; cache[id].state = 'ready'; onDone(); }
+        else missing();
+      }, missing);
     return null;
   }
+  /** 'loading' | 'ready' | 'missing' for a game load() was asked for; null before that. */
+  function loadState(id) { return cache[id] ? cache[id].state : null; }
   /* Founder-approved originals for one game: fetched only when the build listed their digests, and shown only
      when every article still matches them (public-analysis.js editorialView). Text is escaped, never edited. */
   var edCache = {};
@@ -275,8 +280,9 @@
       (a.preparedAt ? '<p class="pa-meta">' + tr(c, 'Filed ', '定稿 ') + time(c, a.preparedAt) + '</p>' : '') + '</article>';
   }
   function edNote(c) {
-    return '<p class="pa-meta pa-ed-note">' + tr(c, 'Original MOSPORT columns for this game, published unchanged with the Founder’s approval (2026-11-29).',
-      '本場 MOSPORT 原稿，經 Founder 核准（2026-11-29）原文公開。') + '</p>';
+    var approved = c.dateLabel ? c.dateLabel('2026-11-29') : '2026-11-29';
+    return '<p class="pa-meta pa-ed-note">' + tr(c, 'Original MOSPORT columns for this game, published unchanged with the Founder’s approval (' + approved + ').',
+      '本場 MOSPORT 原稿，經 Founder 核准（' + approved + '）原文公開。') + '</p>';
   }
   function deskKicker(c, id, post) {
     return tr(c, 'MOSPORT Research Column · ' + DESK[id][0] + (post ? ' · Postgame review' : ''), 'MOSPORT 研究專欄 · ' + DESK[id][1] + (post ? ' · 賽後檢討' : ''));
@@ -333,7 +339,7 @@
       }).join('') + '</section>';
   }
 
-  root.MOSPORT_ANALYSIS_VIEW = { reviewList: reviewList, mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
+  root.MOSPORT_ANALYSIS_VIEW = { reviewList: reviewList, loadState: loadState, mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
     postgameEntry: postgameEntry, postgameReview: postgameReview, listCard: listCard, cardIcon: cardIcon, load: load, flags: flags,
     loadEditorial: loadEditorial, editorialPregame: editorialPregame, editorialPostgame: editorialPostgame };
 })(typeof window !== 'undefined' ? window : globalThis);

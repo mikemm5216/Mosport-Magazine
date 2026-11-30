@@ -30,9 +30,15 @@ window.MOSPORT_PAGE = {
     var foot = '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
     var head = '<header class="sheet-head"><p class="kicker">MOSPORT</p><h1>' + T('reviewTitle') + '</h1>';
     var index = (window.MOSPORT_CONFIG || {}).publicAnalysis || {};
-    /* A listed review that is still loading is not "not out yet". */
-    if (publicId && index[publicId] && index[publicId].postgame === true && A && !pub)
+    /* A listed review that is still loading is not "not out yet"; one that could not be loaded says
+       so (aria-busy off) and offers the list of reviews that did publish. */
+    if (publicId && index[publicId] && index[publicId].postgame === true && A && !pub) {
+      if (A.loadState && A.loadState(publicId) === 'missing')
+        return c.readerNav('review') + '<main class="sheet" aria-busy="false">' + head + '</header><p role="status" class="rv-missing">' +
+          (L === 'zh' ? '這場的賽後檢討目前無法載入。' : 'This postgame review could not be loaded.') + ' <a href="' + esc(c.href('review.html', {})) + '">' +
+          (L === 'zh' ? '看全部賽後檢討' : 'All postgame reviews') + ' →</a></p>' + foot;
       return c.readerNav('review') + '<main class="sheet" aria-busy="true">' + head + '</header><p>' + esc(T('loading')) + '</p>' + foot;
+    }
     /* Without a reviewable ?game=: every published postgame review, newest first (see analysis-view reviewList). */
     var list = A && A.reviewList ? A.reviewList(c, Date.now()) : '';
     if (list) return c.readerNav('review') + '<main class="sheet">' + head + '<p class="muted">' + T('reviewIntro') + '</p></header>' + list + foot;
@@ -61,12 +67,12 @@ window.MOSPORT_PAGE = {
         'Game clock is the time remaining in the period. Videos open this game\'s page on NBA.com; nothing is embedded or downloaded here.') + '</p></section>';
     }
     if (own) {
-      var copy = own[L], filed = new Intl.DateTimeFormat(L === 'zh' ? 'zh-TW' : 'en-US', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(own.preparedAt));
+      var copy = own[L], filed = c.dateTime(own.preparedAt);
       owned = '<article class="card edition-article rv-article" id="postgame-review"><div class="rv-top"><mo-team-logo code="' + esc(g.away) + '" size="md"></mo-team-logo><mo-team-logo code="' + esc(g.home) + '" size="md"></mo-team-logo><p class="rv-codes">' + esc(g.away) + ' @ ' + esc(g.home) + '</p></div>' +
         '<p class="lbl lbl-brand">' + (L === 'zh' ? 'MOSPORT 賽後檢討' : 'MOSPORT Postgame Review') + '</p><h2>' + esc(copy.title) + '</h2><p class="lede"><b>' + esc(copy.dek) + '</b></p>' +
         '<p class="result-note">' + esc(c.finalLine(g)) + '</p>' +
         copy.body.split(/\r?\n\s*\n/).filter(function (p) { return p.trim(); }).map(function (p) { return '<p>' + esc(p.trim()) + '</p>'; }).join('') +
-        '<p class="pv">' + (L === 'zh' ? '檢討定稿 ' : 'Review filed ') + '<time datetime="' + esc(own.preparedAt) + '">' + esc(filed) + ' UTC+8</time></p>' +
+        '<p class="pv">' + (L === 'zh' ? '檢討定稿 ' : 'Review filed ') + '<time datetime="' + esc(own.preparedAt) + '">' + esc(filed) + ' ' + T('taipei') + '</time></p>' +
         film(g.analysis.filmGuide) +
         '<p class="edition-index">' + pregame + '<a class="pill" href="' + esc(c.href('match.html', { game: g.gameId })) + '">' + esc(T('gameDetails')) + '</a></p></article>';
     } else if (pregame) {
@@ -82,7 +88,7 @@ window.MOSPORT_PAGE = {
         { 'season-record': 'Record Desk', turnovers: 'Turnover Desk', 'second-chance': 'Second-Chance Desk' };
       var a = g.analysis, hasInitial = a.stages && a.stages.some(function (s) { return s.stage === 'INITIAL'; });
       var hasCard = { 'season-record': hasInitial, turnovers: hasInitial && !!a.desks, 'second-chance': hasInitial && !!a.desks };
-      var when = function (iso) { return new Intl.DateTimeFormat(L === 'zh' ? 'zh-TW' : 'en-US', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)); };
+      var when = function (iso) { return c.dateTime(iso); };
       deskSection = '<nav class="edition-index" id="desk-reviews" aria-label="' + (L === 'zh' ? '三席賽後檢討' : 'Desk postgame reviews') + '">' + deskIds.map(function (id) {
           return '<a class="pill" href="#desk-review-' + id + '">' + esc(names[id]) + '</a>';
         }).join('') + '</nav><p class="pv edition-sample">' + (L === 'zh' ? '各席檢討同一場比賽，樣本共 1 場。' : 'Each desk reviews the same game. Sample: one game.') + '</p>' +
@@ -96,7 +102,7 @@ window.MOSPORT_PAGE = {
             '<h2>' + esc(copy.title) + '</h2><p class="lede"><b>' + esc(copy.dek) + '</b></p>' +
             '<p class="pv">' + (L === 'zh' ? '賽前原票：' + esc(pick) + '（' + kind + '）' : 'Original pregame pick: ' + esc(pick) + ' (' + kind + ')') + '</p>' +
             copy.body.split(/\r?\n\s*\n/).filter(function (p) { return p.trim(); }).map(function (p) { return '<p>' + esc(p.trim()) + '</p>'; }).join('') +
-            '<p class="pv">' + (L === 'zh' ? '檢討定稿 ' : 'Review filed ') + '<time datetime="' + esc(r.preparedAt) + '">' + esc(when(r.preparedAt)) + ' UTC+8</time></p>' +
+            '<p class="pv">' + (L === 'zh' ? '檢討定稿 ' : 'Review filed ') + '<time datetime="' + esc(r.preparedAt) + '">' + esc(when(r.preparedAt)) + ' ' + T('taipei') + '</time></p>' +
             (hasCard[id] ? '<p><a class="pill" href="' + esc(c.href('match.html', { game: g.gameId })) + '#desk-' + id + '">' + (L === 'zh' ? '閱讀本席賽前專欄' : 'Read this desk’s pregame column') + ' <span aria-hidden="true">→</span></a></p>' : '') +
             '</article>';
         }).join('');
@@ -104,7 +110,7 @@ window.MOSPORT_PAGE = {
     var body = reviews.length ? reviews.map(function (r) {
       return '<article class="rv-article"><div class="rv-top"><mo-team-logo code="' + esc(r.teams[0]) + '" size="md"></mo-team-logo><mo-team-logo code="' + esc(r.teams[1]) + '" size="md"></mo-team-logo><p class="rv-codes">' + esc(r.teams[0]) + ' @ ' + esc(r.teams[1]) + '</p></div>' +
         '<h2>' + esc(r[L].headline) + '</h2>' + (r[L].summary ? '<p>' + esc(r[L].summary) + '</p>' : '') + (r[L].meta ? '<p class="pv">' + esc(r[L].meta) + '</p>' : '') +
-        '<p class="pv">' + esc(T('humanApproved', { at: r.approvedOn.slice(0, 10), ref: r.receiptRef })) + '</p></article>';
+        '<p class="pv">' + esc(T('humanApproved', { at: c.dateLabel(r.approvedOn.slice(0, 10)), ref: r.receiptRef })) + '</p></article>';
     }).join('') : own || deskSection ? '' : '<p class="today-empty">' + T('reviewEmpty') + '</p>';
     return c.readerNav('review') + '<main class="sheet">' +
       '<header class="sheet-head"><p class="kicker">MOSPORT' + (R.demo ? ' <span class="demo-badge">DEMO</span>' : '') + '</p><h1>' + T('reviewTitle') + '</h1><p class="muted">' + T('reviewIntro') + '</p></header>' + owned + deskSection + body + '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
