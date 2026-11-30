@@ -5,7 +5,11 @@
   const isCount = v => Number.isInteger(v) && v >= 0;
   const safeUrl = v => typeof v === 'string' && /^https:\/\/[^\s"<>]+$/.test(v);
   const instant = v => typeof v === 'string' && Number.isFinite(Date.parse(v));
-  const periodLabel = i => i < 4 ? 'Q' + (i + 1) : 'OT' + (i > 4 ? i - 3 : '');
+  // zh reads periods as 第一節…第四節 / 延長賽, 第二延長賽 …; en keeps Q1…Q4 / OT, OT2 …
+  const ZH_ORD = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+  const periodLabel = (i, lang) => lang === 'zh'
+    ? (i < 4 ? '第' + ZH_ORD[i] + '節' : (i > 4 ? '第' + (ZH_ORD[i - 4] || i - 3) : '') + '延長賽')
+    : i < 4 ? 'Q' + (i + 1) : 'OT' + (i > 4 ? i - 3 : '');
   // Highest value wins; every tied team is named, never one picked silently.
   function leaders(entries) {
     const usable = entries.filter(e => Number.isFinite(e.measure));
@@ -76,7 +80,15 @@
   const countRows = box => STAT_ROWS.filter(([key]) => box && box.away && box.home && isCount(box.away[key]) && isCount(box.home[key]));
   /** Each tied 3PT leader with its own makes–attempts, never another team's line. */
   const shootingLines = leaders => leaders.map(e => ({ team: e.team, line: e.made[0] + '–' + e.made[1] }));
-  const api = { shootingLines, teamNumbers, readStandings, streakWatch, record, arena, countRows, periodLabel, STAT_ROWS };
+  /** A made/attempted line that cannot be read as a W-L record: 3PT 19/35 (54%) · 三分 19/35（54%）. */
+  const threeLine = (made, lang) => {
+    const pct = Math.round(made[0] / made[1] * 100);
+    return lang === 'zh' ? '三分 ' + made[0] + '/' + made[1] + '（' + pct + '%）' : '3PT ' + made[0] + '/' + made[1] + ' (' + pct + '%)';
+  };
+  /** Standings lag the page when a final shown here was confirmed after the standings were observed. */
+  const standingsLag = (standings, finals) => !!standings && finals.some(source => source && instant(source.observedAt) &&
+    Date.parse(source.observedAt) > Date.parse(standings.observedAt));
+  const api = { shootingLines, threeLine, standingsLag, teamNumbers, readStandings, streakWatch, record, arena, countRows, periodLabel, STAT_ROWS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_READER_FACTS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -102,6 +114,8 @@
   const defaultId = dayEditions.find(e => Date.parse(e.availableAt) <= openedAt)?.id;
   const activeId = p.get('schedule') || (viewedGame && Date.parse(viewedGame.availableAt) <= openedAt ? viewedGame.id : defaultId);
   const records = new Map();
+  // ?view=schedule: the same day board, date picker first and no cover (nav: Schedule).
+  const scheduleView = p.get('view') === 'schedule' && !requested;
   let filter = 'all';
   const zh = c => c.lang === 'zh';
   const tr = (c, en, tw) => zh(c) ? tw : en;
@@ -110,6 +124,7 @@
   const link = (c, params) => {
     const url = new URL(c.href(route,params), location.href);
     if (!params?.game) url.searchParams.delete('schedule');
+    if (params?.game) url.searchParams.delete('view');
     return c.esc(route + url.search);
   };
   const pathTo = (c, id) => link(c, { game: id, schedule: id });
@@ -117,7 +132,7 @@
   const fmt = (c, at, opts) => new Intl.DateTimeFormat(zh(c) ? 'zh-TW' : 'en-GB',
     Object.assign({ timeZone: 'Asia/Taipei', hourCycle: 'h23' }, opts)).format(new Date(at));
   const clock = (c, at) => fmt(c, at, { hour: '2-digit', minute: '2-digit' });
-  const day = (c, at) => fmt(c, at, { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = (c, at) => c.dateLabel(at);
   // The shell owns the active game's fetch and timed recheck. The board reads
   // only the other editions released for the selected Taipei date.
   for (const {id, availableAt} of dayEditions) {
@@ -174,13 +189,14 @@
   const other = side => side === 'away' ? 'home' : 'away';
   const periodName = i => i < 4 ? String(i+1) : 'OT' + (i > 4 ? i-3 : '');
   // The shared Reader V3 header (app.js). Match detail sits under Schedule.
-  const nav = (c, detail) => c.readerNav(detail ? 'schedule' : 'today', { date });
+  const nav = (c, detail) => c.readerNav(detail || scheduleView ? 'schedule' : 'today', { date });
   function boardRow(c, g, side) {
     const pts = c.isFinal(g) ? '<b class="pts ' + (g.score[side] > g.score[other(side)] ? 'winner' : '') + '">' + g.score[side] + '</b>' : '';
     return '<div class="team-row">' + mark(c, g[side], 'xs') + '<span>' + team(c, g[side]) + '</span>' + pts + '</div>';
   }
   function rail(c, games, current) {
-    return '<div class="rail" aria-label="' + tr(c,'Game scores','本期賽事') + '"><div class="rail-inner">' + games.map(({g, stale}) =>
+    return '<div class="rail" aria-label="' + tr(c,'Game scores','本期賽事') + '"><button type="button" class="rail-more" data-act="rail-more" hidden aria-label="' +
+      tr(c,'More games','更多比賽') + '"><span aria-hidden="true">›</span></button><div class="rail-inner">' + games.map(({g, stale}) =>
       '<a class="chip" href="' + pathTo(c, g.gameId) + '"' + (current === g.gameId ? ' aria-current="page"' : '') + '><span class="chip-status">' +
       c.esc(status(c,g,stale) || tipTime(c,g)) + '</span>' + boardRow(c,g,'away') + boardRow(c,g,'home') + '</a>').join('') + '</div></div>';
   }
@@ -205,13 +221,13 @@
   function source(c, record, label) {
     return '<a class="source" href="' + c.esc(record.source.url) + '" target="_blank" rel="noopener noreferrer">' +
       c.esc(label || 'NBA') + ' ↗</a> · ' +
-      '<time datetime="' + c.esc(record.source.observedAt) + '">' + c.esc(fmt(c,record.source.observedAt,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})) +
+      '<time datetime="' + c.esc(record.source.observedAt) + '">' + c.esc(c.dateTime(record.source.observedAt)) +
       ' ' + c.T('taipei') + '</time>';
   }
   function footer(c, games, single) {
     const latest = games.map(r => r.source).filter(Boolean).sort((a,b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
     const line = !latest ? '' : single ? source(c,{source:latest}) : tr(c,'Source: NBA','資料來源：NBA') + ' · <time datetime="' + c.esc(latest.observedAt) + '">' +
-      c.esc(fmt(c,latest.observedAt,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})) + ' ' + c.T('taipei') + '</time>';
+      c.esc(c.dateTime(latest.observedAt)) + ' ' + c.T('taipei') + '</time>';
     return '<footer><div class="foot-inner"><b>MOSPORT</b><div class="foot-source">' + line + '</div></div></footer>';
   }
   function duo(c, g) {
@@ -226,15 +242,19 @@
   function calendar(c, date, today, now) {
     const dates = [...new Set(editions.filter(e => Date.parse(e.availableAt) <= Date.parse(now)).map(e => dateKey(e.tipoff)))].sort();
     const prev = dates.filter(d => d < date).pop(), next = dates.find(d => d > date);
-    const short = d => fmt(c, d + 'T12:00:00+08:00', { month: 'numeric', day: 'numeric' });
-    const step = (d, label, before) => d ? '<a href="' + link(c,{date:d}) + '" aria-label="' + label + ' ' + d + '">' +
+    const short = d => c.dateLabel(d);
+    const keep = scheduleView ? { view: 'schedule' } : {};
+    const step = (d, label, before) => d ? '<a href="' + link(c,{ ...keep, date:d }) + '" aria-label="' + label + ' ' + short(d) + '">' +
       (before ? '‹ ' + short(d) : short(d) + ' ›') + '</a>' : '';
+    // The native picker shows the browser's own locale format, so it sits invisibly over a
+    // label in the site's format; clicking anywhere on the label opens the picker.
     return '<nav class="season-nav" id="season-calendar" aria-label="' + tr(c,'Game date','比賽日期') + '">' +
       step(prev, tr(c,'Previous game day','前一個比賽日'), true) +
-      '<label><span class="sr-only">' + tr(c,'Game date (Taipei)','比賽日期（台北）') + '</span><input type="date" data-reader-day value="' + date + '"' +
+      '<label class="day-pick"><span class="sr-only">' + tr(c,'Game date (Taipei)','比賽日期（台北）') + '</span>' +
+      '<span class="day-pick-text" aria-hidden="true">' + c.esc(short(date)) + '</span><input type="date" data-reader-day value="' + date + '"' +
       (dates.length ? ' min="' + dates[0] + '" max="' + dates[dates.length-1] + '"' : '') + '></label>' +
       step(next, tr(c,'Next game day','下一個比賽日'), false) +
-      (date === today ? '' : '<a href="' + link(c) + '">' + c.T('today') + '</a>') + '</nav>';
+      (date === today ? '' : '<a href="' + link(c, keep) + '">' + c.T('today') + '</a>') + '</nav>';
   }
 
   function cupSchedule(c, now) {
@@ -244,7 +264,7 @@
     const cards = pending.map(game => {
       const stage = game.stage === 'Semifinal' ? tr(c,'Semifinal','準決賽') : tr(c,'Championship','冠軍賽');
       const time = game.tipoff ? day(c,game.tipoff) + ' · ' + clock(c,game.tipoff) + ' ' + c.T('taipei') :
-        game.leagueDay + ' ET · ' + tr(c,'Tip-off time to be determined','開球時間待定');
+        tr(c,'ET ','美東 ') + c.dateLabel(game.leagueDay) + ' · ' + tr(c,'Tip-off time to be determined','開球時間待定');
       return '<a class="card" href="' + c.esc(game.url) + '"><div class="card-meta"><b>' + stage + '</b>' +
         '<span>' + c.esc(time) + '</span></div><div class="card-foot">' + tr(c,'NBA schedule','NBA 官方賽程') + ' ↗</div></a>';
     }).join('');
@@ -252,8 +272,7 @@
       heading + '</h2></div><div class="cards">' + cards + '</div></section>';
   }
 
-  const timeOf = (c, at) => '<time datetime="' + c.esc(at) + '">' +
-    c.esc(fmt(c,at,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})) + ' ' + c.T('taipei') + '</time>';
+  const timeOf = (c, at) => '<time datetime="' + c.esc(at) + '">' + c.esc(c.dateTime(at)) + ' ' + c.T('taipei') + '</time>';
   const boxed = (c, games) => games.filter(r => c.isFinal(r.g) && r.g.box);
 
   // Side rail. Each block exists only when its data does; none means no rail.
@@ -262,10 +281,10 @@
     if (!facts) return '';
     const names = list => list.map(e => team(c,e.team)).join(' / ');
     const text = {
-      quarter: l => l.map(e => team(c,e.team) + ' ' + F.periodLabel(e.period)).join(' / ') + ' · ' + tr(c,'best quarter','單節最高'),
+      quarter: l => l.map(e => team(c,e.team) + ' ' + F.periodLabel(e.period, c.lang)).join(' / ') + ' · ' + tr(c,'best quarter','單節最高'),
       points: l => names(l) + ' · ' + tr(c,'most points','最多得分'),
       // A tie names each team with its own makes and attempts.
-      three: l => F.shootingLines(l).map(e => team(c,e.team) + ' (' + e.line + ')').join(' / ') + ' · ' + tr(c,'best 3PT%','三分命中率最高'),
+      three: l => l.map(e => team(c,e.team) + ' · ' + c.esc(F.threeLine(e.made, c.lang))).join(' / '),
       rebounds: l => names(l) + ' · ' + tr(c,'most rebounds','最多籃板')
     };
     return '<section class="side-block" aria-labelledby="side-numbers"><h2 id="side-numbers">' + tr(c,"Today's team numbers",'今日球隊數字') +
@@ -273,30 +292,36 @@
       '</span><b>' + c.esc(item.value) + '</b></li>').join('') + '</ul><p class="side-note">' +
       tr(c,'From ' + facts.games + ' official NBA box ' + (facts.games === 1 ? 'score' : 'scores'), '取自 ' + facts.games + ' 場 NBA 官方技術統計') + '</p></section>';
   }
+  // Standings that predate a final on this page are never shown as current: an "as of" mark.
+  let lagging = false;
+  const lagNote = c => lagging ? '<p class="as-of"><b>' + c.esc(tr(c,'As of ' + c.dateTime(standings.observedAt) + ' Taipei', '截至 ' + c.dateTime(standings.observedAt) + '（台北）')) +
+    '</b> · ' + tr(c,'some results on this page are not counted yet.','本頁部分賽果尚未計入。') + '</p>' : '';
   function streakBlock(c) {
     const rows = F.streakWatch(standings);
     if (!rows.length) return '';
-    return '<section class="side-block" aria-labelledby="side-streaks"><h2 id="side-streaks">STREAK WATCH</h2><ul class="side-list">' +
+    return '<section class="side-block" aria-labelledby="side-streaks"><h2 id="side-streaks">STREAK WATCH</h2>' + lagNote(c) + '<ul class="side-list">' +
       rows.map(r => '<li>' + mark(c,r.team,'xs') + '<span>' + team(c,r.team) + '</span><b class="streak streak-' + r.streak.type.toLowerCase() + '">' +
         r.streak.type + r.streak.count + '</b></li>').join('') + '</ul><p class="side-note">' + standingsSource(c) + '</p></section>';
   }
   function standingsSource(c) {
-    return '<a class="source" href="' + c.esc(standings.source.url) + '" target="_blank" rel="noopener noreferrer">' +
-      tr(c,'NBA standings','NBA 戰績') + ' ↗</a> · ' + timeOf(c,standings.source.observedAt);
+    // Readers get the official standings page, not the raw data endpoint the automation reads.
+    return '<a class="source" href="https://www.nba.com/standings" target="_blank" rel="noopener noreferrer">' +
+      tr(c,'NBA standings','NBA 戰績') + ' ↗</a> · ' + timeOf(c,standings.observedAt);
   }
   function standingsBlock(c) {
     if (!standings) return '';
     const confs = [['East', tr(c,'East','東區')], ['West', tr(c,'West','西區')]].filter(([k]) => standings.conferences[k]);
     const gb = r => r.gamesBack === undefined ? '' : r.gamesBack === 0 ? '–' : String(r.gamesBack);
-    return '<section class="side-block" aria-labelledby="side-standings"><h2 id="side-standings">' + tr(c,'Standings','戰績') + '</h2>' +
+    return '<section class="side-block" aria-labelledby="side-standings"><h2 id="side-standings">' + tr(c,'Standings','戰績') + '</h2>' + lagNote(c) +
       confs.map(([key, label]) => '<table class="standings"><caption>' + label + '</caption><thead><tr><th scope="col"><span class="sr-only">' +
         tr(c,'Seed','排名') + '</span></th><th scope="col"><span class="sr-only">' + tr(c,'Team','球隊') + '</span></th><th scope="col">' +
-        tr(c,'W-L','勝-敗') + '</th><th scope="col">GB</th></tr></thead><tbody>' +
+        tr(c,'W-L','勝-敗') + '</th><th scope="col">' + tr(c,'GB','勝差') + '</th></tr></thead><tbody>' +
         standings.conferences[key].slice(0,6).map((r, i) => '<tr><td>' + (i+1) + '</td><th scope="row"><div class="tm">' + mark(c,r.team,'xs') + '<span>' + team(c,r.team) +
           '</span></div></th><td>' + r.wins + '-' + r.losses + '</td><td>' + gb(r) + '</td></tr>').join('') + '</tbody></table>').join('') +
       '<p class="side-note">' + standingsSource(c) + '</p></section>';
   }
   function sideRail(c, games) {
+    lagging = F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source));
     const blocks = teamNumbersBlock(c,games) + streakBlock(c) + standingsBlock(c);
     return blocks ? '<aside class="side" aria-label="' + tr(c,'Numbers and standings','數字與戰績') + '">' + blocks + '</aside>' : '';
   }
@@ -311,7 +336,8 @@
       lines.push({ label: 'STREAK WATCH', kind: 'streak',
         head: tr(c, team(c,top.team) + ': ' + top.streak.count + (top.streak.type === 'W' ? ' straight wins' : ' straight losses'),
           team(c,top.team) + ' ' + top.streak.count + (top.streak.type === 'W' ? ' 連勝' : ' 連敗')),
-        deck: tr(c, top.wins + '-' + top.losses + ' · ' + conf + ' No. ' + top.seed, top.wins + '-' + top.losses + '，' + conf + '第 ' + top.seed) });
+        deck: tr(c, top.wins + '-' + top.losses + ' · ' + conf + ' No. ' + top.seed, top.wins + '-' + top.losses + '，' + conf + '第 ' + top.seed) +
+          (F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source)) ? tr(c, ' · as of ', '・截至 ') + c.dateTime(standings.observedAt) : '') });
     }
     const finals = games.filter(r => c.isFinal(r.g) && r.g.gameId !== lead?.gameId && r.g.score.away !== r.g.score.home)
       .sort((a,b) => Math.abs(a.g.score.away - a.g.score.home) - Math.abs(b.g.score.away - b.g.score.home) || a.g.gameId.localeCompare(b.g.gameId));
@@ -321,7 +347,7 @@
       let deck = '';
       if (g.box) {
         const periods = g.box[win].periods, best = Math.max(...periods), at = periods.indexOf(best);
-        deck = tr(c, team(c,g[win]) + ' scored ' + best + ' in ' + F.periodLabel(at) + '.', team(c,g[win]) + ' ' + F.periodLabel(at) + ' 攻下 ' + best + ' 分。');
+        deck = tr(c, team(c,g[win]) + ' scored ' + best + ' in ' + F.periodLabel(at, 'en') + '.', team(c,g[win]) + ' ' + F.periodLabel(at, 'zh') + '攻下 ' + best + ' 分。');
       }
       lines.push({ label: c.T('final'), kind: 'final', href: pathTo(c,g.gameId),
         head: team(c,g[win]) + ' ' + g.score[win] + '–' + g.score[lose] + ' ' + team(c,g[lose]), deck });
@@ -360,10 +386,10 @@
   function patchStandings() {
     const board = document.querySelector('section.board > .board-main')?.parentElement;
     const mastCol = document.querySelector('.cover .mast-col');
-    if (!shownToday || !board || !mastCol) return;
+    if (!shownToday || !board || (!mastCol && !scheduleView)) return;
     const { c, games, lead } = shownToday;
     board.classList.toggle('has-side', swap(board, ':scope > aside.side', sideRail(c,games), el => board.append(el)));
-    swap(mastCol, ':scope > .cover-lines', coverLines(c,games,lead), el => mastCol.append(el));
+    if (mastCol) swap(mastCol, ':scope > .cover-lines', coverLines(c,games,lead), el => mastCol.append(el));
   }
 
   function today(c, games, date, currentDay, now) {
@@ -381,7 +407,7 @@
       '</b><span>' + c.esc([status(c,lead,games[0].stale) || tipTime(c,lead), venue(lead)?.name].filter(Boolean).join(' · ')) + '</span></div>' + duo(c,lead) +
       (lead.box ? scoreTable(c,lead,{}) : '') +
       '<span class="action">' + (c.isFinal(lead) ? tr(c,'Game stats','看比賽數據') : tr(c,'Open matchup','進入比賽')) + ' →</span></a>' : '';
-    const heading = '<h2>' + (date === currentDay ? 'TODAY' : 'GAME DAY') + (games.length ? ' <small>' +
+    const heading = '<h2>' + (scheduleView ? tr(c,'SCHEDULE','賽程') : date === currentDay ? 'TODAY' : 'GAME DAY') + (games.length ? ' <small>' +
       tr(c, games.length + (games.length === 1 ? ' game' : ' games'), (date === currentDay ? '今日 ' : '') + games.length + ' 場') + '</small>' : '') + '</h2>';
     // A filter that would show nothing is not offered.
     const shown = Object.keys(categories).filter(key => key === 'all' || counts[key]);
@@ -410,11 +436,14 @@
     const message = tr(c,'No games on this date.','這天沒有比賽。');
     const side = sideRail(c,games);
     shownToday = { c, games, lead };
-    return nav(c,false) + (games.length ? rail(c,games) : '') + '<main><section class="cover"><div class="cover-inner">' +
-      '<div class="mast-col">' + mast + coverLines(c,games,lead) + '</div>' + featured + '</div></section><section class="board' + (side ? ' has-side' : '') + '"><div class="board-main"><div class="board-head">' +
+    // Schedule view: no cover; the date picker opens the board.
+    const cover = scheduleView ? '' : '<section class="cover"><div class="cover-inner">' +
+      '<div class="mast-col">' + mast + coverLines(c,games,lead) + '</div>' + featured + '</div></section>';
+    return nav(c,false) + (games.length ? rail(c,games) : '') + '<main' + (scheduleView ? ' class="schedule-view"' : '') + '>' + cover +
+      '<section class="board' + (side ? ' has-side' : '') + '"><div class="board-main">' + (scheduleView ? calendar(c,date,currentDay,now) : '') + '<div class="board-head">' +
       heading + filters + '</div>' + (games.length ? '<p class="card-legend">' +
       tr(c,'Mosport picks a side using a fixed pregame rule. Open a game for the reasoning and postgame review.',
-        'Mosport 依固定賽前規則選邊，點開比賽看依據與賽後檢討。') + '</p>' : '') + calendar(c,date,currentDay,now) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
+        'Mosport 依固定賽前規則選邊，點開比賽看依據與賽後檢討。') + '</p>' : '') + (scheduleView ? '' : calendar(c,date,currentDay,now)) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
       '</div></div>' + side + '</section>' + (date === currentDay ? '' : cupSchedule(c,now)) + '</main>' + footer(c,games);
   }
 
@@ -446,7 +475,7 @@
     const others = games.filter(r => r.g.gameId !== g.gameId);
     const stale = status(c,g,entry.stale);
     const hero = '<section class="match-hero"><div class="match-inner"><div class="match-meta"><a href="' +
-      link(c,{date}) + '">‹ ' + c.T('schedule') + '</a><span>' + c.esc([venue(g) && [venue(g).name, venue(g).city].filter(Boolean).join(', '), c.tipLine(g)].filter(Boolean).join(' · ')) + '</span></div><h1 class="sr-only">' +
+      link(c,{date, view:'schedule'}) + '">‹ ' + c.T('schedule') + '</a><span>' + c.esc([venue(g) && [venue(g).name, venue(g).city].filter(Boolean).join(', '), c.T('taipei') + ' ' + c.dateTime(g.tipoff)].filter(Boolean).join(' · ')) + '</span></div><h1 class="sr-only">' +
       c.esc(c.teamName(g.away) + ' @ ' + c.teamName(g.home)) + '</h1>' + duo(c,g) +
       (g.box ? scoreTable(c,g,{}) : '') +
       (entry.stale ? '<p class="margin">' + c.esc(stale) + '</p>' : '') + '</div></section>';
@@ -496,6 +525,11 @@
     }
   };
 
+  // The visible date label opens the native picker (Chromium/Safari showPicker).
+  document.addEventListener('click', e => {
+    const input = e.target.closest && e.target.closest('.day-pick')?.querySelector('[data-reader-day]');
+    if (input && typeof input.showPicker === 'function') { try { input.showPicker(); } catch (err) { /* not user-activated */ } }
+  });
   document.addEventListener('change', e => {
     if (!e.target.matches('[data-reader-day]') || !/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) return;
     const next = new URLSearchParams(location.search);

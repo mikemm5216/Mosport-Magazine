@@ -185,7 +185,7 @@ test('reduced NBA boxes require the same verified final and reconcile periods an
     assert.equal(game({gameBoxes:{[id]:{ ...box, receiptRef:'OTHER' }}}).score.home, result.homeScore);
   }
 });
-test('Reader V3 homepage preview replaces only the homepage in the public manifest', () => withTemp(dir => {
+test('Reader V3 homepage preview replaces the homepage and turns the retired schedule/match shells into redirects', () => withTemp(dir => {
   const standardDir = path.join(dir, 'standard');
   const previewDir = path.join(dir, 'preview');
   const standard = build(standardDir);
@@ -193,9 +193,14 @@ test('Reader V3 homepage preview replaces only the homepage in the public manife
   execFileSync(process.execPath, [builder, previewDir, '--reader-v3-home']);
   const preview = JSON.parse(fs.readFileSync(path.join(previewDir, 'public-release-manifest.json')));
   assert.notEqual(standard.files['index.html'], standard.files['reader-v3.html']);
+  // The retired schedule/match shells become the one redirect shell (legacy-redirect.html).
+  const redirect = preview.files['schedule.html'];
+  assert.equal(preview.files['match.html'], redirect);
+  assert.notEqual(redirect, standard.files['schedule.html']);
+  assert.match(fs.readFileSync(path.join(previewDir, 'match.html'), 'utf8'), /<script src="js\/legacy-redirect\.js"><\/script>/);
   assert.deepEqual(preview, {
     ...standard,
-    files: { ...standard.files, 'index.html': standard.files['reader-v3.html'] }
+    files: { ...standard.files, 'index.html': standard.files['reader-v3.html'], 'schedule.html': redirect, 'match.html': redirect }
   });
   assert.deepEqual(
     fs.readFileSync(path.join(previewDir, 'index.html')),
@@ -418,8 +423,8 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
       await page.goto(base + 'reader-v3.html?date=2026-11-26');
       await page.locator('[aria-labelledby="cup-pending"]').waitFor();
       assert.equal(await page.locator('[aria-labelledby="cup-pending"] .card').count(), 3);
-      assert.equal(await page.getByText('2026-12-08 ET · Tip-off time to be determined').count(), 2);
-      assert.equal(await page.getByText(/12 Dec 2026 · 09:00 Taipei/).count(), 1);
+      assert.equal(await page.getByText('ET 8 Dec · Tip-off time to be determined').count(), 2);
+      assert.equal(await page.getByText(/12 Dec · 09:00 Taipei/).count(), 1);
       await page.goto(base + 'reader-v3.html?game=0022600065');
       await page.getByRole('heading', { name: 'Milwaukee Bucks @ Detroit Pistons', exact: true }).waitFor();
       assert.equal(await page.getByRole('region', { name:'Box score' }).count(), 0);

@@ -28,7 +28,7 @@ const FOLLOW_UP_GAME_IDS = fs.readdirSync(path.join(sourceRoot, 'data/schedules'
 const ALLOW = [
   'index.html', 'schedule.html', 'match.html', 'review.html', 'reader-v3.html', 'daily.html',
   'css/fonts.css', 'css/tokens.css', 'css/components.css', 'css/home.css', 'css/pages.css', 'css/reader-v3.css', 'css/daily.css',
-  'js/viewport-fit.js', 'js/teams.nba.js', 'js/assets/registry.js', 'js/assets/loader.js',
+  'js/viewport-fit.js', 'js/legacy-redirect.js', 'js/teams.nba.js', 'js/assets/registry.js', 'js/assets/loader.js',
   'js/components.js', 'js/i18n.js', 'js/contracts/contracts.js',
   'js/editorial/eligibility.js', 'js/reader.js',
   'js/pages/home.js', 'js/pages/schedule.js', 'js/pages/match.js', 'js/pages/review.js', 'js/pages/reader-v3.js', 'js/pages/daily.js',
@@ -37,6 +37,7 @@ const ALLOW = [
   'js/data/providers.js', 'js/app.js', STANDINGS_FILE,
   `data/schedules/${GAME_ID}.json`, `data/results/${GAME_ID}.json`
 ];
+const LEGACY_REDIRECTS = new Set(['schedule.html', 'match.html']);
 const APPROVED_RIGHTS = new Set(['OWNED', 'LICENSED']);
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 const read = rel => {
@@ -645,6 +646,8 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
     .filter(name => /^([a-z0-9-]+\.woff2|LICENSE-[A-Za-z0-9-]+\.txt)$/.test(name))
     .map(name => 'assets/fonts/'+name).sort();
   const dailyFiles = dailyGate();
+  // The reader lists Daily only when at least one report shipped.
+  const dailyIndex = JSON.parse(read('data/daily/index.json'));
   const releasedGames = new Map([...editions, ...season.seasonEditions].map(e => [e.id, e]));
   const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
     new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes,
@@ -663,7 +666,10 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const publicPages = new Map();
   const brandIcon = cleaned.logos['brand-mark']?.versions[0]?.file;
   for (const file of sourceFiles.filter(rel => rel.endsWith('.html'))) {
-    const source = readerV3Home && file === 'index.html' ? 'reader-v3.html' : file;
+    // Reader V3 home: index.html is the V3 page, and the retired schedule/match shells forward
+    // to the V3 schedule view / game page with their query (site/js/legacy-redirect.js).
+    const source = !readerV3Home ? file : file === 'index.html' ? 'reader-v3.html' :
+      LEGACY_REDIRECTS.has(file) ? 'legacy-redirect.html' : file;
     const html = publicHtml(read(source), brandIcon);
     validatePublicDependencies(html, eligible);
     publicPages.set(file, Buffer.from(html));
@@ -689,7 +695,8 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
     put('data/asset-registry.js', Buffer.from('/* M6 public-only registry (source: reviewed asset-registry.json) */\nwindow.MOSPORT_ASSET_REGISTRY = '+JSON.stringify(cleaned, null, 2)+';\n'));
     put('js/production-config.js', Buffer.from('/* Static public build; no private owner manifest and no DEMO providers. */\nwindow.MOSPORT_CONFIG = { mode: "production", defaultLanguage: "en", assetRegistryUrl: null, editions: ' + JSON.stringify(editions) +
       ', seasonEditions: ' + JSON.stringify(season.seasonEditions) + ', pendingSchedule: ' + JSON.stringify(season.pending) +
-      ', gameBoxes: ' + JSON.stringify(gameBoxes) + ', publicAnalysis: ' + JSON.stringify(analysis.index) + ' };\n'));
+      ', gameBoxes: ' + JSON.stringify(gameBoxes) + ', daily: ' + JSON.stringify({ latest: dailyIndex.latest, days: dailyIndex.days }) +
+      ', publicAnalysis: ' + JSON.stringify(analysis.index) + ' };\n'));
     put('.nojekyll', Buffer.alloc(0));
     const release = {
       schema: 'mosport-public-static@1',
@@ -721,4 +728,4 @@ if (require.main === module) {
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }
 }
-module.exports = { build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };
+module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };

@@ -118,6 +118,22 @@
     if (options && options.reader) return '<p class="pregame-context">' + esc(T('context_' + snapshot.homeCourt, { team: teamName(g.home, 'nick') })) + '</p>' + notice;
     return notice + '<div class="pregame-record"><p><b>' + esc(snapshot.homeCourt) + '</b> · HOME_COURT@' + esc(snapshot.formulaVersion) + '</p><p class="pv">' + esc(T('savedSnapshot')) + ' <time datetime="' + esc(snapshot.capturedAt) + '">' + esc(snapshot.capturedAt) + '</time></p><p class="pv">' + esc(T('snapshotId')) + ' <code>' + esc(snapshot.snapshotId) + '</code> · v' + esc(snapshot.snapshotVersion) + '</p>' + sourceNote(snapshot.source) + '</div>';
   }
+  /* One reader date format site-wide (Founder 2026-11-30): zh 11月30日, en 30 Nov; times 24 h.
+     iso may be an instant or a YYYY-MM-DD Taipei day. tz defaults to Asia/Taipei. */
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function dateParts(iso, tz) {
+    var at = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso + 'T12:00:00+08:00' : iso;
+    var out = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: tz || 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(at)).forEach(function (x) { out[x.type] = x.value; });
+    return out;
+  }
+  function dateLabel(iso, tz) {
+    var d = dateParts(iso, tz);
+    return state.lang === 'zh' ? d.month + '月' + d.day + '日' : d.day + ' ' + MONTHS[d.month - 1];
+  }
+  function clockLabel(iso, tz) { var d = dateParts(iso, tz); return d.hour + ':' + d.minute; }
+  function dateTime(iso, tz) { return dateLabel(iso, tz) + ' ' + clockLabel(iso, tz); }
   function issueDate(iso) {
     var d = new Date(iso + 'T12:00:00Z');
     return state.lang === 'zh'
@@ -203,10 +219,16 @@
     }
     var home = to('reader-v3.html', {}, true);
     function item(id, href) { return '<a href="' + href + '"' + (id === active ? ' aria-current="page"' : '') + '>' + T(id) + '</a>'; }
+    /* Schedule is its own view of the reader (date picker first, no cover). Daily is listed only
+       when the build published at least one report; without the build's list it stays listed. */
+    var schedule = { view: 'schedule' };
+    if (opts.date) schedule.date = opts.date;
+    var daily = window.MOSPORT_CONFIG && window.MOSPORT_CONFIG.daily;
+    var hasDaily = !daily || (Array.isArray(daily.days) && daily.days.length > 0);
     return '<header class="nav"><div class="nav-inner"><a href="' + home + '" class="brand">' +
       '<mo-brand-logo tone="on-dark"></mo-brand-logo>MOSPORT</a><nav aria-label="' + esc(T('navLabel')) + '">' +
-      item('today', home) + item('schedule', to('reader-v3.html', opts.date ? { date: opts.date } : {}, true) + '#season-calendar') +
-      item('daily', to('daily.html')) + item('review', to('review.html')) + '</nav>' +
+      item('today', home) + item('schedule', to('reader-v3.html', schedule, true)) +
+      (hasDaily || active === 'daily' ? item('daily', to('daily.html', {}, true)) : '') + item('review', to('review.html', {}, true)) + '</nav>' +
       '<div class="sports"><span>NBA</span><button type="button" data-act="note" data-note="note_sport">MLB <small>' + T('comingSoon') +
       '</small></button><button type="button" data-act="note" data-note="note_sport">CPBL <small>' + T('comingSoon') +
       '</small></button></div>' + utilButtons() + '</div></header>';
@@ -233,7 +255,7 @@
     var model = data.model;
     var ctx = {
       lang: state.lang, theme: state.theme, T: T, esc: esc, teamName: teamName, tipLine: tipLine, tipShort: tipShort, tipDate: tipDate, tipDay: tipDay,
-      issueDate: issueDate, issueDateLong: issueDateLong, issue: model, meta: model.meta,
+      issueDate: issueDate, issueDateLong: issueDateLong, dateLabel: dateLabel, clockLabel: clockLabel, dateTime: dateTime, issue: model, meta: model.meta,
       finalSource: model.reason === 'FINAL' && extra.result ? {
         url: extra.result.officialUrl, observedAt: extra.result.confirmations.nba.observedAt
       } : null,
@@ -248,7 +270,24 @@
     document.getElementById('app').innerHTML = page.render(ctx) + noteHtml();
     if (window.MOSPORT_REFRESH_SLOTS) window.MOSPORT_REFRESH_SLOTS();
     if (page.after) page.after(ctx);
+    railHint();
   }
+  /* Reader V3 score strip: when cards overflow, a right fade and a › button say so and scroll on. */
+  function railHint() {
+    if (!document.querySelectorAll) return;
+    Array.prototype.forEach.call(document.querySelectorAll('.rail'), function (rail) {
+      var inner = rail.querySelector('.rail-inner'), more = rail.querySelector('.rail-more');
+      if (!inner || !more) return;
+      function update() {
+        var rest = inner.scrollWidth - inner.clientWidth - inner.scrollLeft;
+        rail.classList.toggle('has-more', rest > 4);
+        more.hidden = !(rest > 4);
+      }
+      if (!inner.dataset.hint) { inner.dataset.hint = '1'; inner.addEventListener('scroll', update, { passive: true }); }
+      update();
+    });
+  }
+  if (typeof window.addEventListener === 'function') window.addEventListener('resize', railHint);
   function noteHtml() {
     /* Visual only: the announcement itself is spoken once by the persistent #mo-live region. */
     if (state.finalNote) return '<div class="note note-final"><span>' + esc(state.finalNote[state.lang]) + '</span><button type="button" class="ut" data-act="close-final">' + esc(T('close')) + '</button></div>';
@@ -265,6 +304,10 @@
     else if (act === 'note') { state.note = b.dataset.note; render(); }
     else if (act === 'close-note') { state.note = null; render(); }
     else if (act === 'close-final') { state.finalNote = null; render(); }
+    else if (act === 'rail-more') {
+      var inner = b.parentElement && b.parentElement.querySelector('.rail-inner');
+      if (inner) inner.scrollBy({ left: Math.max(160, inner.clientWidth * 0.8), behavior: 'smooth' });
+    }
     else if (window.MOSPORT_PAGE.onAct) window.MOSPORT_PAGE.onAct(act, b, render);
   });
 
@@ -278,7 +321,7 @@
     return '<div class="state-msg state-' + model.status.toLowerCase() + '" role="status"><p>' + esc(T(key)) + '</p>' + schedule + '</div>';
   }
 
-  window.MOSPORT_APP = { render: render, state: state };
+  window.MOSPORT_APP = { render: render, state: state, railHint: railHint };
   if (window.MOSPORT_PAGE && window.MOSPORT_PAGE.skipPipeline) {
     data.model = { status: 'OK', reason: 'DAILY', meta: {}, schedule: [] };
     render();

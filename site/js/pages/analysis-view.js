@@ -13,7 +13,7 @@
   function nick(c, code) { return c.esc(c.teamName(code, 'nick')); }
   function mark(c, code, size) { return '<mo-team-logo code="' + c.esc(code) + '" size="' + size + '"></mo-team-logo>'; }
   function time(c, iso) {
-    var value = new Intl.DateTimeFormat(c.lang === 'zh' ? 'zh-TW' : 'en-GB', { timeZone: 'Asia/Taipei', hourCycle: 'h23',
+    var value = c.dateTime ? c.dateTime(iso) : new Intl.DateTimeFormat(c.lang === 'zh' ? 'zh-TW' : 'en-GB', { timeZone: 'Asia/Taipei', hourCycle: 'h23',
       month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
     return '<time datetime="' + c.esc(iso) + '">' + c.esc(value) + ' ' + c.esc(c.T('taipei')) + '</time>';
   }
@@ -300,7 +300,40 @@
     return index && Object.prototype.hasOwnProperty.call(index, id) ? index[id] : null;
   }
 
-  root.MOSPORT_ANALYSIS_VIEW = { mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
+  /* Review index: every postgame review this build published (index entry postgame: true, written
+     under the Founder's L2 2026-11-29 16:28 template publication decision and its build gate), for a
+     game the build released. Newest first. Text comes only from the index: the review's own final line
+     and its check status. Nothing is listed that the per-game review page would not render. */
+  function reviewList(c, now) {
+    var cfg = root.MOSPORT_CONFIG || {}, index = cfg.publicAnalysis || {};
+    var games = {};
+    (cfg.editions || []).concat(cfg.seasonEditions || []).forEach(function (e) {
+      if (e && /^\d{10}$/.test(e.id) && Date.parse(e.availableAt) <= now) games[e.id] = e;
+    });
+    var ids = Object.keys(index).filter(function (id) { return index[id] && index[id].postgame === true && games[id]; })
+      .sort(function (a, b) { return Date.parse(games[b].tipoff) - Date.parse(games[a].tipoff) || b.localeCompare(a); });
+    if (!ids.length) return '';
+    var byDay = [];
+    ids.forEach(function (id) {
+      var day = c.dateLabel ? c.dateLabel(games[id].tipoff) : games[id].tipoff.slice(0, 10);
+      if (!byDay.length || byDay[byDay.length - 1].day !== day) byDay.push({ day: day, ids: [] });
+      byDay[byDay.length - 1].ids.push(id);
+    });
+    return '<section class="rv-index" aria-labelledby="rv-index-h"><h2 id="rv-index-h" class="sr-only">' + tr(c, 'Published postgame reviews', '已刊出的賽後檢討') + '</h2>' +
+      byDay.map(function (group) {
+        return '<h3 class="rv-day">' + c.esc(group.day) + '</h3><ul class="rv-list">' + group.ids.map(function (id) {
+          var g = games[id], f = index[id];
+          var line = (f.postgameLines || []).filter(function (l) { return l && l.id === 'final' && typeof l[c.lang] === 'string'; })[0];
+          return '<li><a class="pa-card rv-item" href="' + c.esc(c.href('review.html', { game: id })) + '" data-review="' + c.esc(id) + '">' +
+            '<span class="rv-teams">' + mark(c, g.away, 'sm') + mark(c, g.home, 'sm') + '<b>' + nick(c, g.away) + ' @ ' + nick(c, g.home) + '</b></span>' +
+            (line ? '<span class="rv-final">' + c.esc(line[c.lang]) + '</span>' : '') +
+            (f.checkStatus && CHECK[f.checkStatus] ? '<span class="rv-check">' + tr(c, 'Research prediction', '研究預測') + ' · ' + checkBadge(c, f.checkStatus) + '</span>' : '') +
+            '<span class="rv-go">' + tr(c, 'Read the review', '閱讀檢討') + ' →</span></a></li>';
+        }).join('') + '</ul>';
+      }).join('') + '</section>';
+  }
+
+  root.MOSPORT_ANALYSIS_VIEW = { reviewList: reviewList, mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
     postgameEntry: postgameEntry, postgameReview: postgameReview, listCard: listCard, cardIcon: cardIcon, load: load, flags: flags,
     loadEditorial: loadEditorial, editorialPregame: editorialPregame, editorialPostgame: editorialPostgame };
 })(typeof window !== 'undefined' ? window : globalThis);

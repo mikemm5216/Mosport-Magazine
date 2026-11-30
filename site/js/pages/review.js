@@ -27,6 +27,15 @@ window.MOSPORT_PAGE = {
       return c.readerNav('review') + '<main class="sheet">' + '<header class="sheet-head"><p class="kicker">MOSPORT</p><h1>' + T('reviewTitle') + '</h1></header>' +
         A.editorialPostgame(c, ed) + A.postgameReview(c, pub, back) + '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
     }
+    var foot = '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
+    var head = '<header class="sheet-head"><p class="kicker">MOSPORT</p><h1>' + T('reviewTitle') + '</h1>';
+    var index = (window.MOSPORT_CONFIG || {}).publicAnalysis || {};
+    /* A listed review that is still loading is not "not out yet". */
+    if (publicId && index[publicId] && index[publicId].postgame === true && A && !pub)
+      return c.readerNav('review') + '<main class="sheet" aria-busy="true">' + head + '</header><p>' + esc(T('loading')) + '</p>' + foot;
+    /* Without a reviewable ?game=: every published postgame review, newest first (see analysis-view reviewList). */
+    var list = A && A.reviewList ? A.reviewList(c, Date.now()) : '';
+    if (list) return c.readerNav('review') + '<main class="sheet">' + head + '<p class="muted">' + T('reviewIntro') + '</p></header>' + list + foot;
     if (R.status !== 'OK' && R.status !== 'SCHEDULE_ONLY') return c.readerNav('review') + '<main class="sheet">' + c.stateMessage(R) + '</main><footer><div class="foot-inner"><b>MOSPORT</b></div></footer>';
     var reviews = R.stories.filter(function (s) { return s.type === 'REVIEW' && s.approvalMode === 'HUMAN'; });
     var deskSection = '';

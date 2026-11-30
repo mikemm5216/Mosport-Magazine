@@ -296,3 +296,31 @@ html[data-fit] :is(.nav-inner,.rail-inner,.cover-inner,.board,.foot-inner) {widt
 html[data-fit] .state-msg {width:min(100% - 32px,1440px)}
 html[data-fit] .cards {grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(300px * var(--fit-k,1))),1fr))}
 html[data-fit] .cover-lines {grid-template-columns:repeat(auto-fit,minmax(calc(190px * var(--fit-k,1)),1fr))}
+/* Score strip overflow: a right fade and a › button whenever more cards sit off-screen. */
+.rail {position:relative}
+.rail.has-more::after {content:"";position:absolute;inset-block:0;right:0;width:96px;pointer-events:none;background:linear-gradient(to right,rgba(16,30,61,0),#101e3d 78%)}
+.rail-more {position:absolute;z-index:1;right:8px;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;border:1px solid #5a6b8c;background:#1b3159;color:#fff;font:700 22px/1 var(--f-cond);cursor:pointer;display:grid;place-items:center}
+.rail-more[hidden] {display:none}
+.rail-more:hover,.rail-more:focus-visible {background:#2152d6}
+/* Date picker: the site's date label with the native picker laid invisibly over it. */
+.day-pick {position:relative;display:inline-flex;align-items:center;border:1px solid var(--rule);border-radius:5px;background:var(--card);color:var(--ink);padding:4px 30px 4px 10px;cursor:pointer;min-height:32px}
+.day-pick::after {content:"";position:absolute;right:9px;top:50%;width:12px;height:12px;transform:translateY(-50%);border:2px solid currentColor;border-top-width:4px;border-radius:2px;opacity:.7}
+.day-pick input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;margin:0}
+.day-pick:focus-within {outline:2px solid var(--blue);outline-offset:2px}
+/* Standings older than a final on the page. */
+.as-of {font-size:calc(14px * var(--fit-up,1));line-height:1.35;margin:4px 0 2px;color:var(--ink2)}
+.as-of b {color:#b4561b}
+html[data-theme="dark"] .as-of b {color:#ffab66}
+/* Schedule view: the board opens with the date picker. */
+.schedule-view .board {padding-top:24px}
+.schedule-view .season-nav {margin-bottom:18px}
+/* Phones: sports and language/theme share one row (the "coming soon" words stay for screen
+   readers), and the featured game comes before the masthead so a game is on the first screen. */
+@media(max-width:620px){
+ .nav .sports {width:auto;order:3;flex:0 1 auto;margin:0}
+ .nav .utils {order:4;margin-left:auto}
+ .nav .sports small {position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ .cover-inner > .lead {order:-1}
+ .cover-inner {padding-block:14px 20px}
+ .mast h1 {font-size:clamp(60px,calc(17 * var(--vw)),110px)}
+}
