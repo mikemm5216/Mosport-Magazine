@@ -331,7 +331,7 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
       await ctx.close();
     }
     for (const width of [1440, 1280, 390]) {
-      const ctx = await browser.newContext({ viewport: { width, height: 850 } });
+      const ctx = await browser.newContext({ viewport: { width, height: 850 }, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       const errors = [];
       const scheduleRequests = [];
@@ -341,6 +341,17 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
         if (schedule) scheduleRequests.push(schedule[1]);
       });
       page.on('pageerror', error => errors.push(error.message));
+      // A result response replaces the card DOM, including any open analysis.
+      const waitForFinalCards = count => page.waitForFunction(
+        count => document.querySelectorAll('.cards .card.is-final').length === count, count);
+      const openMatch = async id => {
+        const card = page.locator('.cards [data-game="' + id + '"].is-final');
+        await card.getByRole('button', { name: /^Analysis/, expanded: false }).click();
+        await Promise.all([
+          page.waitForURL(url => url.pathname === '/reader-v3.html' && url.searchParams.get('game') === id),
+          card.getByRole('link', { name: /Read the full analysis/ }).click()
+        ]);
+      };
       for (const theme of ['light', 'dark']) {
         // Final JSON is already in this artifact, but the reader must wait
         // for each source's actual observation time to reveal it.
@@ -355,13 +366,12 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
         assert.deepEqual(scheduleRequests.sort(), games.map(([id]) => id));
         await page.clock.setFixedTime(new Date('2026-11-28T06:00:00Z'));
         await page.reload();
-        await page.waitForFunction(() => document.querySelectorAll('.cards .pts').length === 6);
+        await waitForFinalCards(games.length);
+        assert.equal(await page.locator('.cards .pts').count(), games.length * 2);
         assert.equal(await page.getByText('Reader zoom', { exact: false }).count(), 0);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         for (const [id, , , score] of games) {
-          const card = page.locator('.cards [data-game="' + id + '"]');
-          await card.getByRole('button').click();
-          await card.getByRole('link').click();
+          await openMatch(id);
           await page.locator('.match-hero').waitFor();
           await page.waitForFunction(() => document.querySelectorAll('.duo-mid strong span').length === 2);
           assert.deepEqual(await page.locator('.duo-mid strong span').allTextContents(), score);
@@ -388,17 +398,16 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
           assert.equal(await box.getByRole('link', { name:/Official NBA box score/ }).getAttribute('href'), facts.officialUrl);
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
           await page.locator('.match-meta a').click();
-          await page.waitForFunction(() => document.querySelectorAll('.cards .card').length === 3);
+          await waitForFinalCards(games.length);
         }
         scheduleRequests.length = 0;
         await Promise.all([
           page.waitForURL(url => url.searchParams.get('date') === '2026-11-21'),
           page.locator('[data-reader-day]').fill('2026-11-21')
         ]);
-        await page.locator('.cards .card').waitFor();
+        await waitForFinalCards(1);
         assert.deepEqual(scheduleRequests, ['0022600051']);
-        await page.locator('.cards .card').getByRole('button').click();
-        await page.locator('.cards .card').getByRole('link').click();
+        await openMatch('0022600051');
         await page.waitForFunction(() => document.querySelectorAll('.duo-mid strong span').length === 2);
         assert.deepEqual(await page.locator('.duo-mid strong span').allTextContents(), ['104', '106']);
         assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), theme);
