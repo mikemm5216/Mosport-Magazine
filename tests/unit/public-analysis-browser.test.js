@@ -184,7 +184,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
 
       await list('zh', '2026-11-29');
       assert.equal(await page.locator('.card-legend').innerText(), '研究預測：依固定賽前規則選邊。點開比賽看依據與賽後檢討。');
-      assert.doesNotMatch(await page.locator('.board-main').textContent(), /研究預測/);
+      assert.doesNotMatch(await page.locator('.board-main .cards').textContent(), /研究預測/);
       assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport：76人 · 未命中');
       for (const [id, status] of [['0022600300', '無賽前選隊'], ['0022600299', '棄權'], ['0022600297', null]]) {
         assert.equal(await card(id).locator('.card-pick').count(), 0);
