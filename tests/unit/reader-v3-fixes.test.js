@@ -116,8 +116,15 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       assert.match(zhText.join(' '), /第[一二三四]節/);
 
       // 5. One date format: zh 11月30日 / en 30 Nov; no numeric d/m, m/d/y or ISO dates in reader text.
-      // 3PT makes/attempts (19/35) are not dates.
-      const dateText = async () => (await page.locator('body').innerText()).replace(/(三分|3PT) \d+\/\d+/g, '');
+      // Ignore the known makes/attempts cells and the labelled 3PT leader line.
+      const dateText = async () => {
+        const shooting = await page.locator('.match-box td.val').allInnerTexts();
+        let text = (await page.locator('body').innerText()).replace(/(三分|3PT) \d+\/\d+/g, '');
+        for (const value of shooting.filter(value => /^\d+\/\d+$/.test(value))) {
+          text = text.replace(value, '');
+        }
+        return text;
+      };
       for (const lang of ['zh', 'en']) {
         await page.goto(base + 'index.html?lang=' + lang + '&theme=' + theme + '&date=' + DAY);
         await page.locator('#side-standings').waitFor();
