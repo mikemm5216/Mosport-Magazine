@@ -210,7 +210,7 @@ test('falls back to a receipt file when X timeline reads are unavailable', async
       throw new Error('unexpected ' + u);
     };
     const out = await S.run({
-      leagueDay: '2026-11-29', fetch: fetchImpl,
+      leagueDay: '2026-11-29', fetch: fetchImpl, scheduled: true,
       env: { ...xEnv, X_POST_RECEIPTS_FILE: file }
     });
     assert.equal(out.x.state, 'ALREADY_POSTED');
@@ -265,4 +265,26 @@ test('redact strips OAuth Authorization headers', () => {
   const s = S.redact('Authorization: OAuth oauth_token="SECRETTOKEN123", oauth_signature="abc"');
   assert.doesNotMatch(s, /SECRETTOKEN123/);
   assert.match(s, /Authorization: OAuth REDACTED/);
+});
+
+test('scheduled X refuses to POST when a timeline failure leaves deduplication unverified', async () => {
+  const calls = [];
+  const fetchImpl = async (url, opts = {}) => {
+    const u = String(url);
+    calls.push(opts.method || 'GET');
+    if (u.includes('2026-11-29.json')) return bufRes(Buffer.from(JSON.stringify(report)));
+    if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
+    if (u.includes('/users/319952727/tweets')) {
+      return { status: 403, text: async () => '{"title":"Forbidden"}' };
+    }
+    throw new Error('UNEXPECTED_CALL');
+  };
+  await assert.rejects(S.run({
+    leagueDay: '2026-11-29', fetch: fetchImpl, scheduled: true, env: xEnv
+  }), err => {
+    assert.equal(err.result.x.state, 'FAILED');
+    assert.match(err.result.x.error, /X_DEDUPE_UNAVAILABLE: X_HTTP_403/);
+    return true;
+  });
+  assert.deepEqual(calls, ['GET', 'GET', 'GET']);
 });
