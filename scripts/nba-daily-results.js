@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseArgs } = require('node:util');
-const { NBA: NBA_STANDINGS, FILE: STANDINGS_FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, checkStandingsBasis } = require('./nba-standings.js');
+const { NBA: NBA_STANDINGS, FILE: STANDINGS_FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, checkStandingsPublication } = require('./nba-standings.js');
 
 const root = path.resolve(__dirname, '..');
 let siteRoot = path.join(root, 'site');
@@ -144,6 +144,30 @@ function stagedSource(show) {
   return { json, pins: () => parseResultPins(show(':site/' + pinPath)) };
 }
 
+/* Regular-season games the official season schedule had tipped off before `cutoff`: per-team counts,
+   plus the pending games (teams not yet known) dated before it, which any team may have played. */
+function scheduledBefore(cutoff, src = siteSource()) {
+  const catalog = src.json('data/nba-season-2026-27.json');
+  if (!catalog || !Array.isArray(catalog.games) || !Array.isArray(catalog.pending)) throw new Error('STANDINGS_SCHEDULE_MISSING');
+  const at = instant(cutoff), counts = new Map();
+  for (const [id, away, home, tipoff] of catalog.games) {
+    if (!/^00226\d{5}$/.test(id) || !(instant(tipoff) < at)) continue;
+    for (const team of [away, home]) counts.set(team, (counts.get(team) || 0) + 1);
+  }
+  const pending = catalog.pending.filter(([id, , date, tipoff]) => /^00226\d{5}$/.test(id) &&
+    !(instant(tipoff || date + 'T00:00:00Z') >= at)).length;
+  return { counts, pending };
+}
+
+/* A saved per-game pregame observation: only that qualifies (a season-catalog entry never does), and it
+   must pass the schedule contract at `now` (its source observed no later than `now`). */
+function assertSavedPregame(entry, now) {
+  if (!entry || entry.schema !== C.SCHEMAS.schedule || !entry.game || entry.game.status !== 'SCHEDULED' ||
+      !(instant(entry.source && entry.source.observedAt) < instant(entry.game.tipoff)) ||
+      instant(entry.validUntil) !== instant(entry.game.tipoff)) throw new Blocked('PREGAME_SCHEDULE_NOT_PER_GAME_PREGAME');
+  if (C.validateSchedule(entry, { now }).length) throw new Blocked('PREGAME_SCHEDULE_REJECTED');
+}
+
 /* Finals the standings fallback may count (nba-standings.js), with the evidence available at `now`
    (the cutoff: the ESPN standings read). Every published final (box + pin) is resolved explicitly:
    - not a regular-season id (e.g. the NBA Cup championship 0062…): never counted;
@@ -174,6 +198,8 @@ function eligibleFinals(now, src = siteSource()) {
     if (seen.some(Number.isNaN)) throw conflict(id);
     const availableAt = new Date(Math.max(...seen)).toISOString();
     if (!(instant(availableAt) <= instant(now))) continue;   // not yet observed at the cutoff
+    // The same saved-pregame gate the results step applies, at the cutoff.
+    try { assertSavedPregame(schedule, now); } catch { throw conflict(id); }
     const row = rows.get(id), g = schedule.game;
     if (!row || !g || box.nbaGameId !== id || g.gameId !== id || g.away !== row[1] || g.home !== row[2] ||
         instant(g.tipoff) !== instant(row[3]) || g.status !== 'SCHEDULED') throw conflict(id);
@@ -423,11 +449,7 @@ async function results(day, { fetchImpl, now = () => new Date().toISOString(), t
       if (!entry && historical) entry = historicalEntry(card.gameId);
       if (!entry) throw new Blocked('PREGAME_SCHEDULE_MISSING', 'no saved pregame observation; a result cannot be published');
       if (!diagnostic && savedPregame) {
-        // Only a per-game pregame observation qualifies; a season-catalog entry never does.
-        if (entry.schema !== C.SCHEMAS.schedule || entry.game.status !== 'SCHEDULED' ||
-            !(instant(entry.source && entry.source.observedAt) < instant(entry.game.tipoff)) ||
-            instant(entry.validUntil) !== instant(entry.game.tipoff)) throw new Blocked('PREGAME_SCHEDULE_NOT_PER_GAME_PREGAME');
-        if (C.validateSchedule(entry, { now: now() }).length) throw new Blocked('PREGAME_SCHEDULE_REJECTED');
+        assertSavedPregame(entry, now());
       }
       if (entry.game.away !== card.away || entry.game.home !== card.home || instant(entry.game.tipoff) !== instant(card.tipoff))
         throw new Blocked('PREGAME_IDENTITY_MISMATCH');
@@ -561,13 +583,14 @@ const PIN_ITEM = /'(\d{10})': Object\.freeze\(\{ digest: '[0-9a-f]{64}', receipt
 const RESULT_PIN_ENTRY = /'(\d{10})': Object\.freeze\(\{ digest: '([0-9a-f]{64})', receiptRef: '([A-Za-z0-9._:-]+)' \}\)/g;
 function parseResultPins(text) {
   if (typeof text !== 'string') throw new Blocked('PIN_FILE_LAYOUT_CHANGED');
-  const { entries } = resultPinBounds(text);
+  // Comments are removed first: an entry inside a comment is not a pin.
+  const active = resultPinBounds(text).entries.replace(/\/\*[^]*?\*\//g, '');
   const pins = {};
-  for (const m of entries.matchAll(RESULT_PIN_ENTRY)) {
+  for (const m of active.matchAll(RESULT_PIN_ENTRY)) {
     if (Object.hasOwn(pins, m[1])) throw new Blocked('PIN_FILE_LAYOUT_CHANGED');
     pins[m[1]] = { digest: m[2], receiptRef: m[3] };
   }
-  if (entries.replace(/\/\*[^]*?\*\//g, '').replace(RESULT_PIN_ENTRY, '').replace(/[\s,]/g, '') !== '')
+  if (active.replace(RESULT_PIN_ENTRY, '').replace(/[\s,]/g, '') !== '')
     throw new Blocked('PIN_FILE_LAYOUT_CHANGED');
   return pins;
 }
@@ -795,6 +818,24 @@ function applyStandings({ data, reason }, now) {
   return [STANDINGS_FILE];
 }
 
+/* The publish job's standings gate, applied at generation to the files this run just wrote: a table the
+   publish check would refuse is never written (the previous file stays), so it cannot block the run's
+   verified results at publish. */
+function gateStandings(standings, now) {
+  if (standings.reason) return standings;
+  let previous = null;
+  try { previous = readJson(STANDINGS_FILE); } catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+  try {
+    checkStandingsPublication(standings.data, standings, previous,
+      { finalsAt: cutoff => eligibleFinals(cutoff), scheduledBefore: cutoff => scheduledBefore(cutoff) }, teamCodes(), now);
+    return standings;
+  } catch (error) {
+    const { basis, ...data } = standings.data;
+    return { ...standings, data: { ...data, conferences: null },
+      reason: /^(?:NBA_|ESPN_|STANDINGS_)[A-Z_]+(?:: \d{10})?$/.test(error.message) ? error.message : 'STANDINGS_PUBLISH_CHECK_FAILED' };
+  }
+}
+
 async function main() {
   const { values } = parseArgs({ options: {
     'check-pins': { type: 'string', multiple: true },
@@ -855,19 +896,21 @@ async function main() {
     });
     if (report.step === 'results' && res.results.some(id => !analysisFiles[id]))
       throw new Error('PUBLISH_RESULT_WITHOUT_ANALYSIS');
-    // A standings file rebuilt from finals must follow from the base table and the finals staged here.
+    // A written standings file must match the path the report declares (two-source, or the NBA-failure
+    // rebuild) and its recorded source evidence; either table is recomputed against the base table and
+    // the finals staged here.
     if (report.written.includes(STANDINGS_FILE)) {
       const stagedStandings = JSON.parse(git('show', ':site/' + STANDINGS_FILE));
-      if (stagedStandings.basis) {
-        const exists = git('ls-tree', base, '--', 'site/' + STANDINGS_FILE).trim();
-        // A path absent from the index reads as missing (null); anything present is read as staged.
-        const src = stagedSource(spec => {
-          try { execFileSync('git', ['-C', staged, 'cat-file', '-e', spec], { stdio: 'ignore' }); } catch { return null; }
-          return git('show', spec);
-        });
-        checkStandingsBasis(stagedStandings, exists ? JSON.parse(git('show', base + ':site/' + STANDINGS_FILE)) : null,
-          cutoff => eligibleFinals(cutoff, src), teamCodes(), new Date().toISOString());
-      }
+      const exists = git('ls-tree', base, '--', 'site/' + STANDINGS_FILE).trim();
+      // A path absent from the index reads as missing (null); anything present is read as staged.
+      const src = stagedSource(spec => {
+        try { execFileSync('git', ['-C', staged, 'cat-file', '-e', spec], { stdio: 'ignore' }); } catch { return null; }
+        return git('show', spec);
+      });
+      res.standingsPath = checkStandingsPublication(stagedStandings, report.standings,
+        exists ? JSON.parse(git('show', base + ':site/' + STANDINGS_FILE)) : null,
+        { finalsAt: cutoff => eligibleFinals(cutoff, src), scheduledBefore: cutoff => scheduledBefore(cutoff, src) },
+        teamCodes(), new Date().toISOString());
     }
     console.log(JSON.stringify({ publishDiffMatchesReport: true, ...res }));
     return;
@@ -928,6 +971,7 @@ async function main() {
         readJson(STANDINGS_FILE), cutoff => eligibleFinals(cutoff));
       out.standings = { ...fallback, primaryReason: out.standings.reason };
     }
+    out.standings = gateStandings(out.standings, now());
     if (values.write) out.written.push(...applyStandings(out.standings, now()));
   }
   const covered = new Set(out.days.flatMap(d => d.games).filter(r => r.carried).map(r => r.gameId));
@@ -952,4 +996,4 @@ if (require.main === module) {
   // One printable-ASCII line only: source text inside an error can never start a runner command (::...).
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + String(err && err.message).replace(/[^\x20-\x7E]/g, '?').replace(/::/g, ': :').slice(0, 500)); process.exitCode = 1; });
 }
-module.exports = { eligibleFinals, stagedSource, parseResultPins, verifiedFinals, useSiteRoot, pregameDigest, teamCode, ESPN_TO_NBA, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
+module.exports = { gateStandings, scheduledBefore, assertSavedPregame, eligibleFinals, stagedSource, parseResultPins, verifiedFinals, useSiteRoot, pregameDigest, teamCode, ESPN_TO_NBA, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };

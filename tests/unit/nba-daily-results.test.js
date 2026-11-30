@@ -319,6 +319,11 @@ test('standings require complete matching W-L and official seed order', async ()
   assert.equal(verified.data.conferences.West.length, 15);
 
   const dir = scratchSite();
+  // Generation applies the publish gate: this synthetic table (W total 240 vs L total 90; a W 2 streak on a 1-win team) is never written.
+  const gated = D.gateStandings(verified, now());
+  assert.match(gated.reason, /^STANDINGS_TWO_SOURCE_(STREAK_INVALID|TOTALS_MISMATCH)$/);
+  assert.equal(gated.data.conferences, null);
+  assert.equal(verified.evidence.length, 2);
   const published = { standings: verified, standingsText: JSON.stringify(verified.data),
     nameStatus: 'M\tsite/data/nba-standings.json', written: ['data/nba-standings.json'] };
   assert.deepEqual(D.checkPublishDiff(published).added, []);
@@ -574,6 +579,16 @@ test('standings fallback: a final counts only with its official schedule identit
   conflict(() => write('data/schedules/' + id + '.json', { ...schedule, game: { ...schedule.game, tipoff: '2026-11-30T20:30:00Z' } }), 'rescheduled');
   conflict(() => write('data/schedules/' + id + '.json', { ...schedule, game: { ...schedule.game, away: 'BOS' } }), 'schedule team changed');
   conflict(() => write('data/nba-game-boxes.json', { [id]: { ...real[id], away: { ...real[id].away, periods: [0] } } }), 'box invalid');
+  // Codex #77 re-review: the join reuses the results step's saved-pregame gate (validateSchedule at the cutoff).
+  const C = require('../../site/js/contracts/contracts.js');
+  const observed = at => { const source = { ...schedule.source, observedAt: at };
+    source.contentFingerprint = C.sha256(C.canonical({ game: schedule.game, originalUrl: source.originalUrl, observedAt: at }));
+    return { ...schedule, source }; };
+  conflict(() => write('data/schedules/' + id + '.json', observed('2026-11-30T13:00:00.000Z')), 'schedule observed after the cutoff');
+  conflict(() => write('data/schedules/' + id + '.json', { ...schedule, source: { ...schedule.source, observedAt: '2026-11-29T10:00:00.000Z' } }), 'schedule fingerprint broken');
+  conflict(() => write('data/schedules/' + id + '.json', { ...schedule, validUntil: '2026-11-29T19:00:00Z' }), 'not a per-game pregame observation');
+  assert.throws(() => D.assertSavedPregame(observed('2026-11-30T13:00:00.000Z'), now), /PREGAME_SCHEDULE_/);
+  assert.doesNotThrow(() => D.assertSavedPregame(schedule, now));
   // The NBA Cup championship (0062…) is never a standings game.
   reset(); write('data/nba-game-boxes.json', { '0062600001': real[id] });
   assert.deepEqual(D.eligibleFinals(now), []);
@@ -646,19 +661,23 @@ test('standings fallback: --check-publish recomputes from the staged index, not 
   assert.equal(built.reason, null);
   assert.equal(built.data.basis.boxes.length, 10);
   assert.ok(built.data.basis.boxes.includes(id));
-  const stage = data => {
+  assert.equal(built.evidence.length, 1);
+  assert.match(built.evidence[0].sha256, /^[0-9a-f]{64}$/);
+  // The report records the run's own source evidence; a tampered file is staged with evidence aligned to it.
+  const aligned = data => data.sources.map(s => ({ ...s, sha256: built.evidence[0].sha256, bytes: built.evidence[0].bytes }));
+  const stage = (data, standings = { data, evidence: aligned(data), reason: null, primaryReason: 'NBA TIMEOUT' }, games = true) => {
     fs.writeFileSync(file('data/nba-standings.json'), JSON.stringify(data, null, 2) + '\n');
     git('add', '-A');
     const report = path.join(tmp, 'report.json');
-    fs.writeFileSync(report, JSON.stringify({ step: 'results', mode: 'WRITE', standings: { data, reason: null },
-      written: ['data/results/' + id + '.json', 'data/analysis/' + id + '.json', 'data/nba-standings.json'],
-      days: [{ games: [{ gameId: id, analysis: JSON.parse(real.analysis) }] }] }));
+    fs.writeFileSync(report, JSON.stringify({ step: 'results', mode: 'WRITE', standings,
+      written: [...(games ? ['data/results/' + id + '.json', 'data/analysis/' + id + '.json'] : []), 'data/nba-standings.json'],
+      days: [{ day: '2026-11-29', games: games ? [{ gameId: id, analysis: JSON.parse(real.analysis) }] : [] }] }));
     return report;
   };
-  const check = (report, extra = ['--publish-staged', repo]) => execFileSync(process.execPath,
-    [path.join(trusted, 'scripts/nba-daily-results.js'), '--check-publish', report, '--publish-base', BASE, ...extra],
+  const check = (report, extra = ['--publish-staged', repo], base = BASE) => execFileSync(process.execPath,
+    [path.join(trusted, 'scripts/nba-daily-results.js'), '--check-publish', report, '--publish-base', base, ...extra],
     { cwd: repo, encoding: 'utf8', stdio: 'pipe' });
-  const fails = (report, pattern, extra) => assert.throws(() => check(report, extra), e => pattern.test(String(e.stderr)), pattern);
+  const fails = (report, pattern, extra, base) => assert.throws(() => check(report, extra, base), e => pattern.test(String(e.stderr)), pattern);
 
   // The counterexample: the trusted checkout alone does not hold 311, so recomputing from it fails.
   D.useSiteRoot(path.join(trusted, 'site'));
@@ -681,5 +700,94 @@ test('standings fallback: --check-publish recomputes from the staged index, not 
   const bent = structuredClone(real.box); bent[id].home.record.wins++;
   fs.writeFileSync(file('data/nba-game-boxes.json'), JSON.stringify(bent, null, 2) + '\n');
   fails(stage(built.data), /STANDINGS_BASIS_(GAP|ROW_MISMATCH)/);
+  fs.writeFileSync(file('data/nba-game-boxes.json'), JSON.stringify(real.box, null, 2) + '\n');
+  assert.match(check(stage(built.data)), /"standingsPath":"BASIS"/);
+
+  // Codex #77 re-review blocker 1: drop `basis`, claim the NBA two-source path, add 300 wins and
+  // gamesBack 99 to one row. The report still says stats.nba.com timed out.
+  const { NBA: NBA_URL, ESPN: ESPN_URL } = S;
+  const twoSource = conferences => {
+    const { basis, ...rest } = built.data;
+    return { ...rest, conferences, sources: [{ url: NBA_URL, observedAt: cutoff }, { url: ESPN_URL, observedAt: cutoff }] };
+  };
+  const bent300 = twoSource({ ...built.data.conferences, East: built.data.conferences.East.map((r, i) => i === 3 ? { ...r, wins: r.wins + 300, gamesBack: 99 } : r) });
+  fails(stage(bent300), /STANDINGS_PATH_MISMATCH/);
+  // Same file, the report's NBA failure removed as well: the two-source table is still recomputed.
+  const claim = data => stage(data, { data, evidence: aligned(data), reason: null });
+  fails(claim(bent300), /STANDINGS_TWO_SOURCE_GAMES_INVALID/);
+  // Each internal check on its own (rows re-sorted and games back recomputed where the mutation would otherwise trip them):
+  const resort = rows => {
+    const sorted = rows.slice().sort((a, b) => b.wins / (b.wins + b.losses) - a.wins / (a.wins + a.losses));
+    return sorted.map(r => ({ ...r, gamesBack: ((sorted[0].wins - r.wins) + (r.losses - sorted[0].losses)) / 2 }));
+  };
+  const mutate = (conf, f) => twoSource({ ...built.data.conferences, [conf]: resort(built.data.conferences[conf].map(f)) });
+  const valid = twoSource(built.data.conferences);
+  assert.match(check(claim(valid)), /"standingsPath":"TWO_SOURCE"/);   // a consistent two-source table passes
+  fails(stage(valid), /STANDINGS_PATH_MISMATCH/);                       // ... but never when the report says NBA failed
+  fails(stage(valid, { data: valid, evidence: aligned(valid).slice(1), reason: null }), /STANDINGS_EVIDENCE_MISMATCH/);
+  fails(stage(valid, { data: valid, evidence: aligned(valid).map(e => ({ ...e, sha256: 'x' })), reason: null }), /STANDINGS_EVIDENCE_MISMATCH/);
+  fails(claim(mutate('East', (r, i) => i === 3 ? { ...r, wins: r.wins + 1 } : r)), /STANDINGS_TWO_SOURCE_TOTALS_MISMATCH/);
+  fails(claim(mutate('East', (r, i) => i === 0 ? { ...r, streak: { type: r.streak.type, count: 80 } } : r)), /STANDINGS_TWO_SOURCE_STREAK_INVALID/);
+  fails(claim(twoSource({ ...built.data.conferences, West: built.data.conferences.West.map((r, i) => i === 4 ? { ...r, gamesBack: 99 } : r) })), /STANDINGS_GAMES_BACK_MISMATCH/);
+  fails(claim(twoSource({ ...built.data.conferences, West: [...w.slice(1), w[0]] })), /STANDINGS_ORDER_INVALID|STANDINGS_GAMES_BACK_MISMATCH/);
+  // Totals balanced (one team +1 W, another +1 L): more games than the official schedule had tipped off.
+  const [a, b] = [built.data.conferences.East[0].team, built.data.conferences.East[1].team];
+  fails(claim(mutate('East', r => r.team === a ? { ...r, wins: r.wins + 1 } : r.team === b ? { ...r, losses: r.losses + 1 } : r)), /STANDINGS_TWO_SOURCE_AHEAD_OF_SCHEDULE/);
+  // Behind the base table, or behind a published official box record.
+  const rolled = mutate('East', r => r.team === a ? { ...r, wins: previous.conferences.East.find(p => p.team === a).wins - 1 } :
+    r.team === b ? { ...r, losses: previous.conferences.East.find(p => p.team === b).losses - 1 } : r);
+  fails(claim(rolled), /STANDINGS_TWO_SOURCE_(TOTALS_MISMATCH|BEHIND_BASE)/);
+  const swapConf = twoSource({ East: built.data.conferences.West, West: built.data.conferences.East });
+  fails(claim(swapConf), /STANDINGS_CONFERENCE_MISMATCH/);
+  // The base table relabelled as a fresh two-source read: behind final 311's official box record.
+  fails(claim(twoSource(previous.conferences)), /STANDINGS_TWO_SOURCE_BEHIND_OFFICIAL_BOX/);
   git('worktree', 'remove', '--force', trusted);
+
+  // Codex #77 re-review blocker 2: a standings-only refresh. The finals it is rebuilt from are already
+  // on main; this run verified no new game (ALREADY_PINNED). Replay the publish job: trusted check,
+  // the real commit reporter, and the workflow's own evidence grep (read from the workflow file).
+  fs.writeFileSync(file('data/nba-standings.json'), JSON.stringify(previous, null, 2) + '\n');
+  git('add', '-A'); git('commit', '-qm', 'finals on main');
+  const BASE2 = git('rev-parse', 'HEAD').trim();
+  git('worktree', 'add', '-q', '--detach', trusted, BASE2);
+  const only = stage(built.data, { data: built.data, evidence: built.evidence, reason: null, primaryReason: 'NBA TIMEOUT' }, false);
+  const rep = JSON.parse(fs.readFileSync(only));
+  rep.days[0].games = [{ gameId: id, matchup: 'X @ Y', tipoff: '2026-11-29T20:00:00Z', state: 'ALREADY_PINNED' }];
+  fs.writeFileSync(only, JSON.stringify(rep));
+  assert.match(check(only, undefined, BASE2), /"standingsPath":"BASIS"/);
+  const yml = fs.readFileSync(path.join(REPO, '.github/workflows/nba-daily-results.yml'), 'utf8');
+  const gate = yml.split('\n').map(l => l.trim()).filter(l => l.includes('EVIDENCE_MISSING') && l.startsWith('grep -q'));
+  assert.equal(gate.length, 1);
+  const commitText = path.join(tmp, 'commit.txt');
+  const publishGate = reportFile => {
+    fs.writeFileSync(commitText, execFileSync(process.execPath, [path.join(trusted, 'scripts/nba-daily-results-report.js'), 'commit', reportFile], { encoding: 'utf8' }));
+    return require('node:child_process').spawnSync('bash', ['-c', gate[0]], { env: { ...process.env, RUNNER_TEMP: tmp }, encoding: 'utf8' });
+  };
+  const passed = publishGate(only);
+  assert.equal(passed.status, 0, passed.stdout);
+  const text = fs.readFileSync(commitText, 'utf8');
+  assert.match(text, /更新排名/);
+  assert.ok(text.includes('ESPN 排名：' + S.ESPN + ' · ' + cutoff + ' · sha256 `' + built.evidence[0].sha256 + '`'), text);
+  assert.ok(text.includes('已發布 NBA box ' + built.data.basis.boxes.join(', ')), text);
+  // Without the standings evidence the same report stops at EVIDENCE_MISSING (the reproduced failure).
+  delete rep.standings.evidence;
+  fs.writeFileSync(only, JSON.stringify(rep));
+  const missing = publishGate(only);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /EVIDENCE_MISSING/);
+  fails(only, /STANDINGS_EVIDENCE_MISMATCH/, undefined, BASE2);   // and publish refuses it
+  git('worktree', 'remove', '--force', trusted);
+});
+
+// Codex #77 re-review (non-blocking): a pin inside a comment is not an active pin.
+test('staged pin parser ignores entries inside comments', () => {
+  const text = fs.readFileSync(path.join(SITE, 'js/data/result-pins.js'), 'utf8');
+  const pins = D.parseResultPins(text);
+  const at = text.indexOf("Object.freeze({", text.indexOf("'" + Object.keys(pins)[0] + "'")) ;
+  assert.ok(at > 0);
+  const lineStart = text.lastIndexOf('\n', at);
+  const hidden = text.slice(0, lineStart) + "\n    /* '0022600999': Object.freeze({ digest: '" + 'a'.repeat(64) + "', receiptRef: 'MAG-AUTO-0022600999-R1' }), */" + text.slice(lineStart);
+  const parsed = D.parseResultPins(hidden);
+  assert.equal(Object.hasOwn(parsed, '0022600999'), false);
+  assert.deepEqual(parsed, pins);
 });

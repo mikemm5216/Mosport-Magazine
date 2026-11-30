@@ -39,6 +39,19 @@ function evidenceLines(report, writtenOnly) {
   return out.join('\n');
 }
 
+/* The standings refresh's own sources (when this run writes the standings file): address, read time and
+   SHA-256 of each body read. A standings-only refresh (its finals already on main) is thereby still a
+   commit with recorded source evidence. */
+const STANDINGS_SOURCE = { 'https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular%20Season': 'NBA 官方排名',
+  'https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027': 'ESPN 排名' };
+function standingsEvidenceLines(report) {
+  const st = report.standings;
+  if (!report.written?.includes('data/nba-standings.json') || !st || !Array.isArray(st.evidence)) return '';
+  const out = st.evidence.map(e => '- ' + (STANDINGS_SOURCE[e.url] || '排名來源') + '：' + safe(e.url) + ' · ' + safe(e.observedAt) + ' · sha256 `' + safe(e.sha256) + '`');
+  if (st.data && st.data.basis) out.push('  - 官方側重建：前一份官方排名 ' + safe(st.data.basis.previousObservedAt) + ' + 已發布 NBA box ' + st.data.basis.boxes.map(safe).join(', '));
+  return out.join('\n');
+}
+
 function main() {
   const [mode, file] = process.argv.slice(2);
   const report = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -64,7 +77,7 @@ function main() {
     else {
       const lines = [...captured, ...verified].map(g => '- ' + safe(g.gameId + ' ' + g.matchup) + '：' +
         (g.verification ? safe(g.verification.score) + '（NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH）' : '賽前觀測'));
-      console.log(title + '\n\n' + lines.join('\n') + '\n\n' + evidenceLines(report, true) + '\n');
+      console.log(title + '\n\n' + lines.join('\n') + '\n\n' + [evidenceLines(report, true), standingsEvidenceLines(report)].filter(Boolean).join('\n') + '\n');
     }
   } else if (mode === 'pr') {
     console.log([
@@ -74,9 +87,9 @@ function main() {
       '## 驗證關卡（全部通過才寫入）',
       '- 賽前：NBA 官方當日列表與單場頁面同一場、同隊、同開賽時刻；與季賽程一致；觀測時間為真實讀取時間且至少早於開賽 10 分鐘；`validateSchedule` 通過。',
       '- 賽後：NBA 官方 FINAL（列表與 box score 頁一致）＋ ESPN `STATUS_FINAL`，同隊同開賽時刻、比分完全一致（SCORE_MATCH）；三份讀取都晚於開賽且不晚於產出時間，box 晚於列表；節分加總與投籃恆等式成立；`validateGameResult`／`validateGameBox` 與 pin 驗證通過。',
-      '- 排名：NBA 官方排名＋ESPN 全 30 隊勝敗一致；若 stats.nba.com 無回應，改以前一份官方排名＋其後已發布的 NBA box score 戰績（連續、與比分一致）重建，ESPN 勝敗、連勝敗與勝差須全數一致，否則保留舊檔（讀者端標示「截至」）。',
+      '- 排名：NBA 官方排名＋ESPN 全 30 隊勝敗一致；若 stats.nba.com 無回應，改以前一份官方排名＋其後已發布的 NBA box score 戰績（連續、與比分一致）重建，ESPN 勝敗、連勝敗與勝差須全數一致，否則保留舊檔（讀者端標示「截至」）。發布前再核對：檔案路徑須與報告宣稱一致（NBA 失敗只接受重建表；兩源表須有兩源 SHA-256 紀錄），兩源表另驗勝敗總數、勝差、排序且不低於前一份官方排名與已發布 box 戰績。',
       '- 寫入後：完整 `npm test` 與公開建置 `build-public-release.js` 通過。', '',
-      '## 來源（只記錄網址、讀取時間與 SHA-256；原始內容不入庫）', evidenceLines(report) || '- （無）', '',
+      '## 來源（只記錄網址、讀取時間與 SHA-256；原始內容不入庫）', [evidenceLines(report), standingsEvidenceLines(report)].filter(Boolean).join('\n') || '- （無）', '',
       'receiptRef 為 `MAG-AUTO-<id>-R1`：Magazine 端兩源驗證，不是 NBA A 端私有收據。'
     ].join('\n'));
   } else if (mode === 'blocked') {
