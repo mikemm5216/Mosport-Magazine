@@ -85,3 +85,26 @@ production operation. A Roadmap sync is a separate proposal for Michael.
 [pr30]: https://github.com/mikemm5216/Mosport-Magazine/pull/30
 [pr31]: https://github.com/mikemm5216/Mosport-Magazine/pull/31
 [exploration]: https://github.com/mikemm5216/Mosport-NBA/blob/a76df4fbc27bd1682e14fa289ad0fedbb673c1f2/src/serving/exploration.ts
+
+## Internal candidate readback
+
+The private CLI takes a canonical A result and its separately supplied result
+digest. It verifies the existing same-game A handoff, and keeps the result
+and model versions on each readback. Use an output path outside the checkout.
+
+```sh
+node scripts/desk-world-readback.js --world /private/world-candidate-result.json \
+  --result-digest "$WORLD_RESULT_DIGEST" --output /private/desk-world-readback.json
+node scripts/content-chain-status.js 2026-11-30 \
+  --private-readback /private/desk-world-readback.json --json
+```
+
+For NBA-authored season evidence, supply `--initial` and `--initial-digest`.
+The two chart desks additionally need `--exploration` and
+`--exploration-digest` for the same INITIAL. Without the NBA INITIAL, Record
+Desk can cite the existing pinned same-game Magazine season-record input
+with its original provenance. The other desks record missing chart input.
+The private readback compares each available research direction with the
+World direction and records agreement or disagreement. The World×desk
+combination rule remains a Founder decision. The independent predictions
+and the public article inputs retain their existing format.

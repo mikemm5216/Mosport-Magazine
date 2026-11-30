@@ -157,14 +157,14 @@ function loadTransfer(file) {
   return { value, sha256: sha256(bytes) };
 }
 
-function run(id) {
+function readGameHandoff(id, externalDir) {
   if (!matches(gameId)(id)) throw new Error('Usage: node scripts/a-handoff-readback.js <nbaGameId>');
   const data = path.join(root, 'site/data');
   const schedule = loadJson(path.join(data, 'schedules', id + '.json'));
   const parts = Object.fromEntries(leagueDate.formatToParts(new Date(schedule.game.tipoff))
     .map(({ type, value }) => [type, value]));
   const date = [parts.year, parts.month, parts.day].join('-');
-  const dir = path.join(root, 'data/a-handoff', date, id);
+  const dir = externalDir ?? path.join(root, 'data/a-handoff', date, id);
   const projection = loadTransfer(path.join(dir, 'projection.json'));
   const receipt = loadTransfer(path.join(dir, 'receipt.json'));
   const provenance = loadJson(path.join(dir, 'PROVENANCE.json'));
@@ -179,6 +179,11 @@ function run(id) {
   const final = loadJson(path.join(data, 'results', id + '.json'), true);
   const boxes = research.postgame === null ? null : loadJson(path.join(data, 'nba-game-boxes.json'));
   const report = readback(id, projection.value, receipt.value, schedule, research, final, boxes);
+  return { dir, report, projection: projection.value, schedule, research };
+}
+
+function run(id) {
+  const { dir, report } = readGameHandoff(id);
   const output = JSON.stringify(report, null, 2) + '\n';
   const destination = path.join(dir, 'b-readback.json');
   const temp = fs.mkdtempSync(path.join(dir, '.readback-'));
@@ -200,4 +205,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { readback };
+module.exports = { readback, readGameHandoff, loadTransfer, scheduleTeam };

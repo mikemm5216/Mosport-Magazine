@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
+const { canonical, sha256 } = require('../../site/js/contracts/contracts.js');
 
 const repo = path.resolve(__dirname, '../..');
 const script = path.join(repo, 'scripts/content-chain-status.js');
@@ -287,4 +288,39 @@ test('existing exploration reads the filed picks and preserves the schedule cuto
   });
   assert.equal(report.researchDesks['second-chance'].independentResearch.lockState, 'ABSTAINED');
   assert.equal(report.researchDesks['second-chance'].independentResearch.abstainReason, null);
+});
+
+test('private desks bind the World digest and stop strictly at T−15', t => {
+  const { save, root } = fixture(t);
+  const targetRevision = 'sha256:' + 'a'.repeat(64);
+  const resultVersion = 'b'.repeat(64);
+  save(handoff + '/receipt.json', { packageRevision: targetRevision });
+  function prediction(feature, fields = {}) {
+    return { publishedPrediction: {
+      feature, worldResultRef: 'sha256:' + resultVersion, worldResultVersion: resultVersion,
+      worldCompletedAt: completedAt, basis: 'private-basis', lockedAt: '2026-11-30T23:44:59.999Z',
+      stance: 'PICK', pick: 'WAS', ...fields
+    } };
+  }
+  const privateFile = 'private/desk-world.json';
+  const payload = {
+    schema: 'mosport-b/desk-world-readback@1', distributionEligibility: 'INTERNAL',
+    publiclyEligible: false, publicationEligible: false, nbaGameId: id, tipoffAt, targetRevision,
+    resultDigest: resultVersion, worldCandidate: { state: 'ISSUED', resultVersion, completedAt },
+    desks: {
+      'season-record': prediction('SEASON_WIN_RATIO'),
+      turnovers: prediction('turnovers', { lockedAt: '2026-11-30T23:45:00Z' }),
+      'second-chance': prediction('pointsSecondChance', {
+        stance: 'ABSTAIN', pick: null, missingInput: 'PREGAME_CHART'
+      })
+    }
+  };
+  fs.mkdirSync(path.join(root, 'private'));
+  fs.writeFileSync(path.join(root, privateFile), canonical({ ...payload, readbackDigest: sha256(canonical(payload)) }) + '\n');
+  const report = JSON.parse(run(root, ['--json', '--private-readback', path.join(root, privateFile)])).games[0];
+  assert.deepEqual(Object.values(report.researchDesks).map(desk => desk.publishedPrediction.state),
+    ['LOCKED', 'LATE', 'ABSTAINED']);
+  assert.equal(report.researchDesks['season-record'].independentResearch.pick, 'WAS');
+  assert.equal(report.researchDesks['second-chance'].publishedPrediction.missingInput, 'PREGAME_CHART');
+  assert.equal(report.publishedTogether, false);
 });

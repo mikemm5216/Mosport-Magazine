@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { parseArgs } = require('node:util');
+const { canonical, sha256 } = require('../site/js/contracts/contracts.js');
 
 const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
 const deskFields = {
@@ -97,7 +98,7 @@ function reportArticles(pregame, entries, world, researchDesks) {
   const prematurePublish = publishedTogether && (!issued || prerequisites.some(at => Date.parse(at) > publishTime));
   const statuses = Object.values(articles);
   const violation = statuses.includes('ORDER_VIOLATION') || prematurePublish ||
-    predictions.some(prediction => ['INVALID_WORLD_REF', 'LATE'].includes(prediction.state));
+    predictions.some(prediction => ['INVALID_WORLD_REF', 'INVALID_DESK_RECORD', 'LATE'].includes(prediction.state));
   const complete = publishedTogether && statuses.every(status => status === 'READY') &&
     predictions.every(prediction => prediction.state === 'LOCKED');
   const articleSet = violation ? 'ORDER_VIOLATION' : complete ? 'COMPLETE' :
@@ -163,21 +164,48 @@ function gameTimes(root) {
   return times;
 }
 
-function reportGame(root, date, id, tipoffAt) {
+function reportGame(root, date, id, tipoffAt, privateReadback, externalHandoff) {
   const analysis = load(root, 'site/data/analysis/' + id + '.json');
   const pregame = analysis?.data.pregame;
   const handoff = 'data/a-handoff/' + date + '/' + id + '/';
   const receipt = load(root, handoff + 'receipt.json');
-  const world = reportWorld(load(root, handoff + 'b-readback.json')?.data,
+  const storedWorld = reportWorld(load(root, handoff + 'b-readback.json')?.data,
     load(root, handoff + 'projection.json')?.data);
+  const privateGame = privateReadback?.nbaGameId === id ? privateReadback : null;
+  if (privateGame) {
+    const schedule = load(root, 'site/data/schedules/' + id + '.json')?.data;
+    const revision = privateGame.targetSource === 'B_SCHEDULE_ESPN' && schedule
+      ? 'sha256:' + sha256(canonical(schedule))
+      : receipt?.data.packageRevision ??
+        (externalHandoff?.nbaGameId === id ? externalHandoff.packageRevision : null);
+    if (Date.parse(privateGame.tipoffAt) !== Date.parse(tipoffAt) ||
+        privateGame.targetRevision !== revision) {
+      throw new Error('Private readback does not match the scheduled game provenance');
+    }
+  }
+  const world = privateGame ? reportWorld(privateGame) : storedWorld;
   const editorial = load(root, 'site/data/editorial/' + id + '.json')?.data;
   const editorialPregame = editorial?.nbaGameId === id ? editorial.editorial?.pregame : null;
   const deskArticles = deskIds.map(desk => editorialPregame?.desks?.find(article => article.id === desk));
   const independentResearch = reportResearch(root, id, analysis, tipoffAt);
-  const researchDesks = Object.fromEntries(deskIds.map((desk, index) => [desk, {
-    independentResearch: independentResearch[desk],
-    publishedPrediction: reportPublishedPrediction(deskArticles[index]?.publishedPrediction, world, deskFields[desk], tipoffAt)
-  }]));
+  const researchDesks = Object.fromEntries(deskIds.map((desk, index) => {
+    const record = privateGame
+      ? privateGame.desks[desk]?.publishedPrediction
+      : deskArticles[index]?.publishedPrediction;
+    const cutoff = privateGame ? new Date(Date.parse(tipoffAt) - 900000).toISOString() : tipoffAt;
+    const prediction = reportPublishedPrediction(record, world, deskFields[desk], cutoff);
+    if (privateGame && prediction.state === 'LOCKED') {
+      if (record.worldResultRef !== 'sha256:' + world.resultVersion ||
+          record.worldCompletedAt !== world.completedAt) prediction.state = 'INVALID_WORLD_REF';
+      else if (record.stance === 'ABSTAIN' && !prediction.pick && metadata(record.missingInput)) {
+        prediction.state = 'ABSTAINED';
+        prediction.missingInput = record.missingInput;
+      } else if (record.stance !== 'PICK' || !prediction.pick) {
+        prediction.state = 'INVALID_DESK_RECORD';
+      }
+    }
+    return [desk, { independentResearch: independentResearch[desk], publishedPrediction: prediction }];
+  }));
   const origin = metadata(analysis?.data.origin);
   const template = origin === 'TEMPLATE_V1';
   return {
@@ -226,7 +254,7 @@ function markdown(games) {
 
 function main() {
   const { values, positionals } = parseArgs({
-    options: { json: { type: 'boolean' }, root: { type: 'string' } },
+    options: { json: { type: 'boolean' }, root: { type: 'string' }, 'private-readback': { type: 'string' }, 'handoff-receipt': { type: 'string' } },
     allowPositionals: true
   });
   const [date] = positionals;
@@ -236,13 +264,34 @@ function main() {
   }
   const root = path.resolve(values.root ?? path.join(__dirname, '..'));
   fs.readdirSync(root);
+  let privateReadback = null;
+  if (values['private-readback']) {
+    const serialized = fs.readFileSync(values['private-readback'], 'utf8');
+    try {
+      privateReadback = JSON.parse(serialized);
+      const { readbackDigest, ...body } = privateReadback;
+      if (serialized !== canonical(privateReadback) + '\n' || readbackDigest !== sha256(canonical(body)) ||
+          body.schema !== 'mosport-b/desk-world-readback@1' || body.distributionEligibility !== 'INTERNAL' ||
+          body.publiclyEligible !== false || body.publicationEligible !== false ||
+          !/^[a-f0-9]{64}$/.test(body.resultDigest) ||
+          body.worldCandidate?.resultVersion !== body.resultDigest) throw new Error();
+    } catch {
+      throw new Error('Invalid private desk readback');
+    }
+  }
+  const externalHandoff = values["handoff-receipt"]
+    ? JSON.parse(fs.readFileSync(values["handoff-receipt"], "utf8")) : null;
   const games = [...gameTimes(root)].filter(([, tip]) => etDay.format(new Date(tip)) === date)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, tip]) => reportGame(root, date, id, tip));
+    .map(([id, tip]) => reportGame(root, date, id, tip, privateReadback, externalHandoff));
+  if (privateReadback && !games.some(game => game.nbaGameId === privateReadback.nbaGameId))
+    throw new Error('Private readback game is missing from the selected schedule date');
   console.log(values.json ? JSON.stringify({ date, games }, null, 2) : markdown(games));
 }
 
-try {
+module.exports = { deskFields };
+
+if (require.main === module) try {
   main();
 } catch (error) {
   console.error(error.message);
