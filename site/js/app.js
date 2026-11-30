@@ -297,11 +297,20 @@
         }
         more.hidden = !(rest > 4);
       }
-      if (!inner.dataset.hint) { inner.dataset.hint = '1'; inner.addEventListener('scroll', update, { passive: true }); }
+      if (!inner.dataset.hint) {
+        inner.dataset.hint = '1';
+        inner.addEventListener('scroll', update, { passive: true });
+        // Any later change of the band's size (fonts, logos, a new fit) re-measures.
+        if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(rail);
+      }
       update();
     });
   }
   if (typeof window.addEventListener === 'function') window.addEventListener('resize', railHint);
+  /* The desktop fit (viewport-fit.js) applies a resize on the next frame, after the resize event:
+     re-measure when it writes its attributes on <html>, so the hint never keeps the old geometry. */
+  if (typeof MutationObserver === 'function' && document.documentElement)
+    new MutationObserver(railHint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-fit', 'data-fit-zoom', 'style'] });
   function noteHtml() {
     /* Visual only: the announcement itself is spoken once by the persistent #mo-live region. */
     if (state.finalNote) return '<div class="note note-final"><span>' + esc(state.finalNote[state.lang]) + '</span><button type="button" class="ut" data-act="close-final">' + esc(T('close')) + '</button></div>';

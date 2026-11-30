@@ -94,8 +94,9 @@ const measure = (page, z) => page.evaluate((z) => {
   const head = ['.daily h1', '.page-review .sheet-head h1', '.schedule-view .board-head h2'].map((q) => document.querySelector(q)).find(Boolean);
   // #76 score strip: where the fade and the › button sit against the strip's visible right edge.
   let strip = null;
+  // Overflow is measured from the strip itself; the fade and button are then required, never assumed.
   const rail = document.querySelector('.rail'); const inner = rail && rail.querySelector('.rail-inner'); const more = rail && rail.querySelector('.rail-more');
-  if (inner && more) {
+  if (inner) {
     const ir = inner.getBoundingClientRect(); const rr = rail.getBoundingClientRect();
     const chips = Array.from(inner.children).map((c) => c.getBoundingClientRect()).filter((c) => c.left < ir.right);
     const edge = Math.min(ir.right, Math.max(...chips.map((c) => c.right)));
@@ -103,7 +104,7 @@ const measure = (page, z) => page.evaluate((z) => {
     const after = getComputedStyle(rail, '::after');
     const fadeRight = after.content === 'none' ? null : rr.right - parseFloat(after.right) * px;
     const fadeLeft = fadeRight === null ? null : fadeRight - parseFloat(after.width) * px;
-    const b = more.hidden ? null : more.getBoundingClientRect();
+    const b = !more || more.hidden ? null : more.getBoundingClientRect();
     strip = { over: inner.scrollWidth - inner.clientWidth > 4, hint: rail.classList.contains('has-more'), edge, innerLeft: ir.left,
       fadeLeft, fadeRight, button: b && { left: b.left, right: b.right } };
   }
@@ -139,6 +140,13 @@ let BASE = '';
   const browser = await chromium.launch(launch);
   let checks = 0;
   const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
+  // #76: an overflowing strip must show its fade and › button, both ending at the last visible chip edge.
+  const stripOk = (id, st) => {
+    if (!st || !st.over) return;
+    ok(st.hint && st.button && st.fadeRight !== null, id + ' score strip overflow hint ' + JSON.stringify(st));
+    ok(st.button.right <= st.edge + 1 && st.button.right >= st.edge - 60 && st.button.left >= st.innerLeft, id + ' › button sits at the strip edge ' + JSON.stringify(st));
+    ok(Math.abs(st.fadeRight - st.edge) <= 1 && st.fadeLeft >= st.innerLeft - 1, id + ' fade sits at the strip edge ' + JSON.stringify(st));
+  };
   const table = [];
   try {
     // Reference: the 1440 composition at 100 %.
@@ -164,12 +172,7 @@ let BASE = '';
           if (!LEGACY.has(name)) ok(m.minText >= 14 - 0.01, id + ' smallest text ' + m.minText.toFixed(2) + ' ' + m.minSel);
           // #76: an overflowing score strip shows its fade and › button ON the strip: both end at the
           // last visible chip edge (never out in the empty band beside a capped, centred strip).
-          const st = m.strip;
-          if (st && st.over) {
-            ok(st.hint && st.button && st.fadeRight !== null, id + ' score strip overflow hint ' + JSON.stringify(st));
-            if (st.button) ok(st.button.right <= st.edge + 1 && st.button.right >= st.edge - 60 && st.button.left >= st.innerLeft, id + ' › button sits at the strip edge ' + JSON.stringify(st));
-            if (st.fadeRight !== null) ok(Math.abs(st.fadeRight - st.edge) <= 1 && st.fadeLeft >= st.innerLeft - 1, id + ' fade sits at the strip edge ' + JSON.stringify(st));
-          }
+          stripOk(id, m.strip);
           // #76 headlines grow with every browser-zoom step at this window width.
           if (m.headText) {
             if (prevHead[name]) ok(m.headText > prevHead[name] + 0.01, id + ' headline grows with zoom ' + JSON.stringify([prevHead[name], m.headText]));
@@ -224,6 +227,19 @@ let BASE = '';
       ok(await page.evaluate(() => document.documentElement.style.zoom === '' && !('fit' in document.documentElement.dataset)), 'print drops the scale');
       await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
       ok(await page.evaluate(() => document.documentElement.dataset.fit === '1.333'), 'after print restores the scale');
+      await ctx.close();
+    }
+
+    // #76: after live resizes the strip's fade and › follow the new fit (no stale geometry).
+    for (const [name, route] of [['home', ''], ['schedule-view', 'reader-v3.html?view=schedule'], ['daily', 'daily.html']]) {
+      const { ctx, page } = await openAt(browser, 1024, 1, route, { liveOuter: true });
+      for (const w of [1920, 2560, 1024]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        await page.waitForTimeout(80);
+        const m = await measure(page, 1);
+        ok(m.strip && m.strip.over, name + ' live ' + w + ' strip overflows ' + JSON.stringify(m.strip));
+        stripOk(name + ' live resize to ' + w, m.strip);
+      }
       await ctx.close();
     }
 

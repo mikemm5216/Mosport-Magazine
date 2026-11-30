@@ -230,7 +230,9 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
         await page.locator('#daily-root h1').waitFor();
         assert.equal(await page.locator('.topbar').count(), 0);
         assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), dailyIndex.days.length ? ['今日', '賽程', '日報', '檢討'] : ['今日', '賽程', '檢討']);
-        assert.equal(await page.locator('header.nav nav a[aria-current="page"]').innerText(), '日報');
+        // With no report Daily leaves its own nav (nothing is marked current); otherwise Daily is current.
+        if (dailyIndex.days.length) assert.equal(await page.locator('header.nav nav a[aria-current="page"]').innerText(), '日報');
+        else assert.equal(await page.locator('header.nav nav a[aria-current="page"]').count(), 0);
         assert.equal(await page.locator('footer .foot-inner').count(), 1);
         if (latest) {
           assert.match(await page.locator('#daily-root h1').innerText(), /^日報 · \d{1,2}月\d{1,2}日$/);
