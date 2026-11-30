@@ -86,8 +86,9 @@
   function emptyDayMessage(lang, date, hasEditions, failed, seasonDates) {
     const zh = lang === 'zh';
     if (failed) return zh ? '無法載入這天的比賽資料。' : 'Game data for this date could not be loaded.';
-    // The NBA's published 2026–27 schedule leaves the Cup window incomplete.
-    // An ET fixture can fall on the next calendar day in Taipei.
+    // https://pr.nba.com/2026-27-nba-regular-season-schedule
+    // The NBA lists unassigned games for Dec 4–10 ET and the Cup final on Dec 11 ET.
+    // These dates can run through Dec 12 in Taipei.
     const cupWindow = date >= '2026-12-04' && date <= '2026-12-12';
     if (!hasEditions && !cupWindow && date > seasonDates[0] && date < seasonDates[1]) {
       return zh ? '這天沒有比賽。' : 'No games on this date.';
@@ -472,7 +473,7 @@
   function teamStats(c, game) {
     const box = game.box;
     if (!box) return '';
-    const shootingRate = ([made, attempted]) => attempted ? made / attempted : null;
+    const shootingRate = ([made, attempted]) => attempted ? Math.round(made / attempted * 100) : null;
     const shooting = v => v.join('/');
     const metrics = [
       ['fieldGoals', tr(c,'Field goals','投籃'), shooting, shootingRate],

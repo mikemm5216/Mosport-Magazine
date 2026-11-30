@@ -42,10 +42,11 @@
   }
 
   function partialCoverage(config, leagueDay, finals) {
-    // The NBA's published 2026–27 schedule does not enumerate the full Cup slate.
+    // https://pr.nba.com/2026-27-nba-regular-season-schedule
+    // The NBA lists unassigned games for Dec 4–10 ET and the Cup final on Dec 11 ET.
     if (!config?.seasonEditions?.length || (leagueDay >= '2026-12-04' && leagueDay <= '2026-12-11')) return null;
     var scheduled = new Set([...(config.editions || []), ...config.seasonEditions]
-      .filter(g => easternDay.format(new Date(g.tipoff)) === leagueDay).map(g => g.id));
+      .filter(g => Number.isFinite(Date.parse(g.tipoff)) && easternDay.format(new Date(g.tipoff)) === leagueDay).map(g => g.id));
     var included = new Set(finals.map(g => g.nbaGameId));
     if (included.size >= scheduled.size || [...included].some(id => !scheduled.has(id))) return null;
     return { included: included.size, scheduled: scheduled.size };

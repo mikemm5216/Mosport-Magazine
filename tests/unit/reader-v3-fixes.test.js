@@ -100,15 +100,15 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.unroute('**/data/nba-standings.json');
 
       // 6. 3PT reads as makes/attempts; 9. zh labels.
-      assert.match(await page.locator('#side-numbers ~ ul').innerText(), /3PT \d+\/\d+ \(\d+%\)/);
-      // The 3PT row states its percentage once (no second big figure).
+      assert.match(await page.locator('#side-numbers ~ ul').innerText(), /3PT \d+\/\d+/);
+      // The 3PT row has no percentage or second big figure.
       const threeRow = page.locator('#side-numbers ~ ul li', { hasText: '3PT' });
       assert.doesNotMatch(await threeRow.innerText(), /[%％]/);
       assert.equal(await threeRow.locator('b').count(), 0);
       assert.doesNotMatch(await page.locator('#side-numbers ~ ul').innerText(), /\(\d+–\d+\)/);
       await page.goto(base + 'index.html?lang=zh&theme=' + theme + '&date=' + DAY);
       await page.locator('#side-standings').waitFor();
-      assert.match(await page.locator('#side-numbers ~ ul').innerText(), /三分 \d+\/\d+（\d+%）/);
+      assert.match(await page.locator('#side-numbers ~ ul').innerText(), /三分 \d+\/\d+/);
       if (await page.locator('.as-of').count()) assert.match(await page.locator('.as-of').first().innerText(), /^戰績截至 \d{1,2}月\d{1,2}日 \d{2}:\d{2}$/);
       assert.deepEqual(await page.locator('.standings thead th').evaluateAll(th => [...new Set(th.map(x => x.textContent))]), ['排名', '球隊', '勝-敗', '勝差']);
       const zhText = await page.locator('.cover-lines, #side-numbers ~ ul').allInnerTexts();
