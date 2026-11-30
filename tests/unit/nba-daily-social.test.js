@@ -2,6 +2,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const S = require('../../scripts/nba-daily-social.js');
 const T = require('../../scripts/nba-daily-token-check.js');
 const R = require('../../scripts/nba-daily-report.js');
@@ -146,4 +149,120 @@ test('token check warns when expiry is within 7 days and fails when expired', as
   });
   assert.equal(expired.threads.state, 'EXPIRED');
   assert.ok(expired.failures.length);
+});
+
+const xEnv = {
+  X_API_KEY: 'ck', X_API_SECRET: 'cs',
+  X_ACCESS_TOKEN: 'at', X_ACCESS_TOKEN_SECRET: 'ats'
+};
+
+test('X-only secrets dry-run would post to X and never call POST /2/tweets', async () => {
+  const body = Buffer.from(JSON.stringify(report));
+  let posted = false;
+  const fetchImpl = async (url, opts = {}) => {
+    if (String(url).includes('2026-11-29.json')) return bufRes(body);
+    if (String(url).includes('-ig.jpg')) return bufRes(jpegBuf);
+    if (String(url).includes('api.x.com')) { posted = true; throw new Error('X_SHOULD_NOT_RUN'); }
+    throw new Error('unexpected ' + url);
+  };
+  const out = await S.run({
+    leagueDay: '2026-11-29', dryRun: true, fetch: fetchImpl, env: xEnv
+  });
+  assert.equal(out.dryRun, true);
+  assert.equal(out.wouldPost.x, true);
+  assert.equal(out.wouldPost.threads, false);
+  assert.equal(out.wouldPost.instagram, false);
+  assert.equal(posted, false);
+});
+
+test('dedupes an already-published X post for the same league day', async () => {
+  const body = Buffer.from(JSON.stringify(report));
+  const fetchImpl = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes('2026-11-29.json')) return bufRes(body);
+    if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
+    if (u.includes('/users/319952727/tweets') && (!opts.method || opts.method === 'GET')) {
+      return jsonRes({ data: [{ id: 'x1', text: report.copy.x, created_at: '2026-11-30T09:30:00Z' }] });
+    }
+    if (u.includes('api.x.com/2/tweets') && opts.method === 'POST') throw new Error('X_POST_SHOULD_NOT_RUN');
+    throw new Error('unexpected ' + (opts.method || 'GET') + ' ' + S.redact(u));
+  };
+  const out = await S.run({ leagueDay: '2026-11-29', fetch: fetchImpl, env: xEnv });
+  assert.equal(out.x.state, 'ALREADY_POSTED');
+  assert.equal(out.x.id, 'x1');
+  assert.equal(out.threads.state, 'SKIPPED_NO_SECRETS');
+});
+
+test('falls back to a receipt file when X timeline reads are unavailable', async () => {
+  const body = Buffer.from(JSON.stringify(report));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-receipts-'));
+  const file = path.join(dir, 'x-receipts.json');
+  fs.writeFileSync(file, JSON.stringify({ days: { '2026-11-29': { id: 'cached1', permalink: 'https://x.com/Mosport/status/cached1' } } }));
+  try {
+    const fetchImpl = async (url, opts = {}) => {
+      const u = String(url);
+      if (u.includes('2026-11-29.json')) return bufRes(body);
+      if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
+      if (u.includes('/users/319952727/tweets')) {
+        return { status: 403, text: async () => JSON.stringify({ title: 'Forbidden' }), arrayBuffer: async () => Buffer.from('{}') };
+      }
+      if (u.includes('api.x.com/2/tweets') && opts.method === 'POST') throw new Error('X_POST_SHOULD_NOT_RUN');
+      throw new Error('unexpected ' + u);
+    };
+    const out = await S.run({
+      leagueDay: '2026-11-29', fetch: fetchImpl,
+      env: { ...xEnv, X_POST_RECEIPTS_FILE: file }
+    });
+    assert.equal(out.x.state, 'ALREADY_POSTED');
+    assert.equal(out.x.id, 'cached1');
+    assert.equal(out.x.via, 'receipt');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('posts to X independently of a Threads failure', async () => {
+  const body = Buffer.from(JSON.stringify(report));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-receipts-'));
+  const file = path.join(dir, 'x-receipts.json');
+  try {
+    const fetchImpl = async (url, opts = {}) => {
+      const u = String(url);
+      if (u.includes('2026-11-29.json')) return bufRes(body);
+      if (u.includes('-ig.jpg')) return bufRes(jpegBuf);
+      if (u.includes('/threads?')) return jsonRes({ data: [] });
+      if (u.includes('threads_publishing_limit')) return jsonRes({ data: [{ quota_usage: 0, config: { quota_total: 250 } }] });
+      if (u.includes('/threads') && opts.method === 'POST') {
+        return { status: 500, text: async () => 'threads boom', arrayBuffer: async () => Buffer.from('') };
+      }
+      if (u.includes('/users/319952727/tweets')) return jsonRes({ data: [] });
+      if (u.includes('api.x.com/2/tweets') && opts.method === 'POST') {
+        assert.match(opts.headers.authorization, /^OAuth /);
+        const payload = JSON.parse(opts.body);
+        assert.match(payload.text, /MOSPORT daily report · 2026-11-29/);
+        return jsonRes({ data: { id: 'posted1', text: payload.text } });
+      }
+      throw new Error('unexpected ' + (opts.method || 'GET') + ' ' + S.redact(u));
+    };
+    await assert.rejects(
+      () => S.run({
+        leagueDay: '2026-11-29', fetch: fetchImpl,
+        env: {
+          THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't',
+          ...xEnv, X_POST_RECEIPTS_FILE: file
+        }
+      }),
+      err => err.message === 'SOCIAL_PARTIAL_OR_FAILED' && err.result.x.state === 'PUBLISHED' && err.result.threads.state === 'FAILED'
+    );
+    const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(rec.days['2026-11-29'].id, 'posted1');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('redact strips OAuth Authorization headers', () => {
+  const s = S.redact('Authorization: OAuth oauth_token="SECRETTOKEN123", oauth_signature="abc"');
+  assert.doesNotMatch(s, /SECRETTOKEN123/);
+  assert.match(s, /Authorization: OAuth REDACTED/);
 });

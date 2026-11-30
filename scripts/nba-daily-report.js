@@ -12,6 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseArgs } = require('node:util');
 const { renderCard } = require('./render-daily-card.js');
+const { fitWeighted } = require('./x-text.js');
 
 const root = path.resolve(__dirname, '..');
 let siteRoot = path.join(root, 'site');
@@ -210,6 +211,9 @@ function buildCopy(leagueDay, finals, slate) {
     : 'None listed.';
   const threadsUrl = pageUrl(leagueDay, 'threads');
   const igUrl = pageUrl(leagueDay, 'instagram');
+  const xUrl = pageUrl(leagueDay, 'x');
+  // Task also requires the canonical daily URL (UTM still counts as 23 on X).
+  const xPageUrl = SITE + '/daily.html?date=' + leagueDay;
   const threads = fitText(
     [marker, 'Official verified finals (' + dateLabel + ' ET): ' + finalsLine + '.', 'Tonight: ' + slateLine, threadsUrl].join('\n'),
     [
@@ -237,7 +241,15 @@ function buildCopy(leagueDay, finals, slate) {
     ],
     2200
   );
-  return { threads, instagram, threadsUrl, instagramUrl: igUrl };
+  const x = fitWeighted(
+    [marker, 'Official verified finals (' + dateLabel + ' ET): ' + finalsLine + '.', 'Tonight: ' + slateLine, xPageUrl].join('\n'),
+    [
+      [marker, finals.length + ' official verified finals (' + dateLabel + ' ET). Tonight: ' + slate.length + ' games.', xPageUrl].join('\n'),
+      marker + '\n' + xPageUrl
+    ],
+    280
+  );
+  return { threads, instagram, x, threadsUrl, instagramUrl: igUrl, xUrl, xPageUrl };
 }
 
 function emptyIndex() {

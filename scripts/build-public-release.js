@@ -299,6 +299,8 @@ function dailyGate() {
     if (!report.copy || report.copy.threads !== expectedCopy.threads ||
         report.copy.instagram !== expectedCopy.instagram)
       throw Error('DAILY_COPY_MISMATCH: ' + day);
+    if (report.copy.x != null && report.copy.x !== expectedCopy.x)
+      throw Error('DAILY_COPY_X_MISMATCH: ' + day);
     files.push(rel);
     const cardRel = report.card.file;
     if (cardRel !== 'data/daily/' + day + '-ig.jpg') throw Error('DAILY_CARD_PATH: ' + day);

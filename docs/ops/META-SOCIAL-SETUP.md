@@ -6,6 +6,13 @@ Founder L2 (2026-11-29 12:41 Taipei, amended 12:43): verified-fact daily posts g
 
 The site daily report runs without these secrets. Until the secrets exist, the social job skips cleanly (it does not fail red).
 
+
+## Status notes (2026-11-30)
+
+- Instagram account `@mosp_ort` is currently locked and under Michael's appeal. Instagram posting will not succeed until the account is restored; that must not block Threads or X.
+- A Threads long-lived token is still pending. Threads posting stays skipped until `THREADS_USER_ID` and `THREADS_ACCESS_TOKEN` are set.
+- X (@Mosport) daily posting is documented in `docs/ops/X-SOCIAL-SETUP.md` and uses a separate set of repo secrets. It is independent of Meta.
+
 ## What the workflow expects
 
 Repo secrets (Settings → Secrets and variables → Actions → Secrets):

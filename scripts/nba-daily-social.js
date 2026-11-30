@@ -1,9 +1,13 @@
-/* Post the daily report to Threads and Instagram via Meta official APIs.
+/* Post the daily report to Threads, Instagram (Meta) and X (@Mosport).
  * Never prints access tokens. Skips cleanly when secrets are absent.
  * Does not write repo secrets. Posts at most once per platform per league day.
+ * One platform failing does not skip the others.
  */
 'use strict';
 const { parseArgs } = require('node:util');
+const fs = require('node:fs');
+const { authorizationHeader } = require('./x-oauth1.js');
+const { weightedLength, fitsX } = require('./x-text.js');
 
 const THREADS_BASE = 'https://graph.threads.net/v1.0';
 const IG_BASE = 'https://graph.instagram.com/v27.0';
@@ -12,18 +16,35 @@ const THREADS_QUOTA = 250;
 const IG_QUOTA = 50;
 
 function redact(s) {
-  return String(s).replace(/access_token=[^&"'\s]+/gi, 'access_token=REDACTED')
-    .replace(/("access_token"\s*:\s*")[^"]+"/gi, '$1REDACTED"');
+  return String(s)
+    .replace(/access_token=[^&"'\s]+/gi, 'access_token=REDACTED')
+    .replace(/("access_token"\s*:\s*")[^"]+"/gi, '$1REDACTED"')
+    .replace(/oauth_consumer_secret="[^"]*"/gi, 'oauth_consumer_secret="REDACTED"')
+    .replace(/oauth_token="[^"]*"/gi, 'oauth_token="REDACTED"')
+    .replace(/oauth_signature="[^"]*"/gi, 'oauth_signature="REDACTED"')
+    .replace(/(Authorization:\s*OAuth)[^\n]*/gi, '$1 REDACTED');
 }
+
+const X_USER_ID = '319952727'; // @Mosport
+const X_TWEETS = 'https://api.x.com/2/tweets';
 
 function secretsFrom(env = process.env) {
   const threads = { userId: env.THREADS_USER_ID || '', token: env.THREADS_ACCESS_TOKEN || '' };
   const ig = { userId: env.IG_USER_ID || '', token: env.IG_ACCESS_TOKEN || '' };
+  const x = {
+    apiKey: env.X_API_KEY || '',
+    apiSecret: env.X_API_SECRET || '',
+    token: env.X_ACCESS_TOKEN || '',
+    tokenSecret: env.X_ACCESS_TOKEN_SECRET || '',
+    userId: env.X_USER_ID || X_USER_ID
+  };
   return {
     threads,
     ig,
+    x,
     threadsReady: !!(threads.userId && threads.token),
-    igReady: !!(ig.userId && ig.token)
+    igReady: !!(ig.userId && ig.token),
+    xReady: !!(x.apiKey && x.apiSecret && x.token && x.tokenSecret)
   };
 }
 
@@ -130,6 +151,93 @@ async function publishInstagram(fetchImpl, creds, caption, imageUrl) {
   return { id: pub.id, permalink: null };
 }
 
+function xReceiptPath(env = process.env) {
+  return env.X_POST_RECEIPTS_FILE || '';
+}
+
+function readXReceipts(file) {
+  if (!file || !fs.existsSync(file)) return { days: {} };
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return j && typeof j === 'object' && j.days && typeof j.days === 'object' ? j : { days: {} };
+  } catch {
+    return { days: {} };
+  }
+}
+
+function writeXReceipt(file, leagueDay, rec) {
+  if (!file) return;
+  const cur = readXReceipts(file);
+  cur.days[leagueDay] = rec;
+  fs.mkdirSync(require('node:path').dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(cur, null, 2) + '\n');
+}
+
+async function xApi(fetchImpl, creds, method, url, jsonBody) {
+  const auth = authorizationHeader({
+    method, url,
+    consumerKey: creds.apiKey,
+    consumerSecret: creds.apiSecret,
+    token: creds.token,
+    tokenSecret: creds.tokenSecret
+  });
+  const opts = {
+    method,
+    headers: {
+      accept: 'application/json',
+      authorization: auth.header
+    },
+    redirect: 'manual'
+  };
+  if (jsonBody) {
+    opts.headers['content-type'] = 'application/json';
+    opts.body = JSON.stringify(jsonBody);
+  }
+  const res = await fetchImpl(url, opts);
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* not json */ }
+  if (res.status < 200 || res.status >= 300) {
+    const err = new Error('X_HTTP_' + res.status + ': ' + redact(text).slice(0, 300));
+    err.status = res.status;
+    err.body = json;
+    throw err;
+  }
+  return json;
+}
+
+async function alreadyPostedX(fetchImpl, creds, leagueDay, env) {
+  const file = xReceiptPath(env);
+  const rec = readXReceipts(file).days[leagueDay];
+  if (rec && rec.id) return { id: rec.id, permalink: rec.permalink || null, via: 'receipt' };
+  const url = 'https://api.x.com/2/users/' + encodeURIComponent(creds.userId) +
+    '/tweets?max_results=20&tweet.fields=text,created_at,id';
+  try {
+    const data = await xApi(fetchImpl, creds, 'GET', url);
+    const hit = (data.data || []).find(p => markerDay(p.text) === leagueDay);
+    if (hit) {
+      const permalink = 'https://x.com/Mosport/status/' + hit.id;
+      writeXReceipt(file, leagueDay, { id: hit.id, permalink, via: 'api' });
+      return { id: hit.id, permalink, via: 'api' };
+    }
+    return null;
+  } catch (err) {
+    // Reads may be unavailable or unpaid on the current X access level.
+    // Fall back to the receipt file only; if neither exists, allow a post attempt.
+    if (rec && rec.id) return { id: rec.id, permalink: rec.permalink || null, via: 'receipt' };
+    return { readError: redact(err.message) };
+  }
+}
+
+async function publishX(fetchImpl, creds, text, env, leagueDay) {
+  if (!fitsX(text)) throw new Error('X_COPY_TOO_LONG:' + weightedLength(text));
+  const pub = await xApi(fetchImpl, creds, 'POST', X_TWEETS, { text });
+  if (!pub || !pub.data || !pub.data.id) throw new Error('X_PUBLISH_MISSING');
+  const permalink = 'https://x.com/Mosport/status/' + pub.data.id;
+  writeXReceipt(xReceiptPath(env), leagueDay, { id: pub.data.id, permalink, via: 'publish' });
+  return { id: pub.data.id, permalink };
+}
+
 async function productionLive(fetchImpl, leagueDay, expectedSha) {
   const jsonUrl = 'https://www.mosport.app/data/daily/' + leagueDay + '.json';
   const imgUrl = 'https://www.mosport.app/data/daily/' + leagueDay + '-ig.jpg';
@@ -158,8 +266,9 @@ async function productionLive(fetchImpl, leagueDay, expectedSha) {
 async function run(opts) {
   const fetchImpl = opts.fetch || globalThis.fetch;
   const sec = secretsFrom(opts.env || process.env);
-  const out = { schema: 'mosport-media/daily-social-run@1', skipped: false, threads: null, instagram: null, errors: [] };
-  if (!sec.threadsReady && !sec.igReady) {
+  const env = opts.env || process.env;
+  const out = { schema: 'mosport-media/daily-social-run@1', skipped: false, threads: null, instagram: null, x: null, errors: [] };
+  if (!sec.threadsReady && !sec.igReady && !sec.xReady) {
     out.skipped = true;
     out.reason = 'SECRETS_MISSING';
     return out;
@@ -175,8 +284,10 @@ async function run(opts) {
     out.dryRun = true;
     out.reason = 'DRY_RUN';
     out.wouldPost = {
-      threads: sec.threadsReady, instagram: sec.igReady,
-      threadsChars: report.copy.threads.length, instagramChars: report.copy.instagram.length
+      threads: sec.threadsReady, instagram: sec.igReady, x: sec.xReady,
+      threadsChars: report.copy.threads.length,
+      instagramChars: report.copy.instagram.length,
+      xWeightedChars: report.copy.x ? weightedLength(report.copy.x) : 0
     };
     return out;
   }
@@ -204,6 +315,20 @@ async function run(opts) {
   } else {
     out.instagram = { state: 'SKIPPED_NO_SECRETS' };
   }
+  if (sec.xReady) {
+    try {
+      const text = (report.copy && report.copy.x) || '';
+      if (!text) throw new Error('X_COPY_MISSING');
+      const existing = await alreadyPostedX(fetchImpl, sec.x, report.leagueDay, env);
+      if (existing && existing.id) out.x = { state: 'ALREADY_POSTED', ...existing };
+      else out.x = { state: 'PUBLISHED', ...(await publishX(fetchImpl, sec.x, text, env, report.leagueDay)) };
+    } catch (err) {
+      out.errors.push('x:' + redact(err.message));
+      out.x = { state: 'FAILED', error: redact(err.message) };
+    }
+  } else {
+    out.x = { state: 'SKIPPED_NO_SECRETS' };
+  }
   if (out.errors.length) {
     const err = new Error('SOCIAL_PARTIAL_OR_FAILED');
     err.result = out;
@@ -229,8 +354,8 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 module.exports = {
-  secretsFrom, redact, alreadyPosted, publishThreads, publishInstagram,
-  productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE
+  secretsFrom, redact, alreadyPosted, alreadyPostedX, publishThreads, publishInstagram, publishX,
+  productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID
 };
 
 if (require.main === module) {
