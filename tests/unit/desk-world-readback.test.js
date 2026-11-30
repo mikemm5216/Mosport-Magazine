@@ -38,6 +38,9 @@ test('writes an exclusive private record with a pinned research basis, and refus
   const { readbackDigest, ...body } = parsed;
   assert.equal(readbackDigest, sha256(canonical(body)));
   assert.equal(parsed.desks['season-record'].publishedPrediction.agreesWithWorld, false);
+  assert.match(parsed.desks['season-record'].explanation, /higher season win ratio.*disagrees/);
+  assert.match(parsed.desks.turnovers.explanation, /Abstain.*turnover evidence/);
+  assert.match(parsed.desks['second-chance'].explanation, /Abstain.*second-chance points evidence/);
   assert.match(parsed.desks['season-record'].evidence.pregameDigest, /^[a-f0-9]{64}$/);
   assert.equal(parsed.desks.turnovers.publishedPrediction.stance, 'ABSTAIN');
   assert.equal(parsed.desks['second-chance'].publishedPrediction.stance, 'ABSTAIN');

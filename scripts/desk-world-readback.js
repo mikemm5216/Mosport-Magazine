@@ -49,6 +49,27 @@ function nbaResearch(options, world, schedule, cutoff, now) {
   return { initial, exploration: record };
 }
 
+const deskComparison = {
+  'season-record': 'has the higher season win ratio',
+  turnovers: 'has fewer turnovers in the pinned pregame comparison',
+  'second-chance': 'has more second-chance points in the pinned pregame comparison'
+};
+
+function explainDesk(id, pick, evidence, missingInput, agreement) {
+  if (pick) {
+    const agrees = agreement === null ? 'World supplied no comparable direction.'
+      : agreement ? 'This agrees with World.' : 'This disagrees with World.';
+    return `${pick} ${deskComparison[id]}. ${agrees}`;
+  }
+  if (missingInput === 'TIED_FEATURE' || missingInput === 'TIED')
+    return 'Abstain. The pinned feature comparison is tied.';
+  if (id === 'season-record')
+    return 'Abstain. The pinned season records do not support a pick.';
+  const metric = id === 'turnovers' ? 'turnover' : 'second-chance points';
+  return evidence ? `Abstain. The pinned ${metric} comparison is missing a team value.`
+    : `Abstain. No same-game NBA INITIAL and pinned pregame ${metric} evidence were supplied.`;
+}
+
 function writeReadback(values) {
   if (!values.world || !values['result-digest'] || !values.output) {
     throw new Error('Usage: node scripts/desk-world-readback.js --world <file> --result-digest <pin> --output <private file>');
@@ -126,13 +147,15 @@ function writeReadback(values) {
       missingInput = row.awayValue === null || row.homeValue === null ? 'PREGAME_CHART_' + feature : 'TIED_FEATURE';
     }
     if (![schedule.game.away, schedule.game.home].includes(pick)) pick = null;
+    const agreesWithWorld = canLock && pick && worldDirection ? pick === worldDirection : null;
     return [id, {
+      explanation: explainDesk(id, pick, evidence, missingInput, agreesWithWorld),
       evidence, missingInput: pick ? null : missingInput,
       publishedPrediction: canLock ? {
         worldResultRef: 'sha256:' + resultDigest, worldResultVersion: resultDigest,
         worldCompletedAt: world.completedAt, worldDirection, feature, basis,
         stance: pick ? 'PICK' : 'ABSTAIN',
-        agreesWithWorld: pick && worldDirection ? pick === worldDirection : null,
+        agreesWithWorld,
         missingInput: pick ? null : missingInput,
         ...(pick ? { pick } : {}), lockedAt
       } : null
