@@ -4,16 +4,7 @@
  */
 'use strict';
 const { parseArgs } = require('node:util');
-const { secretsFrom, redact, THREADS_BASE, IG_BASE } = require('./nba-daily-social.js');
-
-const WARN_MS = 7 * 24 * 60 * 60 * 1000;
-
-function expiryOf(envName, env) {
-  const raw = env[envName];
-  if (!raw) return null;
-  const t = Date.parse(raw);
-  return Number.isFinite(t) ? t : 'INVALID';
-}
+const { secretsFrom, redact, THREADS_BASE, IG_BASE, expiryOf, WARN_MS } = require('./nba-daily-social.js');
 
 async function ping(fetchImpl, url, token) {
   const u = new URL(url);

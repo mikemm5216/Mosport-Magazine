@@ -61,8 +61,10 @@ Pay-per-use requires credits purchased in the Developer Console. If the credit b
 ## 3. How posting and dedupe work
 
 - After the daily page is live, the 17:30 Asia/Taipei social job posts text to `POST https://api.x.com/2/tweets` with OAuth 1.0a user context. The text is at most 280 **weighted** characters (CJK and emoji count as 2; every URL counts as 23) per https://docs.x.com/fundamentals/counting-characters. It always includes the marker `MOSPORT daily report · YYYY-MM-DD` and the page link `https://www.mosport.app/daily.html?date=YYYY-MM-DD`.
-- **Primary dedupe:** `GET /2/users/{X_USER_ID}/tweets?max_results=20` (OAuth 1.0a). If a recent post contains the marker for that league day, the job does not post again. Official auth for this read includes `UserToken`.
-- **Fallback if that read is denied or unpaid:** a receipts file cached by GitHub Actions (`X_POST_RECEIPTS_FILE`, cache key `mosport-x-receipts-v1-*`). A same-day rerun skips if the receipt records the configured account ID. Scheduled runs fail if the timeline read is unavailable and there is no matching receipt. There is no committed receipt in the git repo in v1.
+- An account-scoped receipt or a recent post with the same ET league-day marker is used for dedupe. Before any new write, the job checks `GET /2/users/{X_USER_ID}/tweets?max_results=20`. An unavailable timeline blocks a new post when dedupe cannot be verified.
+- The [same-day correction rule](META-SOCIAL-SETUP.md#6-dedupe-corrections-and-receipts) also applies to X. If the correction heading pushes the text over X's weighted limit, the post shows the correction heading and report link.
+- After publishing, the job reads `GET /2/tweets/{id}`, checks the author ID, and records the platform timestamp and account-derived permalink with the post ID and landing URL. It preserves the acknowledged ID if readback is pending, so a rerun with the receipt can recover it without another post.
+- The workflow caches receipts via `SOCIAL_POST_RECEIPTS_FILE` and `mosport-social-receipts-v2-*`. It can still recover account-scoped legacy X receipts. Readback and timeline reads are subject to the separate X spend decision.
 - `dry_run=true` never calls `POST /2/tweets`. Missing X secrets skip the X path (green) and do not block Threads or Instagram, or the site report.
 - Before publishing, the job verifies every configured account. After verification passes, publishing failures are recorded per platform.
 

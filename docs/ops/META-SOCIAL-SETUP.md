@@ -22,12 +22,10 @@ Repo secrets (Settings → Secrets and variables → Actions → Secrets):
 | `THREADS_ACCESS_TOKEN` | Long-lived Threads user token (≈ 60 days) |
 | `IG_USER_ID` | Numeric Instagram professional user id for `@mosport.app` |
 | `IG_ACCESS_TOKEN` | Long-lived Instagram user token (≈ 60 days) |
-| `THREADS_TOKEN_EXPIRES_AT` | Optional ISO 8601 expiry, e.g. `2027-01-27T00:00:00Z` |
-| `IG_TOKEN_EXPIRES_AT` | Optional ISO 8601 expiry |
 
 The workflow reads optional non-secret variables `THREADS_HANDLE` and `IG_HANDLE`, both defaulting to `mosport.app`.
 
-The expiry secrets are dates only, not tokens. A scheduled check opens an alert issue at least 7 days before those dates. Actions never writes secrets.
+Optional repository variables `THREADS_TOKEN_EXPIRES_AT` and `IG_TOKEN_EXPIRES_AT` contain ISO 8601 expiry dates, such as `2027-01-27T00:00:00Z`. The social job summary shows `MISSING`, `INVALID`, `EXPIRED`, `EXPIRING` (fewer than seven days left), or `OK`. The summary runs even when posting is skipped. The separate scheduled check can still read legacy expiry date settings and raise the existing alert issue.
 
 Also set the repository **variable** `MOSPORT_DAILY_REPORT_ENABLED=all` (Settings → Secrets and variables → Actions → Variables) so the 16:30 / 17:30 Taipei schedules run.
 
@@ -76,7 +74,7 @@ A long-lived Threads token can be refreshed (still valid, and at least 24 hours 
 curl -sS "https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=LONG_LIVED_TOKEN"
 ```
 
-Paste the new token and expiry into the GitHub secrets. The workflow does not store the refreshed token for you (writing secrets from Actions is not done here).
+Michael updates the token in GitHub Secrets and the expiry date in GitHub Variables from his own device.
 
 ## 4. Long-lived Instagram token
 
@@ -109,10 +107,17 @@ curl -sS "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh
 - The 17:30 Taipei job waits until that JSON and JPEG are live, then:
   - Threads: `POST /{user-id}/threads` (`media_type=TEXT`) then `POST /{user-id}/threads_publish`
   - Instagram: `POST /{user-id}/media` with public `image_url=https://www.mosport.app/data/daily/YYYY-MM-DD-ig.jpg (JPEG only; Instagram rejects PNG)` and caption, then `POST /{user-id}/media_publish`
-- Dedupe: at most one post per platform per league day (the copy contains `MOSPORT daily report · YYYY-MM-DD`). Rate limits (Threads 250 / 24h, Instagram 50 / 24h) are checked before publishing. One post per day is far under those caps.
+- Rate limits (Threads 250 / 24h, Instagram 50 / 24h) are checked before publishing. The [same-day dedupe and correction rule](#6-dedupe-corrections-and-receipts) applies per account and platform.
 - A manual **dry run** (`workflow_dispatch`, `dry_run=true`) never posts.
 
-## 6. First live post
+## 6. Dedupe, corrections, and receipts
+
+- The ET league-day marker and the latest account-scoped receipt prevent duplicate posts. The report content hash covers the copy, finals, slate, and published JPEG. A new generation timestamp or receipt reference alone does not create a correction.
+- A changed hash can publish a correction on the same league day. When the existing post predates content hashes or the cache is missing, an operator can dispatch `step=social` with the ET `date`, `correction=true` and `dry_run=false` after checking the corrected report is live. The flag can also send one correction for an unchanged revision. It cannot bypass account verification, the live-page check, or dedupe. A new report with no prior post publishes normally.
+- A correction is a new post headed `Correction [revision] · MOSPORT daily report · YYYY-MM-DD`. A retry of the latest correction for the same revision is deduped using its marker or receipt. If the platform timeline is unavailable when the job needs it to dedupe, that platform skips publishing and the job reports a failure. If the marker pushes copy over the platform limit, the correction links directly to the updated report.
+- The job reads a newly published post by ID and records the platform, account ID and handle, post ID, permalink, platform timestamp, and landing URL. Threads and Instagram supply the actual permalink. If readback fails, the job reports `PUBLISHED_READBACK_PENDING` and preserves the acknowledged ID. Use that ID for follow-up. A rerun with the receipt retries readback before considering a new post. Workflow logs and the Actions cache hold the receipts. Cache recovery is best effort.
+
+## 7. First live post
 
 Michael adds the repository secrets on his own device. CONTROL reports only whether each secret is set.
 

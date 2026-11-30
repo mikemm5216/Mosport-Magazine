@@ -1,11 +1,13 @@
 /* Post the daily report to Threads, Instagram (Meta) and X.
  * Never prints access tokens. Skips cleanly when secrets are absent.
- * Does not write repo secrets. Posts at most once per platform per league day.
- * One platform failing does not skip the others.
+ * Dedupe and corrections use the ET league day.
+ * Publishing failures are isolated after the account checks pass.
  */
 'use strict';
 const { parseArgs } = require('node:util');
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
+const path = require('node:path');
 const { authorizationHeader } = require('./x-oauth1.js');
 const { weightedLength, fitsX } = require('./x-text.js');
 
@@ -14,6 +16,34 @@ const IG_BASE = 'https://graph.instagram.com/v27.0';
 const MARKER_RE = /MOSPORT daily report · (\d{4}-\d{2}-\d{2})/;
 const THREADS_QUOTA = 250;
 const IG_QUOTA = 50;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WARN_MS = 7 * DAY_MS;
+
+function expiryOf(envName, env) {
+  const raw = env[envName];
+  if (!raw) return null;
+  const time = Date.parse(raw);
+  return Number.isFinite(time) ? time : 'INVALID';
+}
+
+function expirySummary(env, now = Date.now()) {
+  const rows = [
+    '### Meta credential expiry',
+    '',
+    '| Platform | Status | Validity |',
+    '| --- | --- | --- |'
+  ];
+  for (const [platform, name] of [
+    ['Threads', 'THREADS_TOKEN_EXPIRES_AT'], ['Instagram', 'IG_TOKEN_EXPIRES_AT']
+  ]) {
+    const expires = expiryOf(name, env);
+    const status = expires === null ? 'MISSING' : expires === 'INVALID' ? 'INVALID' :
+      expires <= now ? 'EXPIRED' : expires - now < WARN_MS ? 'EXPIRING' : 'OK';
+    const validity = typeof expires === 'number' ? new Date(expires).toISOString() : 'Unknown';
+    rows.push('| ' + platform + ' | ' + status + ' | ' + validity + ' |');
+  }
+  return rows.join('\n');
+}
 
 function redact(s) {
   return String(s)
@@ -90,21 +120,6 @@ function markerDay(text) {
   return m ? m[1] : null;
 }
 
-async function alreadyPosted(fetchImpl, platform, creds, leagueDay) {
-  if (platform === 'threads') {
-    const data = await api(fetchImpl, 'GET',
-      THREADS_BASE + '/' + creds.userId + '/threads?fields=id,text,timestamp,permalink&limit=20',
-      creds.token);
-    const hit = (data.data || []).find(p => markerDay(p.text) === leagueDay);
-    return hit ? { id: hit.id, permalink: hit.permalink || null } : null;
-  }
-  const data = await api(fetchImpl, 'GET',
-    IG_BASE + '/' + creds.userId + '/media?fields=id,caption,timestamp,permalink&limit=20',
-    creds.token);
-  const hit = (data.data || []).find(p => markerDay(p.caption) === leagueDay);
-  return hit ? { id: hit.id, permalink: hit.permalink || null } : null;
-}
-
 async function checkThreadsQuota(fetchImpl, creds) {
   const data = await api(fetchImpl, 'GET',
     THREADS_BASE + '/' + creds.userId + '/threads_publishing_limit?fields=quota_usage,config',
@@ -148,7 +163,7 @@ async function publishThreads(fetchImpl, creds, text) {
     creation_id: container.id
   });
   if (!pub || !pub.id) throw new Error('THREADS_PUBLISH_MISSING');
-  return { id: pub.id, permalink: 'https://www.threads.net/@' + encodeURIComponent(creds.handle) + '/post/' + pub.id };
+  return String(pub.id);
 }
 
 async function publishInstagram(fetchImpl, creds, caption, imageUrl) {
@@ -162,29 +177,26 @@ async function publishInstagram(fetchImpl, creds, caption, imageUrl) {
     creation_id: container.id
   });
   if (!pub || !pub.id) throw new Error('IG_PUBLISH_MISSING');
-  return { id: pub.id, permalink: null };
+  return String(pub.id);
 }
 
-function xReceiptPath(env = process.env) {
-  return env.X_POST_RECEIPTS_FILE || '';
-}
-
-function readXReceipts(file) {
+function readReceipts(file) {
   if (!file || !fs.existsSync(file)) return { days: {} };
-  try {
-    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return j && typeof j === 'object' && j.days && typeof j.days === 'object' ? j : { days: {} };
-  } catch {
-    return { days: {} };
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!data?.days || typeof data.days !== 'object' || Array.isArray(data.days)) {
+    throw new Error('SOCIAL_RECEIPTS_INVALID');
   }
+  return data;
 }
 
-function writeXReceipt(file, leagueDay, rec) {
+function saveReceipt(file, cache, day, key, receipt) {
+  const accounts = (cache.days[day] ??= {}).accounts ??= {};
+  accounts[key] = receipt;
   if (!file) return;
-  const cur = readXReceipts(file);
-  cur.days[leagueDay] = rec;
-  fs.mkdirSync(require('node:path').dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(cur, null, 2) + '\n');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = file + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify(cache, null, 2) + '\n');
+  fs.renameSync(temp, file);
 }
 
 async function xApi(fetchImpl, creds, method, url, jsonBody) {
@@ -257,35 +269,133 @@ async function verifyAccounts(fetchImpl, sec, out) {
   }
 }
 
-async function alreadyPostedX(fetchImpl, creds, leagueDay, env) {
-  const file = xReceiptPath(env);
-  const rec = readXReceipts(file).days[leagueDay];
-  if (rec?.id && rec.accountId === creds.userId) {
-    return { id: rec.id, permalink: xPermalink(creds, rec.id), via: 'receipt' };
+async function recentPosts(fetchImpl, platform, creds) {
+  const id = encodeURIComponent(creds.userId);
+  if (platform === 'x') {
+    const result = await xApi(fetchImpl, creds, 'GET',
+      'https://api.x.com/2/users/' + id + '/tweets?max_results=20&tweet.fields=created_at');
+    if (Array.isArray(result?.data)) return result.data;
+    if (result?.meta?.result_count === 0 && !result.errors?.length) return [];
+    throw new Error('X_TIMELINE_INCOMPLETE');
   }
-  const url = 'https://api.x.com/2/users/' + encodeURIComponent(creds.userId) +
-    '/tweets?max_results=20&tweet.fields=text,created_at,id';
-  try {
-    const data = await xApi(fetchImpl, creds, 'GET', url);
-    const hit = (data.data || []).find(p => markerDay(p.text) === leagueDay);
-    if (hit) {
-      const permalink = xPermalink(creds, hit.id);
-      writeXReceipt(file, leagueDay, { id: hit.id, permalink, accountId: creds.userId, via: 'api' });
-      return { id: hit.id, permalink, via: 'api' };
-    }
-    return null;
-  } catch (err) {
-    return { readError: redact(err.message) };
-  }
+  const url = platform === 'threads'
+    ? THREADS_BASE + '/' + id + '/threads?fields=id,text,timestamp,permalink&limit=20'
+    : IG_BASE + '/' + id + '/media?fields=id,caption,timestamp,permalink&limit=20';
+  const result = await api(fetchImpl, 'GET', url, creds.token);
+  if (!Array.isArray(result?.data)) throw new Error('META_TIMELINE_INCOMPLETE');
+  return result.data;
 }
 
-async function publishX(fetchImpl, creds, text, env, leagueDay) {
+async function publishX(fetchImpl, creds, text) {
   if (!fitsX(text)) throw new Error('X_COPY_TOO_LONG:' + weightedLength(text));
   const pub = await xApi(fetchImpl, creds, 'POST', X_TWEETS, { text });
-  if (!pub || !pub.data || !pub.data.id) throw new Error('X_PUBLISH_MISSING');
-  const permalink = xPermalink(creds, pub.data.id);
-  writeXReceipt(xReceiptPath(env), leagueDay, { id: pub.data.id, permalink, accountId: creds.userId, via: 'publish' });
-  return { id: pub.data.id, permalink };
+  if (!pub?.data?.id) throw new Error('X_PUBLISH_MISSING');
+  return String(pub.data.id);
+}
+
+function postFields(platform, creds, post) {
+  const permalink = platform === 'x' ? xPermalink(creds, post.id) : post.permalink;
+  return {
+    permalink: typeof permalink === 'string' && permalink.startsWith('https://') ? permalink : null,
+    publishedAt: post.created_at || post.timestamp || null
+  };
+}
+
+async function readback(fetchImpl, platform, creds, id) {
+  const encodedId = encodeURIComponent(id);
+  let post;
+  if (platform === 'x') {
+    const result = await xApi(fetchImpl, creds, 'GET',
+      X_TWEETS + '/' + encodedId + '?tweet.fields=author_id,created_at');
+    post = result?.data;
+    if (post?.author_id !== creds.userId) throw new Error('POST_READBACK_ACCOUNT_MISMATCH');
+  } else {
+    const base = platform === 'threads' ? THREADS_BASE : IG_BASE;
+    post = await api(fetchImpl, 'GET', base + '/' + encodedId + '?fields=id,username,permalink,timestamp',
+      creds.token);
+    if (!matchesHandle(post?.username, creds.handle)) throw new Error('POST_READBACK_ACCOUNT_MISMATCH');
+  }
+  if (String(post?.id) !== id) throw new Error('POST_READBACK_ID_MISMATCH');
+  const fields = postFields(platform, creds, post);
+  if (!fields.permalink || !Number.isFinite(Date.parse(fields.publishedAt))) {
+    throw new Error('POST_READBACK_INCOMPLETE');
+  }
+  return fields;
+}
+
+function correctionText(text, day, tag, platform, landingUrl) {
+  const marker = 'MOSPORT daily report · ' + day;
+  if (!text.startsWith(marker)) throw new Error('COPY_MARKER_MISSING');
+  const corrected = tag + text;
+  const fits = platform === 'x' ? fitsX : value => value.length <= (platform === 'threads' ? 500 : 2200);
+  return fits(corrected) ? corrected : tag + marker + '\n' + landingUrl;
+}
+
+async function publishOrSkip({ fetchImpl, platform, creds, text, live, correction, file, cache, publish }) {
+  const day = live.report.leagueDay;
+  if (!text) throw new Error(platform.toUpperCase() + '_COPY_MISSING');
+  const key = platform + ':' + creds.userId;
+  const dayRecords = cache.days[day];
+  const legacy = platform === 'x' && dayRecords?.accountId === creds.userId ? dayRecords : null;
+  let prior = dayRecords?.accounts?.[key] || legacy;
+  const hash = live.contentHash;
+  const tag = 'Correction [' + hash.slice(0, 16) + '] · ';
+  const identity = {
+    platform, accountId: creds.userId, accountHandle: creds.handle, landingUrl: live.landingUrl
+  };
+  const save = receipt => saveReceipt(file, cache, day, key, receipt);
+
+  async function confirm(receipt, confirmedState) {
+    let fields;
+    try {
+      fields = await readback(fetchImpl, platform, creds, receipt.id);
+    } catch (err) {
+      const error = /^POST_READBACK_[A-Z_]+$/.test(err.message) ? err.message : 'POST_READBACK_UNAVAILABLE';
+      return { ...receipt, state: 'PUBLISHED_READBACK_PENDING', error };
+    }
+    const confirmed = { ...receipt, ...fields, readbackPending: false };
+    save(confirmed);
+    return { ...confirmed, state: confirmedState };
+  }
+
+  if (prior?.readbackPending) {
+    const checked = await confirm(prior, 'ALREADY_POSTED');
+    if (checked.readbackPending) return checked;
+    prior = checked;
+  }
+  if (prior?.id && (!prior.contentHash || prior.contentHash === hash) && (!correction || prior.correction)) {
+    const permalink = platform === 'x' ? xPermalink(creds, prior.id) : prior.permalink;
+    return { ...prior, ...identity, permalink, state: 'ALREADY_POSTED', via: 'receipt' };
+  }
+
+  // Consult the platform before any new write, including recovery after a cache miss.
+  let posts;
+  try {
+    posts = await recentPosts(fetchImpl, platform, creds);
+  } catch (err) {
+    throw new Error(platform.toUpperCase() + '_DEDUPE_UNAVAILABLE: ' + redact(err.message));
+  }
+  const sameDay = posts.filter(post => post.id && markerDay(post.text || post.caption) === day);
+  const latest = sameDay[0];
+  const matchingCorrection = (latest?.text || latest?.caption || '').startsWith(tag) ? latest : null;
+  const existing = matchingCorrection || (!prior?.contentHash && !correction ? sameDay[0] : null);
+  if (existing) {
+    const receipt = {
+      ...identity, id: String(existing.id), ...postFields(platform, creds, existing),
+      contentHash: matchingCorrection ? hash : null, correction: Boolean(matchingCorrection), via: 'api'
+    };
+    save(receipt);
+    return { ...receipt, state: 'ALREADY_POSTED' };
+  }
+
+  const isCorrection = Boolean(prior?.id || sameDay.length);
+  const id = await publish(isCorrection ? correctionText(text, day, tag, platform, live.landingUrl) : text);
+  const receipt = {
+    ...identity, id, contentHash: hash, correction: isCorrection, via: 'publish',
+    permalink: null, publishedAt: null, readbackPending: true
+  };
+  save(receipt);
+  return confirm(receipt, isCorrection ? 'CORRECTION_PUBLISHED' : 'PUBLISHED');
 }
 
 async function productionLive(fetchImpl, leagueDay, expectedSha) {
@@ -294,8 +404,7 @@ async function productionLive(fetchImpl, leagueDay, expectedSha) {
   const res = await fetchImpl(jsonUrl, { redirect: 'manual' });
   if (res.status !== 200) return { live: false, reason: 'PAGE_HTTP_' + res.status, jsonUrl, imgUrl };
   const buf = Buffer.from(await res.arrayBuffer());
-  const crypto = require('node:crypto');
-  const sha = crypto.createHash('sha256').update(buf).digest('hex');
+  const sha = createHash('sha256').update(buf).digest('hex');
   if (expectedSha && sha !== expectedSha) return { live: false, reason: 'PAGE_SHA_MISMATCH', jsonUrl, imgUrl };
   const report = JSON.parse(buf.toString('utf8'));
   if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== leagueDay || report.skip)
@@ -305,12 +414,15 @@ async function productionLive(fetchImpl, leagueDay, expectedSha) {
   const imgBuf = Buffer.from(await img.arrayBuffer());
   if (imgBuf[0] !== 0xFF || imgBuf[1] !== 0xD8)
     return { live: false, reason: 'IMAGE_NOT_JPEG', jsonUrl, imgUrl, report };
-  if (report.card && report.card.sha256) {
-    const imgSha = crypto.createHash('sha256').update(imgBuf).digest('hex');
-    if (imgSha !== report.card.sha256)
-      return { live: false, reason: 'IMAGE_SHA_MISMATCH', jsonUrl, imgUrl, report };
-  }
-  return { live: true, report, jsonUrl, imgUrl, sha };
+  const imgSha = createHash('sha256').update(imgBuf).digest('hex');
+  if (report.card?.sha256 && imgSha !== report.card.sha256)
+    return { live: false, reason: 'IMAGE_SHA_MISMATCH', jsonUrl, imgUrl, report };
+  const landingUrl = 'https://www.mosport.app/daily.html?date=' + leagueDay;
+  const contentHash = createHash('sha256').update(JSON.stringify([
+    report.copy, (report.finals || []).map(({ receiptRef, ...game }) => game),
+    report.slate, imgSha
+  ])).digest('hex');
+  return { live: true, report, jsonUrl, imgUrl, sha, landingUrl, contentHash };
 }
 
 async function run(opts) {
@@ -342,44 +454,30 @@ async function run(opts) {
     return out;
   }
   await verifyAccounts(fetchImpl, sec, out);
-  if (sec.threadsReady) {
-    try {
-      const existing = await alreadyPosted(fetchImpl, 'threads', sec.threads, report.leagueDay);
-      if (existing) out.threads = { state: 'ALREADY_POSTED', ...existing };
-      else out.threads = { state: 'PUBLISHED', ...(await publishThreads(fetchImpl, sec.threads, report.copy.threads)) };
-    } catch (err) {
-      out.errors.push('threads:' + redact(err.message));
-      out.threads = { state: 'FAILED', error: redact(err.message) };
+  const file = env.SOCIAL_POST_RECEIPTS_FILE || env.X_POST_RECEIPTS_FILE;
+  const cache = readReceipts(file);
+  const platforms = [
+    ['threads', sec.threadsReady, sec.threads, report.copy.threads,
+      text => publishThreads(fetchImpl, sec.threads, text)],
+    ['instagram', sec.igReady, sec.ig, report.copy.instagram,
+      text => publishInstagram(fetchImpl, sec.ig, text, live.imgUrl)],
+    ['x', sec.xReady, sec.x, report.copy.x, text => publishX(fetchImpl, sec.x, text)]
+  ];
+  for (const [platform, ready, creds, text, publish] of platforms) {
+    if (!ready) {
+      out[platform] = { state: 'SKIPPED_NO_SECRETS' };
+      continue;
     }
-  } else {
-    out.threads = { state: 'SKIPPED_NO_SECRETS' };
-  }
-  if (sec.igReady) {
     try {
-      const existing = await alreadyPosted(fetchImpl, 'instagram', sec.ig, report.leagueDay);
-      if (existing) out.instagram = { state: 'ALREADY_POSTED', ...existing };
-      else out.instagram = { state: 'PUBLISHED', ...(await publishInstagram(fetchImpl, sec.ig, report.copy.instagram, live.imgUrl)) };
+      out[platform] = await publishOrSkip({
+        fetchImpl, platform, creds, text, live, correction: opts.correction, file, cache, publish
+      });
+      if (out[platform].error) out.errors.push(platform + ':' + out[platform].error);
     } catch (err) {
-      out.errors.push('instagram:' + redact(err.message));
-      out.instagram = { state: 'FAILED', error: redact(err.message) };
+      const error = redact(err.message);
+      out.errors.push(platform + ':' + error);
+      out[platform] = { state: 'FAILED', error };
     }
-  } else {
-    out.instagram = { state: 'SKIPPED_NO_SECRETS' };
-  }
-  if (sec.xReady) {
-    try {
-      const text = (report.copy && report.copy.x) || '';
-      if (!text) throw new Error('X_COPY_MISSING');
-      const existing = await alreadyPostedX(fetchImpl, sec.x, report.leagueDay, env);
-      if (existing && existing.id) out.x = { state: 'ALREADY_POSTED', ...existing };
-      else if (opts.scheduled && existing?.readError) throw new Error('X_DEDUPE_UNAVAILABLE: ' + existing.readError);
-      else out.x = { state: 'PUBLISHED', ...(await publishX(fetchImpl, sec.x, text, env, report.leagueDay)) };
-    } catch (err) {
-      out.errors.push('x:' + redact(err.message));
-      out.x = { state: 'FAILED', error: redact(err.message) };
-    }
-  } else {
-    out.x = { state: 'SKIPPED_NO_SECRETS' };
   }
   if (out.errors.length) {
     const err = new Error('SOCIAL_PARTIAL_OR_FAILED');
@@ -396,18 +494,24 @@ async function main(argv = process.argv.slice(2)) {
     options: {
       date: { type: 'string' },
       scheduled: { type: 'boolean' },
+      'expiry-summary': { type: 'boolean' },
+      correction: { type: 'boolean' },
       'dry-run': { type: 'boolean', default: false },
       sha: { type: 'string' }
     }
   });
+  if (values['expiry-summary']) {
+    console.log(expirySummary(process.env));
+    return;
+  }
   if (!values.date) throw new Error('DATE_REQUIRED');
-  const result = await run({ leagueDay: values.date, dryRun: values['dry-run'], scheduled: values.scheduled, expectedSha: values.sha });
+  const result = await run({ leagueDay: values.date, dryRun: values['dry-run'], correction: values.correction, expectedSha: values.sha });
   console.log(JSON.stringify(result, null, 2));
   return result;
 }
 
 module.exports = {
-  secretsFrom, redact, alreadyPosted, alreadyPostedX,
+  secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
   productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID
 };
 
