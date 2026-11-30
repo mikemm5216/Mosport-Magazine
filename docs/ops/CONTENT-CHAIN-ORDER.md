@@ -17,6 +17,11 @@ original value, source, label, and lock time. The World-informed published
 prediction has its own record. Neither record may be backfilled. Preserve late
 locks as filed.
 
+### Historical v1 article slots
+
+The 0274 pilot and its archived articles use the following bindings. New private
+research uses the per-game assignments under Internal candidate readback.
+
 | Article slot | Desk | Independent research |
 | --- | --- | --- |
 | `mosport.main` | MOSPORT main article | |
@@ -94,17 +99,17 @@ and model versions on each readback. Use an output path outside the checkout.
 
 ```sh
 node scripts/desk-world-readback.js --world /private/world-candidate-result.json \
-  --result-digest "$WORLD_RESULT_DIGEST" --output /private/desk-world-readback.json
+  --result-digest "$WORLD_RESULT_DIGEST" --initial "$INITIAL" --initial-digest "$INITIAL_DIGEST" \
+  --exploration "$EXPLORATION" --exploration-digest "$EXPLORATION_DIGEST" \
+  --output /private/desk-world-readback.json
 node scripts/content-chain-status.js 2026-11-30 \
   --private-readback /private/desk-world-readback.json --json
 ```
 
-For NBA-authored season evidence, supply `--initial` and `--initial-digest`.
-The two chart desks additionally need `--exploration` and
-`--exploration-digest` for the same INITIAL. Without the NBA INITIAL, Record
-Desk can cite the existing pinned same-game Magazine season-record input
-with its original provenance. The other desks record missing chart input.
-The private readback compares each available research direction with the
-World direction and records agreement or disagreement. The World×desk
-combination rule remains a Founder decision. The independent predictions
-and the public article inputs retain their existing format.
+New readbacks require the same-game NBA exploration v2 and its independent
+digest. Each of the three seats uses the feature, comparison direction,
+formula version and hypothesis in that filing. Changing the next game's
+assignment leaves older receipts verifiable. A tied comparison or a missing
+value records an abstention. The private readback records whether each
+available pick agrees with the same pinned World direction. The status reader
+also accepts historical v1 readbacks. Official settlement is owned by NBA.

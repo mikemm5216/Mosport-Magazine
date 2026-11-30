@@ -8,15 +8,12 @@ const { readGameHandoff, loadTransfer, scheduleTeam } = require('./a-handoff-rea
 const { loadPregamePins } = require('./build-public-release.js');
 const { pregameDigest } = require('./nba-daily-results.js');
 const { editionGame } = require('../site/js/data/pregame-edition.js');
-const { deskFields } = require('./content-chain-status.js');
+const { validateAssignments } = require('./research-desks.js');
 
 function nbaResearch(options, world, schedule, cutoff, now) {
   const initialPin = options['initial-digest'];
   const explorationPin = options['exploration-digest'];
-  if (!options.initial && !initialPin && !options.exploration && !explorationPin) {
-    return { initial: null, exploration: null };
-  }
-  if (!options.initial || !initialPin || Boolean(options.exploration) !== Boolean(explorationPin)) {
+  if (!options.initial || !initialPin || !options.exploration || !explorationPin) {
     throw new Error('Supply each NBA research file with its trusted digest and bind exploration to INITIAL');
   }
   const initial = JSON.parse(fs.readFileSync(options.initial, 'utf8'));
@@ -28,47 +25,19 @@ function nbaResearch(options, world, schedule, cutoff, now) {
   if (!validated?.stages.some(stage => stage.stage === 'INITIAL')) {
     throw new Error('Invalid pinned NBA INITIAL');
   }
-  if (!options.exploration) return { initial, exploration: null };
   const record = JSON.parse(fs.readFileSync(options.exploration, 'utf8'));
   if (sha256(canonical(record)) !== explorationPin ||
-      record.schema !== 'mosport-a/exploration@1' || record.initialDigest !== initialPin ||
+      record.schema !== 'mosport-a/exploration@2' || record.initialDigest !== initialPin ||
       record.nbaGameId !== world.nbaGameId || record.espnGameId !== world.espnGameId ||
       parseInstant(record.tipoffAt) !== parseInstant(world.tipoffAt) ||
       record.home !== schedule.game.home || record.away !== schedule.game.away ||
-      !(parseInstant(record.filedAt) > parseInstant(initial.lockedAt) &&
+      !(parseInstant(record.filedAt) >= parseInstant(initial.lockedAt) &&
         parseInstant(record.filedAt) < cutoff && parseInstant(record.filedAt) <= parseInstant(now)) ||
       !(parseInstant(record.source?.observedAt) <= parseInstant(initial.lockedAt)) ||
       record.source?.url !== schedule.source.originalUrl ||
       !/^[0-9a-f]{64}$/.test(record.source?.sha256) ||
-      !Array.isArray(record.desks) || record.desks.length !== 2 ||
-      !['turnovers', 'second-chance'].every((id, i) => {
-        const row = record.desks[i];
-        return row?.id === id && row.version === '1' && [null, 'HOME', 'AWAY'].includes(row.pick) &&
-          [row.awayValue, row.homeValue].every(n => n === null || (Number.isFinite(n) && n >= 0)) &&
-          (row.pick === null || (row.awayValue !== null && row.homeValue !== null && row.awayValue !== row.homeValue));
-      })) throw new Error('Invalid pinned NBA exploration');
-  return { initial, exploration: record };
-}
-
-const deskComparison = {
-  'season-record': 'has the higher season win ratio',
-  turnovers: 'has fewer turnovers in the pinned pregame comparison',
-  'second-chance': 'has more second-chance points in the pinned pregame comparison'
-};
-
-function explainDesk(id, pick, evidence, missingInput, agreement) {
-  if (pick) {
-    const agrees = agreement === null ? 'World supplied no comparable direction.'
-      : agreement ? 'This agrees with World.' : 'This disagrees with World.';
-    return `${pick} ${deskComparison[id]}. ${agrees}`;
-  }
-  if (missingInput === 'TIED_FEATURE' || missingInput === 'TIED')
-    return 'Abstain. The pinned feature comparison is tied.';
-  if (id === 'season-record')
-    return 'Abstain. The pinned season records do not support a pick.';
-  const metric = id === 'turnovers' ? 'turnover' : 'second-chance points';
-  return evidence ? `Abstain. The pinned ${metric} comparison is missing a team value.`
-    : `Abstain. No same-game NBA INITIAL and pinned pregame ${metric} evidence were supplied.`;
+      !validateAssignments(record.desks)) throw new Error('Invalid pinned NBA exploration');
+  return record;
 }
 
 function writeReadback(values) {
@@ -128,7 +97,7 @@ function writeReadback(values) {
   } else {
     binding = readGameHandoff(world.nbaGameId, values['handoff-dir']);
   }
-  const { report, projection, schedule, research } = binding;
+  const { report, projection, schedule } = binding;
   const tip = parseInstant(world.tipoffAt);
   const cutoff = tip - 900000;
   const completed = parseInstant(world.completedAt);
@@ -142,51 +111,26 @@ function writeReadback(values) {
       ![world.away, world.home, null].includes(world.direction)) {
     throw new Error('World result does not match the handoff or its chronology');
   }
-  const { initial, exploration } = nbaResearch(values, world, schedule, cutoff, new Date(now).toISOString());
+  const exploration = nbaResearch(values, world, schedule, cutoff, new Date(now).toISOString());
   const lockedAt = new Date().toISOString();
   const issued = world.status === 'COMPUTED' && completed < cutoff;
   const canLock = issued && parseInstant(lockedAt) < cutoff;
   const worldDirection = scheduleTeam(world.direction);
-  const season = research?.pregame?.researchPrediction;
-  const desks = Object.fromEntries(Object.entries(deskFields).map(([id, feature]) => {
-    let evidence = null;
-    let pick = null;
-    let basis = 'missing:' + feature;
-    let missingInput = 'PINNED_NBA_INITIAL_AND_PREGAME_CHART_EXPLORATION';
-    if (id === 'season-record') {
-      missingInput = 'PINNED_SEASON_RECORD_PREGAME_INPUT';
-      if (initial) {
-        evidence = { origin: 'NBA_INITIAL', rule: 'season-record@1',
-          inputs: { away: initial.awayRecord, home: initial.homeRecord },
-          dataCutoff: initial.dataCutoff, researchLockedAt: initial.lockedAt };
-        pick = initial.pick === 'HOME' ? schedule.game.home : initial.pick === 'AWAY' ? schedule.game.away : null;
-        basis = 'sha256:' + values['initial-digest'];
-        missingInput = initial.reason;
-      } else if (season?.rule === 'season-record@1' && parseInstant(season.lockedAt) < cutoff &&
-          parseInstant(season.evidence?.observedAt) <= parseInstant(season.lockedAt) &&
-          parseInstant(season.lockedAt) <= parseInstant(lockedAt)) {
-        evidence = { origin: research.origin, rule: season.rule, inputs: season.inputs,
-          source: season.evidence, pregameDigest: pregameDigest(research), researchLockedAt: season.lockedAt };
-        pick = season.pick;
-        basis = 'site/data/analysis/' + world.nbaGameId + '.json#/pregame/researchPrediction';
-        missingInput = season.abstainReason ?? 'SEASON_RECORD_PICK_UNAVAILABLE';
-      }
-    } else if (exploration && parseInstant(exploration.filedAt) <= parseInstant(lockedAt)) {
-      const row = exploration.desks.find(desk => desk.id === id);
-      evidence = { rule: 'v1', awayValue: row.awayValue, homeValue: row.homeValue,
-        source: exploration.source, researchLockedAt: exploration.filedAt };
-      pick = row.pick === 'HOME' ? schedule.game.home : row.pick === 'AWAY' ? schedule.game.away : null;
-      basis = 'sha256:' + values['exploration-digest'] + '#/desks/' + exploration.desks.indexOf(row);
-      missingInput = row.awayValue === null || row.homeValue === null ? 'PREGAME_CHART_' + feature : 'TIED_FEATURE';
-    }
-    if (![schedule.game.away, schedule.game.home].includes(pick)) pick = null;
+  const desks = Object.fromEntries(exploration.desks.map((row, i) => {
+    const { id, feature, formulaVersion, direction, hypothesis, awayValue, homeValue } = row;
+    const pick = row.pick === 'HOME' ? schedule.game.home : row.pick === 'AWAY' ? schedule.game.away : null;
+    const missingInput = awayValue === null || homeValue === null ? 'MISSING_PREGAME_VALUE' : 'TIED_FEATURE';
+    const basis = 'sha256:' + values['exploration-digest'] + '#/desks/' + i;
+    const evidence = { feature, formulaVersion, direction, hypothesis, awayValue, homeValue,
+      source: exploration.source, initialDigest: exploration.initialDigest, researchLockedAt: exploration.filedAt };
     const agreesWithWorld = canLock && pick && worldDirection ? pick === worldDirection : null;
     return [id, {
-      explanation: explainDesk(id, pick, evidence, missingInput, agreesWithWorld),
-      evidence, missingInput: pick ? null : missingInput,
+      explanation: pick ? `${pick} has the ${direction} value for ${feature}. ${hypothesis}`
+        : `Abstain on ${feature}. ${missingInput === 'TIED_FEATURE' ? 'The values are tied.' : 'A pregame value is missing.'}`,
+      researchSide: row.pick, researchPick: pick, evidence, missingInput: pick ? null : missingInput,
       publishedPrediction: canLock ? {
         worldResultRef: 'sha256:' + resultDigest, worldResultVersion: resultDigest,
-        worldCompletedAt: world.completedAt, worldDirection, feature, basis,
+        worldCompletedAt: world.completedAt, worldDirection, feature, formulaVersion, basis,
         stance: pick ? 'PICK' : 'ABSTAIN',
         agreesWithWorld,
         missingInput: pick ? null : missingInput,
@@ -195,7 +139,7 @@ function writeReadback(values) {
     }];
   }));
   const payload = {
-    schema: 'mosport-b/desk-world-readback@1', distributionEligibility: 'INTERNAL',
+    schema: 'mosport-b/desk-world-readback@2', distributionEligibility: 'INTERNAL',
     publiclyEligible: false, publicationEligible: false,
     nbaGameId: world.nbaGameId, espnGameId: world.espnGameId, tipoffAt: world.tipoffAt,
     targetSource: fallback ? 'B_SCHEDULE_ESPN' : 'A_HANDOFF',
@@ -206,7 +150,7 @@ function writeReadback(values) {
       missingReason: issued ? null : world.status === 'COMPUTED' ? world.runTiming : world.status,
       inputVersion: world.inputsManifestSha256, resultVersion: resultDigest, completedAt: world.completedAt
     },
-    recordedAt: lockedAt,
+    explorationDigest: values['exploration-digest'], recordedAt: lockedAt,
     founderGap: 'World×desk combination rule',
     desks
   };
