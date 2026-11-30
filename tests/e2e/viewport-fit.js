@@ -50,6 +50,9 @@ const ROUTES = [
   ['game', 'reader-v3.html?game=' + GAME],
   ['daily', 'daily.html'],
   ['review', 'review.html?game=' + GAME],
+  // #76: the Review index and the Schedule view (date picker first, no cover).
+  ['review-index', 'review.html'],
+  ['schedule-view', 'reader-v3.html?view=schedule'],
   ['match', 'match.html?game=' + GAME],
   ['schedule', 'schedule.html']
 ];
@@ -140,6 +143,10 @@ let BASE = '';
           ok(m.overflow <= 1 && m.maxRight <= m.innerWidth + 1, id + ' horizontal overflow ' + m.overflow + ' / ' + m.maxRight);
           ok(m.shrink >= -0.01, id + ' text shrunk below min(design, 14 px): ' + m.shrink.toFixed(2) + ' ' + m.shrinkSel);
           if (!LEGACY.has(name)) ok(m.minText >= 14 - 0.01, id + ' smallest text ' + m.minText.toFixed(2) + ' ' + m.minSel);
+          // #76: a score strip whose cards overflow shows its fade and › button.
+          const strip = await page.evaluate(() => { const r = document.querySelector('.rail-inner'); const b = document.querySelector('.rail-more');
+            return r ? { over: r.scrollWidth - r.clientWidth > 4, fade: r.parentElement.classList.contains('has-more'), button: !!b && !b.hidden && b.getBoundingClientRect().width > 0 } : null; });
+          if (strip && strip.over) ok(strip.fade && strip.button, id + ' score strip overflow hint ' + JSON.stringify(strip));
           if (m.active) {
             ok(m.box >= fit.MIN_BOX - 1, id + ' layout box ' + m.box);
             if (name === 'home') {
