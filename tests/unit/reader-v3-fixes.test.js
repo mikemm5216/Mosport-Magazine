@@ -16,9 +16,9 @@ test('zh period labels and GB-free wording; en keeps Q/OT', () => {
   assert.deepEqual([0, 3, 4, 5].map(i => F.periodLabel(i, 'en')), ['Q1', 'Q4', 'OT', 'OT2']);
 });
 
-test('3PT line reads as makes/attempts with its percentage, never as a W-L record', () => {
-  assert.equal(F.threeLine([19, 35], 'en'), '3PT 19/35 (54%)');
-  assert.equal(F.threeLine([19, 35], 'zh'), '三分 19/35（54%）');
+test('3PT line reads as makes/attempts', () => {
+  assert.equal(F.threeLine([19, 35], 'en'), '3PT 19/35');
+  assert.equal(F.threeLine([19, 35], 'zh'), '三分 19/35');
   assert.doesNotMatch(F.threeLine([19, 35], 'en'), /\(19[–-]35\)/);
 });
 
@@ -103,7 +103,7 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       assert.match(await page.locator('#side-numbers ~ ul').innerText(), /3PT \d+\/\d+ \(\d+%\)/);
       // The 3PT row states its percentage once (no second big figure).
       const threeRow = page.locator('#side-numbers ~ ul li', { hasText: '3PT' });
-      assert.equal((await threeRow.innerText()).match(/\d+%/g).length, 1);
+      assert.doesNotMatch(await threeRow.innerText(), /[%％]/);
       assert.equal(await threeRow.locator('b').count(), 0);
       assert.doesNotMatch(await page.locator('#side-numbers ~ ul').innerText(), /\(\d+–\d+\)/);
       await page.goto(base + 'index.html?lang=zh&theme=' + theme + '&date=' + DAY);
@@ -213,7 +213,7 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
         body: JSON.stringify({ schema: 'mosport-media/daily-index@1', latest: null, days: [] }) }));
       await page.goto(base + 'daily.html?lang=en&theme=' + theme);
       await page.locator('.daily .empty').waitFor();
-      assert.equal(await page.locator('.daily .empty').innerText(), 'No daily report has been published yet.');
+      assert.equal(await page.locator('.daily .empty').innerText(), 'The next daily report is pending.');
       assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), ['Today', 'Schedule', 'Review']);
       await page.unroute('**/data/daily/index.json');
       await page.goto(base + 'index.html?lang=en&theme=' + theme);

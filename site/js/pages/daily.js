@@ -34,6 +34,32 @@
   }
   var count = function (n) { return typeof n === 'number' && Number.isInteger(n) && n >= 0; };
 
+  var easternDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+  function editionPending(latest, now) {
+    var previous = new Date(easternDay.format(now) + 'T12:00:00Z');
+    previous.setUTCDate(previous.getUTCDate() - 1);
+    return !latest || latest < previous.toISOString().slice(0, 10);
+  }
+
+  function partialCoverage(config, leagueDay, finals) {
+    // The NBA's published 2026–27 schedule does not enumerate the full Cup slate.
+    if (!config?.seasonEditions?.length || (leagueDay >= '2026-12-04' && leagueDay <= '2026-12-11')) return null;
+    var scheduled = new Set([...(config.editions || []), ...config.seasonEditions]
+      .filter(g => easternDay.format(new Date(g.tipoff)) === leagueDay).map(g => g.id));
+    var included = new Set(finals.map(g => g.nbaGameId));
+    if (included.size >= scheduled.size || [...included].some(id => !scheduled.has(id))) return null;
+    return { included: included.size, scheduled: scheduled.size };
+  }
+
+  function pending(c) {
+    return tr(c, 'The next daily report is pending.', '下一期日報尚待發布。');
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { editionPending, partialCoverage };
+    return;
+  }
+
   function strip(c, finals) {
     if (!finals.length) return '';
     return c.scoreStrip(tr(c, 'Final scores', '終場比分'), finals.map(function (g) {
@@ -57,15 +83,19 @@
       return '<a href="' + c.esc(link(c, { date: d })) + '"' + (d === day ? ' aria-current="page"' : '') + '>' + c.esc(c.dateLabel(d)) + '</a>';
     }).join('') + '</nav>';
   }
-  function body(c, idx, report) {
+  function body(c, idx, report, awaitingEdition) {
     var finals = report.finals.filter(function (g) { return count(g.awayScore) && count(g.homeScore); });
     var etDay = c.dateLabel(report.leagueDay);
+    var coverage = partialCoverage(root.MOSPORT_CONFIG, report.leagueDay, finals);
     return '<main class="daily-v3"><section class="board"><div class="daily">' + days(c, idx, report.leagueDay) +
       '<header class="daily-head"><p class="issue">' + tr(c, 'DAILY REPORT', '每日日報') + ' · ' + c.esc(tr(c, 'ET ', '美東 ') + etDay) + '</p>' +
       '<h1>' + tr(c, 'Daily report', '日報') + ' · ' + c.esc(etDay) + '</h1>' +
       '<p class="lede">' + tr(c, 'Official NBA finals for ' + c.esc(etDay) + ' (ET), plus the next slate. Facts only.',
         '美東 ' + c.esc(etDay) + ' 的 NBA 官方終場比分，以及下一個比賽日的賽程。只列事實。') + '</p></header>' +
-      '<h2>' + tr(c, 'Official finals', '官方終場') + '</h2><ul>' + finals.map(function (g) {
+      (awaitingEdition ? '<p class="empty" role="status">' + pending(c) + '</p>' : '') +
+      '<h2>' + tr(c, 'Official finals', '官方終場') + '</h2>' +
+      (coverage ? '<p class="lede">' + tr(c, coverage.included + '/' + coverage.scheduled + ' games included',
+        '已收錄 ' + coverage.included + '／' + coverage.scheduled + ' 場') + '</p>' : '') + '<ul>' + finals.map(function (g) {
         return '<li><a href="' + c.esc(matchHref(c, g)) + '">' + full(c, g.away) + ' @ ' + full(c, g.home) + '</a>' +
           '<span class="score">' + g.awayScore + '–' + g.homeScore + '</span></li>';
       }).join('') + '</ul>' +
@@ -97,22 +127,23 @@
         return nav + '<main class="daily-v3"><section class="board"><div class="daily"><h1>' + tr(c, 'Daily report', '日報') + '</h1><p class="empty">' + text + '</p></div></section></main>' + footer(c, null);
       }
       fetchJson('data/daily/index.json').then(function (idx) {
-        var day = wanted && /^\d{4}-\d{2}-\d{2}$/.test(wanted) ? wanted : idx.latest;
+        var explicitDay = wanted && /^\d{4}-\d{2}-\d{2}$/.test(wanted);
+        var day = explicitDay ? wanted : idx.latest;
         if (!Array.isArray(idx.days) || !idx.days.length) {
           // Nothing published: Daily leaves its own nav too, matching every other page.
           nav = c.readerNav('daily', { noDaily: true });
-          done(empty(tr(c, 'No daily report has been published yet.', '目前還沒有發布日報。')));
+          done(empty(pending(c)));
           return;
         }
         if (!day || idx.days.indexOf(day) < 0) {
-          done(empty(tr(c, 'No daily report for this date.', '這一天沒有日報。') +
+          done(empty(tr(c, 'No daily report has been published for this date.', '這天的日報尚未發布。') +
             (idx.latest ? ' <a href="' + c.esc(link(c, { date: idx.latest })) + '">' + tr(c, 'Latest report', '最新日報') + ' →</a>' : '')));
           return;
         }
         return fetchJson('data/daily/' + day + '.json').then(function (report) {
           if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== day || !Array.isArray(report.finals) || !Array.isArray(report.slate))
             throw new Error('SCHEMA');
-          done(nav + strip(c, report.finals) + body(c, idx, report) + footer(c, report));
+          done(nav + strip(c, report.finals) + body(c, idx, report, !explicitDay && editionPending(day, new Date())) + footer(c, report));
         });
       }).catch(function () {
         done(empty(tr(c, 'The daily report could not be loaded.', '日報暫時無法載入。')));
