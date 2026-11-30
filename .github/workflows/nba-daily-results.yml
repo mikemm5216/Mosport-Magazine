@@ -171,8 +171,10 @@ jobs:
           set -e
           echo "code=$code" >> "$GITHUB_OUTPUT"
           # Fingerprint the report now (before npm ci), so the alert job only uses an untouched report.
-          if [ -f "$RUNNER_TEMP/out/report.json" ]; then echo "report_digest=$(sha256sum "$RUNNER_TEMP/out/report.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"; fi
-          node scripts/nba-daily-results-report.js summary "$RUNNER_TEMP/out/report.json" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUNNER_TEMP/out/report.json" ]; then
+            echo "report_digest=$(sha256sum "$RUNNER_TEMP/out/report.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+            node scripts/nba-daily-results-report.js summary "$RUNNER_TEMP/out/report.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
           # 0 = all clear, 3 = some games blocked (verified games are still written), anything else = hard failure
           if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
           if [ "$DRY" = true ]; then exit "$code"; fi   # a dry run with blocked games is red, writes nothing
@@ -443,7 +445,7 @@ jobs:
           if [ -z "$issue" ]; then
             gh issue create --title "$ALERT_TITLE" --body-file "$body"
           else
-            seen=$(gh issue view "$issue" --comments --json body,comments --jq '[.body] + [.comments[].body] | join("\n")')
+            seen=$(gh issue view "$issue" --json body,comments --jq '[.body] + [.comments[].body] | join("\n")')
             if ! grep -qF "$key" <<< "$seen"; then gh issue comment "$issue" --body-file "$body"; fi
           fi
           # Blocked games and failures stay visible as a red run.

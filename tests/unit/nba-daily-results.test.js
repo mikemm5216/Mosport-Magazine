@@ -186,9 +186,12 @@ test('the box read must strictly follow the listing read', async () => {
 test('a bot branch pin file is accepted only as append-only pin lines in the exact written form', async () => {
   const dir = scratchSite();
   const pinsPath = path.join(dir, 'js/data/result-pins.js');
-  const base = fs.readFileSync(pinsPath, 'utf8');
+  const base = fs.readFileSync(pinsPath, 'utf8').replace('var pregamePins = Object.freeze({',
+    "var pregamePins = Object.freeze({\n    '" + ID + "': '" + 'a'.repeat(64) + "',");
+  fs.writeFileSync(pinsPath, base);
   await capturePregame(dir);
-  D.apply(await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') }));
+  const report = await R(DAY, { fetchImpl: world(), now: clock('2026-11-29T02:00:00Z') });
+  D.apply(report);
   const written = fs.readFileSync(pinsPath, 'utf8');
   assert.deepEqual(D.checkPinsAppendOnly(base, written), [ID]);
   assert.deepEqual(D.checkPinsAppendOnly(base, base), []);
@@ -198,6 +201,25 @@ test('a bot branch pin file is accepted only as append-only pin lines in the exa
   assert.throws(() => D.checkPinsAppendOnly(base, edited), /PIN_FILE_NOT_APPEND_ONLY/);
   const prefixed = '/* x */ ' + written;
   assert.throws(() => D.checkPinsAppendOnly(base, prefixed), /PIN_FILE_NOT_APPEND_ONLY/);
+
+  const close = '\n  });\n  if (typeof module';
+  const at = base.indexOf(close);
+  const addition = written.slice(at, written.indexOf(close));
+  const duplicate = written.slice(0, at) + addition + addition + written.slice(written.indexOf(close));
+  assert.throws(() => D.checkPinsAppendOnly(written, duplicate), /PIN_FILE_NOT_APPEND_ONLY/);
+  assert.throws(() => D.checkPinsAppendOnly(base, duplicate), /PIN_FILE_NOT_APPEND_ONLY/);
+
+  const resultPath = path.join(dir, 'data/results', ID + '.json');
+  fs.unlinkSync(resultPath);
+  for (const badPins of [written, base.replace(close, ''), base + close]) {
+    fs.writeFileSync(pinsPath, badPins);
+    assert.throws(() => D.apply(report), /PIN_FILE_LAYOUT_CHANGED/);
+    assert.equal(fs.existsSync(resultPath), false);
+    assert.equal(fs.readFileSync(pinsPath, 'utf8'), badPins);
+  }
+  for (const badBase of [base.replace(close, ''), base + close]) {
+    assert.throws(() => D.checkPinsAppendOnly(badBase, written), /PIN_FILE_LAYOUT_CHANGED/);
+  }
 });
 
 test('a result carried by a resumed bot branch is re-verified and a tampered one is refused', async () => {

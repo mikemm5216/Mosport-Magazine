@@ -476,16 +476,24 @@ function writeNew(rel, value) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, JSON.stringify(value, null, 2) + '\n', { flag: 'wx' });
 }
-function addPin(id, pin, day) {
-  const p = path.join(siteRoot, 'js/data/result-pins.js');
-  const src = fs.readFileSync(p, 'utf8');
+const pinPath = 'js/data/result-pins.js';
+function resultPinBounds(src) {
+  const open = '\n  var pins = Object.freeze({';
   const close = '\n  });\n  if (typeof module';
+  const start = src.indexOf(open);
   const at = src.indexOf(close);
-  if (at < 0 || src.indexOf(close, at + 1) >= 0 || src.includes("'" + id + "'")) throw new Blocked('PIN_FILE_LAYOUT_CHANGED');
+  if (start < 0 || at < start + open.length ||
+      src.indexOf(open, start + 1) >= 0 || src.indexOf(close, at + 1) >= 0)
+    throw new Blocked('PIN_FILE_LAYOUT_CHANGED');
+  return { at, entries: src.slice(start + open.length, at) };
+}
+function appendResultPin(src, id, pin, day) {
+  const { at, entries } = resultPinBounds(src);
+  if (entries.includes("'" + id + "'")) throw new Blocked('PIN_FILE_LAYOUT_CHANGED');
   const line = '\n    /* Automated two-source verification (scripts/nba-daily-results.js), league day ' + day + ': ' +
     'NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */\n' +
     "    '" + id + "': Object.freeze({ digest: '" + pin.digest + "', receiptRef: '" + pin.receiptRef + "' })";
-  fs.writeFileSync(p, src.slice(0, at) + ',' + line + src.slice(at));
+  return src.slice(0, at) + ',' + line + src.slice(at);
 }
 function addBox(id, box) {
   const p = path.join(siteRoot, 'data/nba-game-boxes.json');
@@ -495,14 +503,12 @@ function addBox(id, box) {
   fs.writeFileSync(p, JSON.stringify(boxes, null, 2) + '\n');
 }
 /* A bot branch's result-pins.js is JavaScript, so before any of its content is executed it must be
-   proven to be its merge-base text plus only pin lines in exactly the form addPin() writes. */
+   proven to be its merge-base text plus only pin lines in exactly the form appendResultPin() writes. */
 const PIN_BLOCK = /^(?:,\n    \/\* Automated two-source verification \(scripts\/nba-daily-results\.js\), league day \d{4}-\d{2}-\d{2}: NBA OFFICIAL_FINAL_VERIFIED \+ ESPN SCORE_MATCH\. \*\/\n    '(\d{10})': Object\.freeze\(\{ digest: '[0-9a-f]{64}', receiptRef: 'MAG-AUTO-(\d{10})-R1' \}\))+$/;
 const PIN_ITEM = /'(\d{10})': Object\.freeze\(\{ digest: '[0-9a-f]{64}', receiptRef: 'MAG-AUTO-(\d{10})-R1' \}\)/g;
 function checkPinsAppendOnly(baseText, branchText) {
   if (baseText === branchText) return [];
-  const close = '\n  });\n  if (typeof module';
-  const at = baseText.indexOf(close);
-  if (at < 0 || baseText.indexOf(close, at + 1) >= 0) throw new Blocked('PIN_FILE_LAYOUT_CHANGED');
+  const { at, entries } = resultPinBounds(baseText);
   const head = baseText.slice(0, at), tail = baseText.slice(at);
   if (!branchText.startsWith(head) || !branchText.endsWith(tail) || branchText.length <= baseText.length)
     throw new Blocked('PIN_FILE_NOT_APPEND_ONLY');
@@ -510,7 +516,7 @@ function checkPinsAppendOnly(baseText, branchText) {
   if (!PIN_BLOCK.test(added)) throw new Blocked('PIN_FILE_NOT_APPEND_ONLY');
   const ids = [];
   for (const m of added.matchAll(PIN_ITEM)) {
-    if (m[1] !== m[2] || ids.includes(m[1]) || head.includes("'" + m[1] + "'")) throw new Blocked('PIN_FILE_NOT_APPEND_ONLY');
+    if (m[1] !== m[2] || ids.includes(m[1]) || entries.includes("'" + m[1] + "'")) throw new Blocked('PIN_FILE_NOT_APPEND_ONLY');
     ids.push(m[1]);
   }
   return ids;
@@ -518,7 +524,6 @@ function checkPinsAppendOnly(baseText, branchText) {
 
 const PREGAME_PIN_MAP = /(  var pregamePins = Object\.freeze\(\{)([\s\S]*?)(\n  \}\);)/;
 const PREGAME_PIN_ITEM = /'([0-9]{10})': '([0-9a-f]{64})'/g;
-const pinPath = 'js/data/result-pins.js';
 
 function pregamePinMap(text) {
   const match = PREGAME_PIN_MAP.exec(text);
@@ -584,8 +589,10 @@ function apply(report, now = () => new Date().toISOString()) {
       const rel = analysisPath(row.gameId);
       const previous = row.write.analysis && readJson(rel);
       if (previous) A.assertAnalysisAppend(previous, row.write.analysis);
+      const targetPins = path.join(siteRoot, pinPath);
+      const nextPins = appendResultPin(fs.readFileSync(targetPins, 'utf8'), row.gameId, row.write.pin, report.day);
       writeNew('data/results/' + row.gameId + '.json', row.write.result);
-      addPin(row.gameId, row.write.pin, report.day);
+      fs.writeFileSync(targetPins, nextPins);
       addBox(row.gameId, row.write.gameBox);
       written.push('data/results/' + row.gameId + '.json');
       if (row.write.analysis) {
