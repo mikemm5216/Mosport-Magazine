@@ -112,10 +112,11 @@ curl -sS "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh
 
 ## 6. Dedupe, corrections, and receipts
 
-- The ET league-day marker and the latest account-scoped receipt prevent duplicate posts. The report content hash covers the copy, finals, slate, and published JPEG. A new generation timestamp or receipt reference alone does not create a correction.
+- The ET league-day marker and the latest account-scoped receipt prevent duplicate posts. The report content hash covers the post text and the card’s input facts (ET date, teams, final scores, and slate tipoffs). Re-rendering the JPEG with identical facts keeps the same correction hash. The JPEG digest is still verified separately before publishing.
 - A changed hash can publish a correction on the same league day. When the existing post predates content hashes or the cache is missing, an operator can dispatch `step=social` with the ET `date`, `correction=true` and `dry_run=false` after checking the corrected report is live. The flag can also send one correction for an unchanged revision. It cannot bypass account verification, the live-page check, or dedupe. A new report with no prior post publishes normally.
 - A correction is a new post headed `Correction [revision] · MOSPORT daily report · YYYY-MM-DD`. A retry of the latest correction for the same revision is deduped using its marker or receipt. If the platform timeline is unavailable when the job needs it to dedupe, that platform skips publishing and the job reports a failure. If the marker pushes copy over the platform limit, the correction links directly to the updated report.
 - The job reads a newly published post by ID and records the platform, account ID and handle, post ID, permalink, platform timestamp, and landing URL. Threads and Instagram supply the actual permalink. If readback fails, the job reports `PUBLISHED_READBACK_PENDING` and preserves the acknowledged ID. Use that ID for follow-up. A rerun with the receipt retries readback before considering a new post. Workflow logs and the Actions cache hold the receipts. Cache recovery is best effort.
+- `SOCIAL_RECEIPTS_INVALID` stops publishing for the affected run and prevents the restored file from being saved again. To recover, the controller deletes the `mosport-social-receipts-v2-*` caches in GitHub Actions and reruns the social step. If the job restored a legacy `mosport-x-receipts-v1-*` cache, delete the corrupt legacy entry too. The rerun checks platform timelines for same-day posts.
 
 ## 7. First live post
 

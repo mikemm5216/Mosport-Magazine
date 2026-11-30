@@ -180,10 +180,19 @@ async function publishInstagram(fetchImpl, creds, caption, imageUrl) {
   return String(pub.id);
 }
 
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function readReceipts(file) {
   if (!file || !fs.existsSync(file)) return { days: {} };
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!data?.days || typeof data.days !== 'object' || Array.isArray(data.days)) {
+  if (!isRecord(data?.days) || Object.values(data.days).some(day =>
+    !isRecord(day) || ('accounts' in day &&
+      (!isRecord(day.accounts) || Object.values(day.accounts).some(receipt =>
+        !isRecord(receipt) || typeof receipt.id !== 'string' || !receipt.id
+      )))
+  )) {
     throw new Error('SOCIAL_RECEIPTS_INVALID');
   }
   return data;
@@ -419,8 +428,9 @@ async function productionLive(fetchImpl, leagueDay, expectedSha) {
     return { live: false, reason: 'IMAGE_SHA_MISMATCH', jsonUrl, imgUrl, report };
   const landingUrl = 'https://www.mosport.app/daily.html?date=' + leagueDay;
   const contentHash = createHash('sha256').update(JSON.stringify([
-    report.copy, (report.finals || []).map(({ receiptRef, ...game }) => game),
-    report.slate, imgSha
+    report.leagueDay, report.copy.threads, report.copy.instagram, report.copy.x,
+    (report.finals || []).map(({ away, home, awayScore, homeScore }) => [away, home, awayScore, homeScore]),
+    (report.slate || []).map(({ away, home, tipoff }) => [away, home, tipoff])
   ])).digest('hex');
   return { live: true, report, jsonUrl, imgUrl, sha, landingUrl, contentHash };
 }
@@ -453,9 +463,16 @@ async function run(opts) {
     };
     return out;
   }
-  await verifyAccounts(fetchImpl, sec, out);
   const file = env.SOCIAL_POST_RECEIPTS_FILE || env.X_POST_RECEIPTS_FILE;
-  const cache = readReceipts(file);
+  let cache;
+  try {
+    cache = readReceipts(file);
+  } catch {
+    out.reason = 'SOCIAL_RECEIPTS_INVALID';
+    throw Object.assign(new Error(out.reason), { result: out });
+  }
+  out.receiptsValid = true;
+  await verifyAccounts(fetchImpl, sec, out);
   const platforms = [
     ['threads', sec.threadsReady, sec.threads, report.copy.threads,
       text => publishThreads(fetchImpl, sec.threads, text)],
@@ -493,7 +510,6 @@ async function main(argv = process.argv.slice(2)) {
     args: argv,
     options: {
       date: { type: 'string' },
-      scheduled: { type: 'boolean' },
       'expiry-summary': { type: 'boolean' },
       correction: { type: 'boolean' },
       'dry-run': { type: 'boolean', default: false },

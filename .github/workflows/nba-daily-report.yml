@@ -514,11 +514,12 @@ jobs:
           echo "failed=true" >> "$GITHUB_OUTPUT"
           exit $rc
 
-      - name: Check for social post receipts
+      - name: Check for validated social post receipts
         id: receipts
         if: always()
         run: |
-          if [ -s "$RUNNER_TEMP/x-receipts.json" ]; then
+          if [ -s "$RUNNER_TEMP/x-receipts.json" ] &&
+            node -e 'try { process.exit(require(process.argv[1]).receiptsValid === true ? 0 : 1) } catch { process.exit(1) }' "$RUNNER_TEMP/social.json"; then
             echo 'present=true' >> "$GITHUB_OUTPUT"
           fi
 

@@ -56,7 +56,7 @@ That page also lists (prices are **subject to change**; the Developer Console is
 
 This daily post **includes a URL**, so the official table's “Post: Create (with URL)” line is the relevant write charge if it still applies when you enable the app. Whether a legacy Free or Basic plan is still attached to the @Mosportapp developer account is **UNKNOWN** from here — check the Developer Console. There is no claim in this runbook that posting is free.
 
-Pay-per-use requires credits purchased in the Developer Console. If the credit balance is zero, posting will fail until credits are added. Credit purchases and paid API use require a separate Founder L2 decision. Credit balance and spend authorization are **UNKNOWN**.
+Pay-per-use requires credits purchased in the Developer Console. If the credit balance is zero, posting will fail until credits are added. Credit purchases and paid API use require a separate Founder L2 decision. Credit balance and spend authorization are **UNKNOWN**. The workflow also depends on paid reads for account verification, timeline dedupe before a new write, and post readback. An unavailable timeline blocks the new post. An unavailable post readback leaves its acknowledged ID pending confirmation.
 
 ## 3. How posting and dedupe work
 

@@ -247,7 +247,7 @@ test('falls back to a receipt file when X timeline reads are unavailable', async
       throw new Error('unexpected ' + u);
     };
     const out = await S.run({
-      leagueDay: '2026-11-29', fetch: fetchImpl, scheduled: true,
+      leagueDay: '2026-11-29', fetch: fetchImpl,
       env: { ...xEnv, X_POST_RECEIPTS_FILE: file }
     });
     assert.equal(out.x.state, 'ALREADY_POSTED');
@@ -258,7 +258,7 @@ test('falls back to a receipt file when X timeline reads are unavailable', async
       '2026-11-29': { id: 'old', permalink: 'https://x.com/Mosport/status/old' }
     } }));
     await assert.rejects(S.run({
-      leagueDay: '2026-11-29', fetch: fetchImpl, scheduled: true,
+      leagueDay: '2026-11-29', fetch: fetchImpl,
       env: { ...xEnv, X_POST_RECEIPTS_FILE: file }
     }), err => {
       assert.match(err.result.x.error, /X_DEDUPE_UNAVAILABLE: TIMELINE_SHOULD_NOT_RUN/);
@@ -322,7 +322,7 @@ test('redact strips OAuth Authorization headers', () => {
   assert.match(s, /Authorization: OAuth REDACTED/);
 });
 
-test('scheduled X refuses to POST when a timeline failure leaves deduplication unverified', async () => {
+test('X refuses to POST when a timeline failure leaves deduplication unverified', async () => {
   const calls = [];
   const fetchImpl = async (url, opts = {}) => {
     const u = String(url);
@@ -337,7 +337,7 @@ test('scheduled X refuses to POST when a timeline failure leaves deduplication u
     throw new Error('UNEXPECTED_CALL');
   };
   await assert.rejects(S.run({
-    leagueDay: '2026-11-29', fetch: fetchImpl, scheduled: true, env: xEnv
+    leagueDay: '2026-11-29', fetch: fetchImpl, env: xEnv
   }), err => {
     assert.equal(err.result.x.state, 'FAILED');
     assert.match(err.result.x.error, /X_DEDUPE_UNAVAILABLE: X_HTTP_403/);
@@ -422,10 +422,11 @@ function xCorrectionFixture(t) {
   const posts = [];
   let readbackError = false;
   let current = report;
+  let image = jpegBuf;
   const fetch = async (url, opts) => {
     const { pathname, searchParams } = new URL(url);
     if (url.endsWith('.json')) return jsonRes(current);
-    if (url.endsWith('-ig.jpg')) return bufRes(jpegBuf);
+    if (url.endsWith('-ig.jpg')) return bufRes(image);
     const identity = verifiedIdentity(url, opts);
     if (identity) return identity;
     if (pathname === '/2/users/' + S.X_USER_ID + '/tweets') return jsonRes({ data: posts });
@@ -445,6 +446,7 @@ function xCorrectionFixture(t) {
   return {
     file, posts,
     setReport(value) { current = value; },
+    setImage(value) { image = value; },
     failReadback(value) { readbackError = value; },
     run: (opts = {}) => S.run({
       leagueDay: report.leagueDay, fetch, env: { ...xEnv, SOCIAL_POST_RECEIPTS_FILE: file }, ...opts
@@ -476,6 +478,45 @@ test('dedupes stable reports and posts same-day corrections by content hash or m
   assert.equal((await manual.run({ correction: true })).x.state, 'CORRECTION_PUBLISHED');
   assert.equal((await manual.run({ correction: true })).x.state, 'ALREADY_POSTED');
   assert.equal(manual.posts.length, 2);
+});
+
+test('dedupes a rerender with identical facts and detects changes to card inputs', async t => {
+  const fx = xCorrectionFixture(t);
+  const finals = [{ away: 'MIA', home: 'CLE', awayScore: 112, homeScore: 108 }];
+  fx.setReport({ ...report, finals });
+  assert.equal((await fx.run()).x.state, 'PUBLISHED');
+
+  const rerendered = Buffer.concat([jpegBuf, Buffer.from([0x07])]);
+  fx.setImage(rerendered);
+  const card = { ...report.card, sha256: crypto.createHash('sha256').update(rerendered).digest('hex') };
+  fx.setReport({ ...report, finals, card });
+  assert.equal((await fx.run()).x.state, 'ALREADY_POSTED');
+  assert.equal(fx.posts.length, 1);
+
+  fx.setReport({ ...report, card, finals: [{ ...finals[0], homeScore: 109 }] });
+  assert.equal((await fx.run()).x.state, 'CORRECTION_PUBLISHED');
+  assert.equal(fx.posts.length, 2);
+});
+
+test('fails safely on a corrupt cache, marks it ineligible for save and dedupes after recovery', async t => {
+  const fx = xCorrectionFixture(t);
+  assert.equal((await fx.run()).x.state, 'PUBLISHED');
+  for (const corrupt of ['{', '{"days":{"2026-11-29":{"accounts":[]}}}']) {
+    fs.writeFileSync(fx.file, corrupt);
+    await assert.rejects(fx.run({ correction: true }), err => {
+      assert.equal(err.result.reason, 'SOCIAL_RECEIPTS_INVALID');
+      assert.notEqual(err.result.receiptsValid, true);
+      return true;
+    });
+    assert.equal(fs.readFileSync(fx.file, 'utf8'), corrupt);
+    assert.equal(fx.posts.length, 1);
+  }
+
+  fs.rmSync(fx.file);
+  const recovered = await fx.run();
+  assert.equal(recovered.receiptsValid, true);
+  assert.equal(recovered.x.state, 'ALREADY_POSTED');
+  assert.equal(fx.posts.length, 1);
 });
 
 test('retains acknowledged post ID and retries readback without publishing again', async t => {
