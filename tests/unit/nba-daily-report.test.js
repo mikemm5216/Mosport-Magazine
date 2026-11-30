@@ -1,27 +1,25 @@
 'use strict';
-const { describe, it, before, after, test } = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const C = require('../../site/js/contracts/contracts.js');
 const R = require('../../scripts/nba-daily-report.js');
 
 const root = path.resolve(__dirname, '../..');
 const NOW = '2026-11-30T08:30:00Z'; // 16:30 Taipei, 03:30 ET on 2026-11-30
+const FINAL_GAME = ['0022600305', 'MIA', 'CLE', '2026-11-29T20:30:00Z'];
 
-function copySite(tmp) {
+function fixtureSite(tmp, games) {
   const site = path.join(tmp, 'site');
-  fs.cpSync(path.join(root, 'site'), site, { recursive: true });
-  // The daily workflow makes the frozen data read-only before tests (chmod -R a-w) and cpSync keeps
-  // modes, so make only this scratch copy writable; the repository files stay read-only.
-  (function writable(p) {
-    const st = fs.lstatSync(p);
-    if (st.isSymbolicLink()) return;
-    fs.chmodSync(p, st.mode | 0o200);
-    if (st.isDirectory()) for (const name of fs.readdirSync(p)) writable(path.join(p, name));
-  })(site);
+  // Keep the real team registry, but start with only fixture inputs and an empty report index.
+  for (const dir of ['js/data', 'data/schedules', 'data/results']) {
+    fs.mkdirSync(path.join(site, dir), { recursive: true });
+  }
+  fs.copyFileSync(path.join(root, 'site/js/teams.nba.js'), path.join(site, 'js/teams.nba.js'));
+  const catalog = { schema: 'mosport-b/nba-season-catalog@1', games };
+  fs.writeFileSync(path.join(site, 'data/nba-season-2026-27.json'), JSON.stringify(catalog) + '\n');
   return site;
 }
 
@@ -75,34 +73,24 @@ function fixtureGame(site, id, away, home, tipoff, awayScore, homeScore) {
   return pin;
 }
 
-function writePins(site, extra) {
-  const pins = { ...require(path.join(root, 'site/js/data/result-pins.js')), ...extra };
+function writePins(site, pins) {
   const lines = Object.entries(pins).map(([id, p]) =>
     "    '" + id + "': Object.freeze({ digest: '" + p.digest + "', receiptRef: '" + p.receiptRef + "' })"
   );
   fs.writeFileSync(path.join(site, 'js/data/result-pins.js'),
     "(function (root) {\n  'use strict';\n  var pins = Object.freeze({\n" +
     lines.join(',\n') + "\n  });\n  if (typeof module !== 'undefined' && module.exports) module.exports = pins;\n  else root.MOSPORT_RESULT_PINS = pins;\n})(typeof window !== 'undefined' ? window : globalThis);\n");
-  delete require.cache[require.resolve(path.join(site, 'js/data/result-pins.js'))];
 }
 
 test('a fixture with games but no MAG-AUTO pins skips without reading live results', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-empty-'));
   try {
-    const site = copySite(tmp);
-    const catalog = {
-      schema: 'mosport-b/nba-season-catalog@1',
-      games: [
-        ['0022699001', 'BOS', 'NYK', '2026-01-15T17:00:00Z'],
-        ['0022699002', 'MIA', 'CHI', '2026-01-16T17:00:00Z'],
-        ['0022699003', 'LAL', 'GSW', '2026-01-16T20:00:00Z']
-      ]
-    };
-    fs.writeFileSync(path.join(site, 'data/nba-season-2026-27.json'), JSON.stringify(catalog) + '\n');
-    const pinsPath = path.join(site, 'js/data/result-pins.js');
-    fs.writeFileSync(pinsPath,
-      "(function (root) {\n  'use strict';\n  var pins = Object.freeze({});\n  if (typeof module !== 'undefined' && module.exports) module.exports = pins;\n  else root.MOSPORT_RESULT_PINS = pins;\n})(typeof window !== 'undefined' ? window : globalThis);\n");
-    delete require.cache[require.resolve(pinsPath)];
+    const site = fixtureSite(tmp, [
+      ['0022699001', 'BOS', 'NYK', '2026-01-15T17:00:00Z'],
+      ['0022699002', 'MIA', 'CHI', '2026-01-16T17:00:00Z'],
+      ['0022699003', 'LAL', 'GSW', '2026-01-16T20:00:00Z']
+    ]);
+    writePins(site, {});
     R.useSiteRoot(site);
     const built = await R.buildReport({ date: '2026-01-15', now: '2026-01-16T08:30:00Z' });
     assert.equal(built.report.skip, true);
@@ -118,9 +106,9 @@ test('a fixture with games but no MAG-AUTO pins skips without reading live resul
 test('a MAG-AUTO pin on ET 11-29 produces a fact-only English report', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-'));
   try {
-    const site = copySite(tmp);
-    const pin = fixtureGame(site, '0022600305', 'MIA', 'CLE', '2026-11-29T20:30:00Z', 112, 108);
-    writePins(site, { '0022600305': pin });
+    const site = fixtureSite(tmp, [FINAL_GAME, ['0022699004', 'BOS', 'NYK', '2026-11-30T23:00:00Z']]);
+    const pin = fixtureGame(site, ...FINAL_GAME, 112, 108);
+    writePins(site, { [FINAL_GAME[0]]: pin });
     R.useSiteRoot(site);
     const built = await R.buildReport({ date: '2026-11-29', now: NOW });
     assert.equal(built.reason, 'READY');
@@ -150,15 +138,15 @@ test('a MAG-AUTO pin on ET 11-29 produces a fact-only English report', async () 
 test('existing NBA-R1 pins are not treated as MAG-AUTO finals', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-nbar1-'));
   try {
-    const site = copySite(tmp);
-    const pin = fixtureGame(site, '0022600305', 'MIA', 'CLE', '2026-11-29T20:30:00Z', 112, 108);
+    const site = fixtureSite(tmp, [FINAL_GAME]);
+    fixtureGame(site, ...FINAL_GAME, 112, 108);
     // Overwrite the MAG-AUTO receipt with a legacy NBA-R1 pin/result.
     const resultPath = path.join(site, 'data/results/0022600305.json');
     const result = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
     result.receiptRef = 'NBA-0022600305-R1';
-    const Cpins = { digest: C.sha256(C.canonical(result)), receiptRef: result.receiptRef };
+    const pin = { digest: C.sha256(C.canonical(result)), receiptRef: result.receiptRef };
     fs.writeFileSync(resultPath, JSON.stringify(result, null, 2) + '\n');
-    writePins(site, { '0022600305': Cpins });
+    writePins(site, { [FINAL_GAME[0]]: pin });
     R.useSiteRoot(site);
     const { finals, blocked } = R.qualifyingFinals('2026-11-29', NOW);
     assert.equal(finals.length, 0);
