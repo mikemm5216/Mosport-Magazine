@@ -50,8 +50,8 @@ time. Fields that are missing stay missing and their element is not rendered.
 ## 5. Acceptance (for the implementation tasks, not this document)
 
 1. No zoom toolbar at any width; no horizontal page scroll at 390–2560 px.
-   Wider than 1440 px the page is enlarged from the 1440 px composition
-   (V3-01); at 1440 px or less it reflows without scaling.
+   At 1024 px and wider the page scales from the 1440 px composition
+   (V3-01); below 1024 px it reflows without scaling.
 2. Body copy stays at least 14 px as seen at every width.
 3. Every number on screen traces to MOSPORT-A data with source and time; no
    DEMO content in production mode.
