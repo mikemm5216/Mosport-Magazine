@@ -61,7 +61,23 @@
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-28: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
     '0022600301': Object.freeze({ digest: '8fc24715aa01211104796e83539319ae2bda3ddb884406cc654a97c5b5898835', receiptRef: 'MAG-AUTO-0022600301-R1' }),
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-21: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
-    '0022600274': Object.freeze({ digest: 'e2e8aab277d50dc92db22fbd829e18a33081d65f57608473f51baeeb488f3fb5', receiptRef: 'MAG-AUTO-0022600274-R1' })
+    '0022600274': Object.freeze({ digest: 'e2e8aab277d50dc92db22fbd829e18a33081d65f57608473f51baeeb488f3fb5', receiptRef: 'MAG-AUTO-0022600274-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600305': Object.freeze({ digest: '7ee7315936adfa82f4566c86dc84312394e47988b01b1d997081bcdbf9b76636', receiptRef: 'MAG-AUTO-0022600305-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600303': Object.freeze({ digest: 'dcbe0a57bbe58e9bb1f79b90070e1688b1ad562e7ff3706b73b93a3ed8431b57', receiptRef: 'MAG-AUTO-0022600303-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600302': Object.freeze({ digest: '27130f130badf8af8fa90f8d17fb0904cc7d6104cc5d9a86c029aabd1bd25743', receiptRef: 'MAG-AUTO-0022600302-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600304': Object.freeze({ digest: 'ad6a535becf643833cf374c914057fdff00be5ff6915d6b1a9876948e5e7fe00', receiptRef: 'MAG-AUTO-0022600304-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600306': Object.freeze({ digest: 'cf49a5905c07c14330403535cc79aa2c3035d34db792a323a01ac30247830e36', receiptRef: 'MAG-AUTO-0022600306-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600307': Object.freeze({ digest: '5e3d584efc92738101f62b71f3903f7cd53feed7df5045f337db9a338dd91e27', receiptRef: 'MAG-AUTO-0022600307-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600308': Object.freeze({ digest: 'adec83a2acef1a6ff5c63abead325575e7a4e595174eb6cb66be13a5ffe24c60', receiptRef: 'MAG-AUTO-0022600308-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600309': Object.freeze({ digest: 'abae16e4d78373fe2c36c2074c91916ca116c652a98185159cdf6c066e9b4009', receiptRef: 'MAG-AUTO-0022600309-R1' })
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = pins;
   else {

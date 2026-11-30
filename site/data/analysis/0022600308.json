@@ -128,5 +128,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-11-30T02:39:11.099Z",
+    "receiptRef": "MAG-AUTO-0022600308-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600308/box-score",
+        "observedAt": "2026-11-30T02:39:11.093Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-30T02:39:08.691Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 105,
+        "home": 118,
+        "winner": "TOR"
+      },
+      "decisiveQuarter": {
+        "period": 4,
+        "away": 18,
+        "home": 31,
+        "team": "TOR",
+        "margin": 13
+      },
+      "biggestLead": {
+        "away": 12,
+        "home": 13
+      },
+      "differentials": [
+        {
+          "stat": "fastBreakPoints",
+          "away": 4,
+          "home": 19,
+          "leader": "TOR",
+          "diff": 15
+        },
+        {
+          "stat": "assists",
+          "away": 22,
+          "home": 32,
+          "leader": "TOR",
+          "diff": 10
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 56,
+          "home": 50,
+          "leader": "DEN",
+          "diff": 6
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "DEN",
+      "winner": "TOR",
+      "baseline": {
+        "pick": "TOR",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: DEN 105, TOR 118.",
+        "zh": "終場比分：DEN 105，TOR 118。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 4: DEN 18, TOR 31.",
+        "zh": "第 4 節：DEN 18，TOR 31。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: DEN 12, TOR 13.",
+        "zh": "最大領先：DEN 12，TOR 13。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "fast-break-points",
+        "en": "Fast-break points: DEN 4, TOR 19.",
+        "zh": "快攻得分：DEN 4，TOR 19。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: DEN 22, TOR 32.",
+        "zh": "助攻：DEN 22，TOR 32。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: DEN 56, TOR 50.",
+        "zh": "禁區得分：DEN 56，TOR 50。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

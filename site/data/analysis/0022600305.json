@@ -113,5 +113,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-11-30T02:39:08.701Z",
+    "receiptRef": "MAG-AUTO-0022600305-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600305/box-score",
+        "observedAt": "2026-11-30T02:39:08.631Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-30T02:39:08.691Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 124,
+        "home": 119,
+        "winner": "MIA"
+      },
+      "decisiveQuarter": {
+        "period": 3,
+        "away": 32,
+        "home": 20,
+        "team": "MIA",
+        "margin": 12
+      },
+      "biggestLead": {
+        "away": 13,
+        "home": 6
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 40,
+          "home": 33,
+          "leader": "MIA",
+          "diff": 7
+        },
+        {
+          "stat": "steals",
+          "away": 7,
+          "home": 12,
+          "leader": "CLE",
+          "diff": 5
+        },
+        {
+          "stat": "turnovers",
+          "away": 20,
+          "home": 16,
+          "leader": "MIA",
+          "diff": 4
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "MIA",
+      "winner": "MIA",
+      "baseline": {
+        "pick": "CLE",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: MIA 124, CLE 119.",
+        "zh": "終場比分：MIA 124，CLE 119。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 3: MIA 32, CLE 20.",
+        "zh": "第 3 節：MIA 32，CLE 20。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: MIA 13, CLE 6.",
+        "zh": "最大領先：MIA 13，CLE 6。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: MIA 40, CLE 33.",
+        "zh": "籃板：MIA 40，CLE 33。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "steals",
+        "en": "Steals: MIA 7, CLE 12.",
+        "zh": "抄截：MIA 7，CLE 12。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "turnovers",
+        "en": "Turnovers: MIA 20, CLE 16.",
+        "zh": "失誤：MIA 20，CLE 16。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }
