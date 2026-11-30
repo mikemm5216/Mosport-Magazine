@@ -134,7 +134,7 @@ async function refreshStandings(get, now, teams, normalizeTeam, { analysis = fal
     return { data, reason: null, ...(analysis ? { analysisFacts } : {}) };
   } catch (error) {
     data.conferences = null;
-    return { data, reason: /^(?:NBA_|ESPN_|STANDINGS_)[A-Z_]+$/.test(error.message) ? error.message : 'STANDINGS_SOURCE_FORMAT_UNKNOWN' };
+    return { data, reason: /^(?:NBA_|ESPN_|STANDINGS_)[A-Z_]+(?:: \d{10})?$/.test(error.message) ? error.message : 'STANDINGS_SOURCE_FORMAT_UNKNOWN' };
   }
 }
 
@@ -151,7 +151,12 @@ async function refreshStandings(get, now, teams, normalizeTeam, { analysis = fal
    ESPN's live table must then agree for all 30 teams (same conference members, W-L, streak, games
    back, standings order). A streak the official side cannot establish rejects the table instead of
    trusting ESPN. Any gap or disagreement rejects the whole table; the previous file stays.
-   Open: inside a group tied on win%, the row order is ESPN's (no official tiebreak source). */
+   Evidence cutoff: the caller offers only finals whose confirmations and box were observed no later
+   than the ESPN standings read (`availableAt`), and a final "already inside the previous table" must
+   have tipped before that table was observed. The publish check repeats all of this at the file's
+   own ESPN observation time.
+   Ties: inside a group tied on win%, the row order is ESPN's (no official tiebreak source); the
+   reader shows such teams as tied (no distinct seed). Founder L2 decision pending. */
 const streakOf = value => {
   const match = typeof value === 'string' && /^([WL])\s*([1-9]\d*)$/.exec(value);
   return match ? { type: match[1], count: Number(match[2]) } : null;
@@ -159,6 +164,17 @@ const streakOf = value => {
 const SIDES = ['away', 'home'];
 const REGULAR_SEASON_ID = /^00226\d{5}$/;
 const isRecord = r => r && nonnegative(r.wins) && nonnegative(r.losses);
+const pct = row => row.wins / (row.wins + row.losses || 1);
+
+/** A conference table in standings order: win% never rises down the table, and games back is
+    recomputed against the first row. Shared by the fallback builder and the publish check. */
+function assertOrderAndGamesBack(rows) {
+  const lead = rows[0];
+  rows.forEach((row, i) => {
+    if (i > 0 && pct(row) > pct(rows[i - 1])) throw new Error('STANDINGS_ORDER_INVALID');
+    if (row.gamesBack !== ((lead.wins - row.wins) + (row.losses - lead.losses)) / 2) throw new Error('STANDINGS_GAMES_BACK_MISMATCH');
+  });
+}
 
 /** Official W-L and streak after `finals`, starting from the previous official table. */
 function officialAfter(previous, finals, teams) {
@@ -177,7 +193,12 @@ function officialAfter(previous, finals, teams) {
     if (!sides.every(t => t && state.has(t.team) && isRecord(t.record) && nonnegative(t.score)) || sides[0].team === sides[1].team ||
         sides[0].score === sides[1].score) throw new Error('STANDINGS_BASIS_GAME_INVALID');
     const step = sides.map(t => { const s = state.get(t.team); return t.record.wins + t.record.losses - (s.wins + s.losses); });
-    if (step.every(n => n <= 0)) continue;           // already inside the previous table for both teams
+    if (step.every(n => n <= 0)) {
+      // Already inside the previous table for both teams: only possible for a game that tipped before
+      // that table was observed. A later game can never be "already counted".
+      if (!(Date.parse(game.tipoff) < Date.parse(previous.observedAt))) throw new Error('STANDINGS_BASIS_COUNTED_AFTER_BASE');
+      continue;
+    }
     if (!step.every(n => n === 1)) throw new Error('STANDINGS_BASIS_GAP');
     for (const [i, t] of sides.entries()) {
       const s = state.get(t.team), won = t.score > sides[1 - i].score;
@@ -194,9 +215,19 @@ function officialAfter(previous, finals, teams) {
   return { state, used };
 }
 
+/** Finals whose evidence existed at `cutoff`: tipped and confirmed (results and box) no later than it. */
+function availableAt(finals, cutoff) {
+  const at = Date.parse(cutoff);
+  if (!Number.isFinite(at)) throw new Error('STANDINGS_BASIS_CUTOFF_INVALID');
+  return finals.filter(game => {
+    if (!game || !Number.isFinite(Date.parse(game.availableAt))) throw new Error('STANDINGS_BASIS_GAME_INVALID');
+    return Date.parse(game.tipoff) < at && Date.parse(game.availableAt) <= at;
+  });
+}
+
 function fromOfficialFinals(espn, previous, finals, teams, normalizeTeam, now) {
   validateStandings(previous, teams, now);
-  const { state, used } = officialAfter(previous, finals, teams);
+  const { state, used } = officialAfter(previous, availableAt(finals, espn.observedAt), teams);
   if (!used.length) throw new Error('STANDINGS_BASIS_UNCHANGED');
   for (const s of state.values()) if (!s.streak) throw new Error('STANDINGS_STREAK_UNKNOWN');
   const second = JSON.parse(espn.body);
@@ -214,37 +245,42 @@ function fromOfficialFinals(espn, previous, finals, teams, normalizeTeam, now) {
         new Set(rows.map(row => row.team)).size !== 15) throw new Error('STANDINGS_INCOMPLETE');
     // Membership comes from the official table, never from ESPN.
     if (!rows.every(row => state.get(row.team).conf === name)) throw new Error('STANDINGS_CONFERENCE_MISMATCH');
-    const pct = row => row.wins / (row.wins + row.losses || 1);
-    const lead = rows[0];
-    conferences[name] = rows.map((row, i) => {
+    conferences[name] = rows.map(row => {
       const truth = state.get(row.team);
       if (row.wins !== truth.wins || row.losses !== truth.losses) throw new Error('STANDINGS_RECORD_MISMATCH');
       if (!isDeepStrictEqual(truth.streak, row.streak)) throw new Error('STANDINGS_STREAK_MISMATCH');
-      // A standings order (no projection): win% never rises down the table.
-      if (i > 0 && pct(row) > pct(rows[i - 1])) throw new Error('STANDINGS_ORDER_INVALID');
-      const gamesBack = ((lead.wins - row.wins) + (row.losses - lead.losses)) / 2;
-      if (row.gamesBack !== gamesBack) throw new Error('STANDINGS_GAMES_BACK_MISMATCH');
-      return { team: row.team, wins: truth.wins, losses: truth.losses, gamesBack, streak: truth.streak };
+      return { team: row.team, wins: truth.wins, losses: truth.losses, gamesBack: row.gamesBack, streak: truth.streak };
     });
+    // A standings order (no projection) and ESPN's games back equal to the recomputed value.
+    assertOrderAndGamesBack(conferences[name]);
   }
   return { conferences, basis: { previousObservedAt: previous.observedAt, boxes: used.slice().sort() } };
 }
 
-/** Publish-time join: a `basis` file must follow from the base file and the staged eligible finals. */
-function checkStandingsBasis(staged, previous, finals, teams, now) {
+/** Publish-time join: a `basis` file must follow from the base file and the staged finals whose
+    evidence existed at the file's own ESPN observation time (`finalsAt(cutoff)`), with every row's
+    W-L, streak, games back and the non-tied order recomputed. */
+function checkStandingsBasis(staged, previous, finalsAt, teams, now) {
   validateStandings(staged, teams, now);
   if (!staged.basis) return;
   if (!previous || staged.basis.previousObservedAt !== previous.observedAt) throw new Error('STANDINGS_BASIS_PREVIOUS_MISMATCH');
-  const { state, used } = officialAfter(previous, finals, teams);
+  validateStandings(previous, teams, now);
+  const cutoff = staged.sources[0].observedAt;    // the single ESPN read (validateStandings)
+  const { state, used } = officialAfter(previous, availableAt(finalsAt(cutoff), cutoff), teams);
   if (JSON.stringify(used.slice().sort()) !== JSON.stringify(staged.basis.boxes)) throw new Error('STANDINGS_BASIS_BOXES_MISMATCH');
-  for (const conf of CONFERENCES) for (const row of staged.conferences[conf]) {
-    const truth = state.get(row.team);
-    if (truth.conf !== conf || truth.wins !== row.wins || truth.losses !== row.losses || !isDeepStrictEqual(truth.streak, row.streak || null))
-      throw new Error('STANDINGS_BASIS_ROW_MISMATCH');
+  for (const conf of CONFERENCES) {
+    const rows = staged.conferences[conf];
+    for (const row of rows) {
+      const truth = state.get(row.team);
+      if (truth.conf !== conf || truth.wins !== row.wins || truth.losses !== row.losses || !truth.streak ||
+          !isDeepStrictEqual(truth.streak, row.streak)) throw new Error('STANDINGS_BASIS_ROW_MISMATCH');
+    }
+    assertOrderAndGamesBack(rows);
   }
 }
 
-async function refreshStandingsFromFinals(get, now, teams, normalizeTeam, previous, finals) {
+/** `finalsAt(cutoff)` returns the eligible finals whose evidence existed at `cutoff` (the ESPN read). */
+async function refreshStandingsFromFinals(get, now, teams, normalizeTeam, previous, finalsAt) {
   let espn;
   try { espn = await get(ESPN); } catch (error) {
     return { data: { schema: SCHEMA, observedAt: now(), sources: [], conferences: null },
@@ -252,7 +288,7 @@ async function refreshStandingsFromFinals(get, now, teams, normalizeTeam, previo
   }
   const data = { schema: SCHEMA, observedAt: now(), sources: [{ url: espn.url, observedAt: espn.observedAt }], conferences: null };
   try {
-    const built = fromOfficialFinals(espn, previous, finals, teams, normalizeTeam, data.observedAt);
+    const built = fromOfficialFinals(espn, previous, finalsAt(espn.observedAt), teams, normalizeTeam, data.observedAt);
     data.conferences = built.conferences;
     data.basis = built.basis;
     validateStandings(data, teams, now());
@@ -260,8 +296,8 @@ async function refreshStandingsFromFinals(get, now, teams, normalizeTeam, previo
   } catch (error) {
     delete data.basis;
     data.conferences = null;
-    return { data, reason: /^(?:NBA_|ESPN_|STANDINGS_)[A-Z_]+$/.test(error.message) ? error.message : 'STANDINGS_SOURCE_FORMAT_UNKNOWN' };
+    return { data, reason: /^(?:NBA_|ESPN_|STANDINGS_)[A-Z_]+(?:: \d{10})?$/.test(error.message) ? error.message : 'STANDINGS_SOURCE_FORMAT_UNKNOWN' };
   }
 }
 
-module.exports = { NBA, ESPN, FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, fromOfficialFinals, checkStandingsBasis, officialAfter };
+module.exports = { NBA, ESPN, FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, fromOfficialFinals, checkStandingsBasis, officialAfter, assertOrderAndGamesBack };

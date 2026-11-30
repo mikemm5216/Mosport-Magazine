@@ -196,7 +196,7 @@ jobs:
           # Freeze exactly what was verified (before any test or build runs) and check it matches the report.
           base=$(git rev-parse HEAD)   # the main commit this run verified and tests
           git add -A -- $DATA_PATHS
-          node scripts/nba-daily-results.js --check-publish "$RUNNER_TEMP/out/report.json" --publish-base "$base"
+          node scripts/nba-daily-results.js --check-publish "$RUNNER_TEMP/out/report.json" --publish-base "$base" --publish-staged "$GITHUB_WORKSPACE"
           git diff --cached --binary --no-renames "$base" > "$RUNNER_TEMP/out/data.patch"
           digest=$(cat "$RUNNER_TEMP/out/data.patch" "$RUNNER_TEMP/out/report.json" | sha256sum | cut -d' ' -f1)
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
@@ -320,7 +320,10 @@ jobs:
           # The staged change must be exactly the report's files (additions; the box index and pin file only
           # gain those games; each new pin binds its staged result).
           git apply --index "$in/data.patch"
-          node "$trusted/nba-daily-results.js" --check-publish "$in/report.json" --publish-base "$BASE"
+          # --publish-staged names this patched checkout: the trusted checker reads every staged file
+          # (including the boxes, schedules, results and pins the standings fallback is recomputed
+          # from) from its index, never from the trusted checkout's own copies. Pins are parsed, not run.
+          node "$trusted/nba-daily-results.js" --check-publish "$in/report.json" --publish-base "$BASE" --publish-staged "$GITHUB_WORKSPACE"
           node "$trusted/nba-daily-results-report.js" commit "$in/report.json" > "$RUNNER_TEMP/commit.txt"
           grep -q '^- .*sha256 `[0-9a-f]\{64\}`' "$RUNNER_TEMP/commit.txt" || { echo "EVIDENCE_MISSING"; exit 1; }
           git commit -F "$RUNNER_TEMP/commit.txt"

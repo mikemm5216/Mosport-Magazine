@@ -368,7 +368,9 @@ test('standings fallback: official base + joined eligible finals; ESPN must agre
   const previous = { schema: 'mosport-b/standings@1', observedAt: '2026-11-29T06:31:47.063Z',
     sources: [S.NBA, S.ESPN].map(url => ({ url, observedAt: '2026-11-29T06:31:47.063Z' })), conferences: { East: conf(0), West: conf(1) } };
   S.validateStandings(previous, teams, now());
+  // availableAt: the latest observation of its confirmations and box (three hours after tip-off here).
   const final = (id, tipoff, away, home, awayRec, homeRec, awayScore, homeScore) => ({ id, tipoff,
+    availableAt: new Date(Date.parse(tipoff) + 3 * 3600e3).toISOString(),
     away: { team: away, score: awayScore, record: awayRec }, home: { team: home, score: homeScore, record: homeRec } });
   // East seeds 14 (MIN 2-3) and 15 (BKN 1-3): BKN wins at MIN.
   const played = final('0022600400', '2026-11-29T23:00:00Z', 'BKN', 'MIN', { wins: 2, losses: 3 }, { wins: 2, losses: 4 }, 101, 99);
@@ -386,7 +388,7 @@ test('standings fallback: official base + joined eligible finals; ESPN must agre
       edit(e, name, i); return e;
     }) } })) });
   const run = (espn, prev = previous, list = finals) => S.refreshStandingsFromFinals(async url => ({ url, observedAt: now(),
-    body: Buffer.from(JSON.stringify(espn)) }), now, teams, team => team, prev, list);
+    body: Buffer.from(JSON.stringify(espn)) }), now, teams, team => team, prev, () => list);
 
   const ok = await run(espnOf(after));
   assert.equal(ok.reason, null);
@@ -399,11 +401,49 @@ test('standings fallback: official base + joined eligible finals; ESPN must agre
   const published = { standings: ok, standingsText: JSON.stringify(ok.data), nameStatus: 'M\tsite/data/nba-standings.json', written: ['data/nba-standings.json'] };
   assert.deepEqual(D.checkPublishDiff(published).added, []);
   // Publish-time join: the staged file must follow from the base table and the staged finals.
-  S.checkStandingsBasis(ok.data, previous, finals, teams, now());
-  assert.throws(() => S.checkStandingsBasis(ok.data, previous, [older], teams, now()), /STANDINGS_BASIS_BOXES_MISMATCH/);
-  assert.throws(() => S.checkStandingsBasis(ok.data, { ...previous, observedAt: '2026-11-28T00:00:00.000Z' }, finals, teams, now()), /STANDINGS_BASIS_PREVIOUS_MISMATCH/);
+  const at = list => () => list;
+  S.checkStandingsBasis(ok.data, previous, at(finals), teams, now());
+  assert.throws(() => S.checkStandingsBasis(ok.data, previous, at([older]), teams, now()), /STANDINGS_BASIS_BOXES_MISMATCH/);
+  assert.throws(() => S.checkStandingsBasis(ok.data, { ...previous, observedAt: '2026-11-28T00:00:00.000Z' }, at(finals), teams, now()), /STANDINGS_BASIS_PREVIOUS_MISMATCH/);
   const edited = structuredClone(ok.data); edited.conferences.East.at(-1).wins++;
-  assert.throws(() => S.checkStandingsBasis(edited, previous, finals, teams, now()), /STANDINGS_BASIS_ROW_MISMATCH|NBA_STANDINGS_REJECTED/);
+  assert.throws(() => S.checkStandingsBasis(edited, previous, at(finals), teams, now()), /STANDINGS_BASIS_ROW_MISMATCH|NBA_STANDINGS_REJECTED/);
+  // Codex #77 finding 1: games back, the non-tied order and the observation cutoff are recomputed.
+  const tampered = edit => { const d = structuredClone(ok.data); edit(d); return d; };
+  assert.throws(() => S.checkStandingsBasis(tampered(d => { d.conferences.West[3].gamesBack = 99; }), previous, at(finals), teams, now()),
+    /STANDINGS_GAMES_BACK_MISMATCH/);
+  assert.throws(() => S.checkStandingsBasis(tampered(d => { d.conferences.West.push(d.conferences.West.shift()); }), previous, at(finals), teams, now()),
+    /STANDINGS_ORDER_INVALID|STANDINGS_GAMES_BACK_MISMATCH/);
+  // ... also with games back made consistent with the moved leader: the order itself is rejected.
+  assert.throws(() => S.checkStandingsBasis(tampered(d => { const w = d.conferences.West; w.push(w.shift());
+    w.forEach(r => { r.gamesBack = ((w[0].wins - r.wins) + (r.losses - w[0].losses)) / 2; }); }), previous, at(finals), teams, now()),
+    /STANDINGS_ORDER_INVALID|NBA_STANDINGS_REJECTED/);
+  // Observation time before the counted game tipped (22:00 < 23:00), and after tip-off but before its
+  // confirmations (00:00 < 02:00): the evidence did not exist at that cutoff.
+  for (const t of ['2026-11-29T22:00:00.000Z', '2026-11-30T00:00:00.000Z']) {
+    assert.throws(() => S.checkStandingsBasis(tampered(d => { d.observedAt = t; d.sources[0].observedAt = t; }), previous, at(finals), teams, now()),
+      /STANDINGS_BASIS_BOXES_MISMATCH/);
+    // Moving only the ESPN read back is the same cutoff.
+    assert.throws(() => S.checkStandingsBasis(tampered(d => { d.sources[0].observedAt = t; }), previous, at(finals), teams, now()),
+      /STANDINGS_BASIS_BOXES_MISMATCH/);
+  }
+  // The checker hands its finals source the file's own ESPN observation time as the cutoff.
+  const asked = []; S.checkStandingsBasis(ok.data, previous, cutoff => { asked.push(cutoff); return finals; }, teams, now());
+  assert.deepEqual(asked, [ok.data.sources[0].observedAt]);
+  // Teams tied on win% may appear in either order (no official tiebreak source; the reader shows them
+  // as tied, without distinct seeds). Founder L2 decision pending; records and streaks stay official.
+  const tiedBase = structuredClone(previous);
+  tiedBase.conferences.West[1].wins = 15; tiedBase.conferences.West = table(tiedBase.conferences.West);
+  const tiedAfter = { East: after.East, West: tiedBase.conferences.West };
+  for (const order of [tiedAfter.West, [tiedAfter.West[1], tiedAfter.West[0], ...tiedAfter.West.slice(2)]]) {
+    const r = await run(espnOf({ ...tiedAfter, West: order }), tiedBase);
+    assert.equal(r.reason, null);
+    assert.deepEqual(r.data.conferences.West.slice(0, 2).map(x => x.team), order.slice(0, 2).map(x => x.team));
+    S.checkStandingsBasis(r.data, tiedBase, at(finals), teams, now());
+  }
+  // Codex #77 finding 3: a final can be "already counted" only if it tipped before the base table was observed.
+  const lateCounted = final('0022600401', '2026-11-29T21:00:00Z', 'ATL', 'BOS', { wins: 15, losses: 3 }, { wins: 14, losses: 3 }, 90, 80);
+  assert.throws(() => S.officialAfter(previous, [lateCounted], teams), /STANDINGS_BASIS_COUNTED_AFTER_BASE/);
+  assert.throws(() => S.checkStandingsBasis(ok.data, previous, at([...finals, lateCounted]), teams, now()), /STANDINGS_BASIS_COUNTED_AFTER_BASE/);
   S.validateStandings(ok.data, teams, '2026-12-01T00:00:00.000Z'); // a fallback file can be the next base
 
   const reject = async (espn, reason, prev, list) => {
@@ -438,7 +478,15 @@ test('standings fallback: official base + joined eligible finals; ESPN must agre
   await reject(espnOf({ ...after, East: [after.East[1], after.East[0], ...after.East.slice(2)] }), 'STANDINGS_ORDER_INVALID');
   await reject(espnOf(previous.conferences), 'STANDINGS_BASIS_UNCHANGED', previous, [older]);
   await reject(espnOf(after), 'STANDINGS_BASIS_MISSING', { ...previous, conferences: null, sources: [] });
-  const transport = await S.refreshStandingsFromFinals(async () => { throw new DOMException('Timed out', 'TimeoutError'); }, now, teams, t => t, previous, finals);
+  await reject(espnOf(after), 'STANDINGS_BASIS_COUNTED_AFTER_BASE', previous, [...finals, lateCounted]);
+  // Evidence observed after the ESPN read is not counted (nothing left to advance; with another
+  // increment, ESPN's newer W-L would disagree instead).
+  await reject(espnOf(after), 'STANDINGS_BASIS_UNCHANGED', previous, [{ ...played, availableAt: '2026-11-30T07:00:00.000Z' }, older]);
+  // A schedule conflict raised while collecting finals rejects the table with its code.
+  const conflicted = await S.refreshStandingsFromFinals(async url => ({ url, observedAt: now(), body: Buffer.from(JSON.stringify(espnOf(after))) }),
+    now, teams, t => t, previous, () => { throw new Error('STANDINGS_BASIS_SCHEDULE_CONFLICT: 0022600400'); });
+  assert.equal(conflicted.reason, 'STANDINGS_BASIS_SCHEDULE_CONFLICT: 0022600400');
+  const transport = await S.refreshStandingsFromFinals(async () => { throw new DOMException('Timed out', 'TimeoutError'); }, now, teams, t => t, previous, () => finals);
   assert.equal(transport.reason, 'ESPN TIMEOUT');
 
   // validateStandings: a basis file names ESPN alone, needs its boxes and a table.
@@ -486,6 +534,51 @@ test('standings fallback: eligible finals are joined to pin, result, box and the
   assert.deepEqual(D.eligibleFinals(now), []);
 });
 
+// Codex #77 finding 3: the season join checks the whole official identity, not id membership.
+test('standings fallback: a final counts only with its official schedule identity, not postponed or moved', () => {
+  const dir = scratchSite();
+  const now = '2026-11-30T12:00:00.000Z';
+  const id = '0022600305';
+  const real = require(path.join(SITE, 'data/nba-game-boxes.json'));
+  const write = (rel, value) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), JSON.stringify(value)); };
+  const read = rel => JSON.parse(fs.readFileSync(path.join(SITE, rel), 'utf8'));
+  const catalog = read('data/nba-season-2026-27.json'), schedule = read('data/schedules/' + id + '.json');
+  const result = read('data/results/' + id + '.json');
+  const reset = () => {
+    write('data/nba-game-boxes.json', { [id]: real[id] });
+    write('data/nba-season-2026-27.json', catalog);
+    write('data/schedules/' + id + '.json', schedule);
+    write('data/results/' + id + '.json', result);
+  };
+  fs.copyFileSync(path.join(SITE, 'js/data/result-pins.js'), path.join(dir, 'js/data/result-pins.js'));
+  reset();
+  const [one] = D.eligibleFinals(now);
+  assert.equal(one.id, id);
+  assert.equal(one.tipoff, '2026-11-29T20:30:00Z');
+  assert.equal(one.availableAt, new Date(Math.max(...[result.confirmations.nba.observedAt, result.confirmations.espn.observedAt,
+    real[id].observedAt].map(Date.parse))).toISOString());
+  // Evidence not yet observed at the cutoff (after tip-off, before the confirmations): not offered.
+  assert.deepEqual(D.eligibleFinals('2026-11-29T21:00:00.000Z'), []);
+  assert.equal(D.eligibleFinals(one.availableAt).length, 1);
+  const conflict = (edit, label) => {
+    reset(); edit();
+    assert.throws(() => D.eligibleFinals(now), /STANDINGS_BASIS_SCHEDULE_CONFLICT: 0022600305/, label);
+  };
+  const catalogRow = edit => () => write('data/nba-season-2026-27.json', { ...catalog, games: catalog.games.map(r => r[0] === id ? edit([...r]) : r) });
+  conflict(catalogRow(r => { [r[1], r[2]] = [r[2], r[1]]; return r; }), 'catalog matchup swapped');
+  conflict(catalogRow(r => { r[2] = 'BOS'; return r; }), 'catalog home team changed');
+  conflict(catalogRow(r => { r[3] = '2026-11-28T20:30:00Z'; return r; }), 'catalog date changed');
+  conflict(() => write('data/nba-season-2026-27.json', { ...catalog, games: catalog.games.filter(r => r[0] !== id) }), 'not in the season catalog');
+  conflict(() => write('data/schedules/' + id + '.json', { ...schedule, game: { ...schedule.game, status: 'POSTPONED' } }), 'postponed');
+  conflict(() => write('data/schedules/' + id + '.json', { ...schedule, game: { ...schedule.game, status: 'CANCELLED' } }), 'cancelled');
+  conflict(() => write('data/schedules/' + id + '.json', { ...schedule, game: { ...schedule.game, tipoff: '2026-11-30T20:30:00Z' } }), 'rescheduled');
+  conflict(() => write('data/schedules/' + id + '.json', { ...schedule, game: { ...schedule.game, away: 'BOS' } }), 'schedule team changed');
+  conflict(() => write('data/nba-game-boxes.json', { [id]: { ...real[id], away: { ...real[id].away, periods: [0] } } }), 'box invalid');
+  // The NBA Cup championship (0062…) is never a standings game.
+  reset(); write('data/nba-game-boxes.json', { '0062600001': real[id] });
+  assert.deepEqual(D.eligibleFinals(now), []);
+});
+
 test('ESPN transport failure preserves NBA schedule capture and freezes a missing-record abstention', async () => {
   const dir = scratchSite();
   const now = clock('2026-11-28T12:00:00Z');
@@ -502,4 +595,91 @@ test('ESPN transport failure preserves NBA schedule capture and freezes a missin
   assert.equal(prediction.pick, null);
   assert.equal(prediction.abstainReason, 'MISSING_RECORD');
   assert.equal(prediction.baseline.pick, null);
+});
+
+// Codex #77 finding 2: the publish job applies the patch in one checkout and runs the checker from a
+// pristine checkout of the base. The standings check must recompute from the STAGED game files.
+// Workflow-shaped replay: base lacks final 0022600311; the staged change adds it and a fallback table.
+test('standings fallback: --check-publish recomputes from the staged index, not the trusted checkout', async () => {
+  const { execFileSync } = require('node:child_process');
+  const S = require('../../scripts/nba-standings.js');
+  const REPO = path.join(__dirname, '../..');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-publish-'));
+  const repo = path.join(tmp, 'repo'), trusted = path.join(tmp, 'trusted');
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { encoding: 'utf8' });
+  for (const rel of ['scripts', 'site/js', 'site/data']) fs.cpSync(path.join(REPO, rel), path.join(repo, rel), { recursive: true });
+  const id = '0022600311';
+  const file = rel => path.join(repo, 'site', rel);
+  const real = { box: JSON.parse(fs.readFileSync(file('data/nba-game-boxes.json'))), pins: fs.readFileSync(file('js/data/result-pins.js'), 'utf8'),
+    result: fs.readFileSync(file('data/results/' + id + '.json'), 'utf8'), analysis: fs.readFileSync(file('data/analysis/' + id + '.json'), 'utf8') };
+  // Base: the same tree before game 311's final was published.
+  const { [id]: box311, ...baseBoxes } = real.box;
+  fs.writeFileSync(file('data/nba-game-boxes.json'), JSON.stringify(baseBoxes, null, 2) + '\n');
+  const pinAt = real.pins.indexOf(",\n    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */\n    '" + id + "'");
+  assert.ok(pinAt > 0);
+  fs.writeFileSync(file('js/data/result-pins.js'), real.pins.slice(0, pinAt) + real.pins.slice(real.pins.indexOf('\n  });', pinAt)));
+  fs.rmSync(file('data/results/' + id + '.json'));
+  fs.writeFileSync(file('data/analysis/' + id + '.json'), JSON.stringify({ ...JSON.parse(real.analysis), postgame: null }, null, 2) + '\n');
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'base');
+  const BASE = git('rev-parse', 'HEAD').trim();
+  git('worktree', 'add', '-q', '--detach', trusted, BASE);
+  // Staged: the final, and a fallback table built by the real generation path from those files.
+  fs.writeFileSync(file('data/nba-game-boxes.json'), JSON.stringify(real.box, null, 2) + '\n');
+  fs.writeFileSync(file('js/data/result-pins.js'), real.pins);
+  fs.writeFileSync(file('data/results/' + id + '.json'), real.result);
+  fs.writeFileSync(file('data/analysis/' + id + '.json'), real.analysis);
+  const previous = JSON.parse(fs.readFileSync(file('data/nba-standings.json')));
+  const teams = new Set([...Object.values(previous.conferences).flat()].map(r => r.team));
+  const cutoff = '2026-11-30T06:00:00.000Z', clock = () => '2026-11-30T06:00:01.000Z';
+  D.useSiteRoot(path.join(repo, 'site'));
+  const { state } = S.officialAfter(previous, D.eligibleFinals(cutoff), teams);
+  const pct = r => r.wins / (r.wins + r.losses);
+  const espn = { season: { year: 2027 }, children: ['East', 'West'].map(name => {
+    const rows = previous.conferences[name].map(r => ({ team: r.team, ...state.get(r.team) })).sort((a, b) => pct(b) - pct(a));
+    return { name: name + 'ern Conference', standings: { entries: rows.map((r, i) => ({ team: { abbreviation: r.team }, stats: [
+      { name: 'wins', value: r.wins }, { name: 'losses', value: r.losses }, { name: 'playoffSeed', value: i + 1 },
+      { name: 'gamesBehind', value: ((rows[0].wins - r.wins) + (r.losses - rows[0].losses)) / 2 },
+      { name: 'streak', displayValue: r.streak.type + r.streak.count }] })) } };
+  }) };
+  const built = await S.refreshStandingsFromFinals(async url => ({ url, observedAt: cutoff, body: Buffer.from(JSON.stringify(espn)) }),
+    clock, teams, t => t, previous, at => D.eligibleFinals(at));
+  assert.equal(built.reason, null);
+  assert.equal(built.data.basis.boxes.length, 10);
+  assert.ok(built.data.basis.boxes.includes(id));
+  const stage = data => {
+    fs.writeFileSync(file('data/nba-standings.json'), JSON.stringify(data, null, 2) + '\n');
+    git('add', '-A');
+    const report = path.join(tmp, 'report.json');
+    fs.writeFileSync(report, JSON.stringify({ step: 'results', mode: 'WRITE', standings: { data, reason: null },
+      written: ['data/results/' + id + '.json', 'data/analysis/' + id + '.json', 'data/nba-standings.json'],
+      days: [{ games: [{ gameId: id, analysis: JSON.parse(real.analysis) }] }] }));
+    return report;
+  };
+  const check = (report, extra = ['--publish-staged', repo]) => execFileSync(process.execPath,
+    [path.join(trusted, 'scripts/nba-daily-results.js'), '--check-publish', report, '--publish-base', BASE, ...extra],
+    { cwd: repo, encoding: 'utf8', stdio: 'pipe' });
+  const fails = (report, pattern, extra) => assert.throws(() => check(report, extra), e => pattern.test(String(e.stderr)), pattern);
+
+  // The counterexample: the trusted checkout alone does not hold 311, so recomputing from it fails.
+  D.useSiteRoot(path.join(trusted, 'site'));
+  assert.throws(() => S.checkStandingsBasis(built.data, previous, at => D.eligibleFinals(at), teams, clock()), /STANDINGS_BASIS_BOXES_MISMATCH/);
+  // The staged index holds it: the valid refresh passes publish.
+  const report = stage(built.data);
+  assert.match(check(report), /"publishDiffMatchesReport":true/);
+  // The verify job runs the same check from the patched checkout itself: it passes there too.
+  assert.match(execFileSync(process.execPath, [path.join(repo, 'scripts/nba-daily-results.js'), '--check-publish', report,
+    '--publish-base', BASE, '--publish-staged', repo], { cwd: repo, encoding: 'utf8' }), /"publishDiffMatchesReport":true/);
+  fails(report, /PUBLISH_STAGED_INVALID/, []);   // the staged checkout must be named explicitly
+  // Tampered staged inputs still fail: standings games back / order / backdated observation,
+  fails(stage({ ...built.data, conferences: { ...built.data.conferences,
+    West: built.data.conferences.West.map((r, i) => i === 4 ? { ...r, gamesBack: 99 } : r) } }), /STANDINGS_GAMES_BACK_MISMATCH/);
+  const w = built.data.conferences.West;
+  fails(stage({ ...built.data, conferences: { ...built.data.conferences, West: [...w.slice(1), w[0]] } }), /STANDINGS_ORDER_INVALID|STANDINGS_GAMES_BACK_MISMATCH/);
+  const early = '2026-11-29T20:00:00.000Z';
+  fails(stage({ ...built.data, observedAt: early, sources: [{ ...built.data.sources[0], observedAt: early }] }), /STANDINGS_BASIS_BOXES_MISMATCH/);
+  // and a staged box whose official record does not follow from the score.
+  const bent = structuredClone(real.box); bent[id].home.record.wins++;
+  fs.writeFileSync(file('data/nba-game-boxes.json'), JSON.stringify(bent, null, 2) + '\n');
+  fails(stage(built.data), /STANDINGS_BASIS_(GAP|ROW_MISMATCH)/);
+  git('worktree', 'remove', '--force', trusted);
 });
