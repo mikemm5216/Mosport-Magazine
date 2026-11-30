@@ -1,52 +1,98 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { scaleFor, browserZoom, DESIGN_WIDTH } = require('../../site/js/viewport-fit.js');
+const { plan, scaleFor, fitFactor, browserZoom, DESIGN_WIDTH, MIN_WIDTH, MIN_FIT, MAX_FIT, MIN_BOX } = require('../../site/js/viewport-fit.js');
 
-test('windows up to the design width are never scaled (layout reflows, text keeps its size)', () => {
-  for (const w of [320, 390, 768, 1024, 1280, 1439, DESIGN_WIDTH]) assert.strictEqual(scaleFor(w), 1);
+const STEPS = [1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+
+test('spec constants: 1440 design, active from 1024, clamp 0.889..1.6', () => {
+  assert.deepStrictEqual([DESIGN_WIDTH, MIN_WIDTH, MIN_FIT, MAX_FIT], [1440, 1024, 0.889, 1.6]);
+  assert.ok(Math.abs(MIN_BOX - 1024 / 0.889) < 1e-9);
 });
 
-test('wider windows enlarge the page and keep a 1440 px layout box', () => {
-  for (const w of [1442, 1680, 1920, 2560, 3840]) {
-    const s = scaleFor(w);
-    assert.ok(s > 1, w + ' -> ' + s);
-    const box = w / s;
-    assert.ok(box >= DESIGN_WIDTH && box < DESIGN_WIDTH + 2, w + ' box ' + box);
-  }
-  assert.strictEqual(scaleFor(1920), 1.333);
-  assert.strictEqual(scaleFor(2560), 1.777);
-});
-
-test('scale never decreases as the window widens', () => {
-  let prev = 0;
-  for (let w = 300; w <= 4000; w += 1) {
-    const s = scaleFor(w);
-    assert.ok(s >= prev, w);
-    prev = s;
+test('100 % browser zoom: fit = width / 1440 clamped to 0.889..1.6', () => {
+  const want = { 1024: 0.889, 1100: 0.889, 1280: 0.889, 1300: 0.903, 1440: 1, 1680: 1.167, 1920: 1.333, 2304: 1.6, 2560: 1.6, 3840: 1.6, 5120: 1.6 };
+  for (const [w, s] of Object.entries(want)) {
+    const p = plan(+w, 1);
+    assert.strictEqual(p.active, true, w);
+    assert.strictEqual(p.scale, s, w + ' -> ' + p.scale);
+    assert.strictEqual(fitFactor(+w), s);
   }
 });
 
-test('browser zoom is honoured: zooming in still enlarges the page', () => {
-  // 1920 px screen at 110 %: the window is 1745 CSS px wide.
-  const inner = 1920 / 1.1;
-  const s = scaleFor(inner, 1.1);
-  assert.ok(1.1 * s > scaleFor(1920, 1) * 1.05, 'zoom-in must be visible: ' + s);
-  // Past the limit the script steps aside and the browser's zoom applies alone.
-  assert.strictEqual(scaleFor(1920 / 1.25, 1.25), 1);
-  assert.strictEqual(scaleFor(1440 / 1.1, 1.1), 1.0);
+test('below 1024 CSS px nothing is scaled (reflow)', () => {
+  for (const w of [320, 390, 768, 1000, 1023]) assert.deepStrictEqual(plan(w, 1), { active: false, scale: 1, box: w, total: 1 });
 });
 
-test('browser zoom estimate snaps to a zoom step and falls back to 1', () => {
+test('the layout box never drops below the 0.889-floor box while fit is active; up to 2304 px it is at most 1440', () => {
+  for (let w = MIN_WIDTH; w <= 6000; w += 7) {
+    for (const z of STEPS) {
+      const p = plan(Math.round(w / z), z);
+      if (!p.active) continue;
+      assert.ok(p.box >= MIN_BOX - 1, `${w}@${z} box ${p.box}`);
+      if (z === 1 && w <= 2304) assert.ok(p.box <= DESIGN_WIDTH + 1, `${w} box ${p.box}`);
+    }
+  }
+});
+
+test('every browser zoom-in step enlarges the page (fit × zoom strictly increases)', () => {
+  for (let w = MIN_WIDTH; w <= 6000; w += 13) {
+    let prev = 0;
+    for (const z of STEPS) {
+      const css = Math.round(w / z);
+      const t = plan(css, z).total;
+      assert.ok(t > prev, `${w}px screen: ${Math.round(z * 100)}% gives ${t} after ${prev}`);
+      prev = t;
+    }
+  }
+});
+
+test('fit is never below 0.889 while active, and zoom past the box limit reflows at full size', () => {
+  // 1920 px screen: fit eases 1.333 → 1 and reflows once the box would pass 1152 CSS px.
+  const rows = STEPS.map((z) => plan(Math.round(1920 / z), z));
+  assert.deepStrictEqual(rows.map((p) => p.active), [true, true, true, true, false, false, false, false, false, false]);
+  assert.deepStrictEqual(rows.slice(0, 4).map((p) => p.scale), [1.333, 1.263, 1.176, 1.061]);
+  for (let w = MIN_WIDTH; w <= 6000; w += 11) for (const z of STEPS) {
+    const p = plan(Math.round(w / z), z);
+    if (p.active) assert.ok(p.scale >= MIN_FIT && p.scale <= MAX_FIT, `${w}@${z} ${p.scale}`);
+    else assert.strictEqual(p.scale, 1);
+  }
+});
+
+test('CSS width below 1024 always reflows, whatever the zoom', () => {
+  for (const z of STEPS) for (const css of [600, 900, 1023]) assert.strictEqual(plan(css, z).active, false);
+});
+
+test('fit never decreases as the window widens at a fixed browser zoom', () => {
+  for (const z of [1, 1.1, 1.25]) {
+    let prev = 0;
+    for (let css = MIN_WIDTH; css <= 5000; css++) {
+      const p = plan(css, z);
+      if (!p.active) continue;
+      assert.ok(p.scale >= prev - 0.001, `${css}@${z}`);
+      prev = p.scale;
+    }
+  }
+});
+
+test('zooming out keeps the window-width fit', () => {
+  assert.strictEqual(plan(Math.round(1920 / 0.9), 0.9).scale, fitFactor(1920));
+  assert.strictEqual(plan(Math.round(1280 / 0.8), 0.8).scale, 0.889);
+});
+
+test('browser zoom estimate snaps to a zoom step and returns null when unexplained', () => {
   assert.strictEqual(browserZoom(1440, 1440), 1);
   assert.strictEqual(browserZoom(1456, 1440), 1); // window frame, not zoom
   assert.strictEqual(browserZoom(1920, 1745), 1.1);
+  assert.strictEqual(browserZoom(1920, 1536), 1.25);
   assert.strictEqual(browserZoom(1920, 1280), 1.5);
-  assert.strictEqual(browserZoom(1920, 1000), 1); // no step close enough
-  for (const [o, i] of [[0, 1440], [1440, 0], [undefined, 1440], ['1920', 1440]]) assert.strictEqual(browserZoom(o, i), 1);
+  assert.strictEqual(browserZoom(1920, 1000), null); // e.g. side-docked devtools
+  for (const [o, i] of [[0, 1440], [1440, 0], [undefined, 1440], ['1920', 1440], [NaN, 1]]) assert.strictEqual(browserZoom(o, i), null);
 });
 
-test('non-numeric widths fall back to no scaling', () => {
+test('non-numeric input falls back to no scaling', () => {
   for (const w of [undefined, null, NaN, '2000', 0, -5]) assert.strictEqual(scaleFor(w), 1);
   assert.strictEqual(scaleFor(2000, 0), 1);
+  assert.strictEqual(scaleFor(2000, NaN), 1);
+  assert.strictEqual(plan(1920).scale, 1.333);
 });

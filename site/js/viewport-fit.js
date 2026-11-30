@@ -1,57 +1,123 @@
-/* Desktop fit (Founder direction, 2026-11-30): the page follows the window,
- * with no reader control.
+/* Desktop fit (Founder decision 2026-11-30, 「兩者混合」): the page follows the
+ * window, with no reader control.
  *
- * - Window at least 1440 px wide (measured at the browser's own zoom level):
- *   the page keeps its 1440 px composition and is enlarged to fill the window,
- *   live as the window is resized. The layout box is always 1440 / browserZoom
- *   CSS px wide, so the composition and its breakpoints do not change.
- * - Narrower windows: nothing is scaled and the layout reflows (tablet, phone,
- *   small laptop). The page is never shrunk, so text never drops below its
- *   designed size.
- * - Browser zoom (Ctrl/Cmd +/−) keeps working: the scale is derived from the
- *   window's screen width, so zooming in still enlarges the page, and past
- *   MAX_BROWSER_ZOOM the script steps aside and the layout reflows.
+ * - CSS window width >= 1024 px: the page keeps its 1440 px composition and
+ *   scales with the window, live on resize. Fit = window width / 1440,
+ *   clamped to 0.889..1.6. While fit is active <html> carries data-fit and the
+ *   CSS holds the desktop composition (no width breakpoint fires inside a
+ *   scaled page); beyond 1440 CSS px of layout box the 1440 layout is centred.
+ * - CSS window width < 1024 px: nothing is scaled; the layout reflows as before.
+ * - Browser zoom (Ctrl/Cmd +/−) is never defeated. The fit is taken from the
+ *   window's screen width (CSS width × estimated browser zoom), and browser
+ *   zoom multiplies on top of it. Each zoom-in step therefore enlarges the
+ *   page; the fit part eases towards 1 so the layout box never drops below
+ *   MIN_BOX (the box at the 0.889 floor), and once it would, the script steps
+ *   aside and the page reflows at full size (which is again larger).
  * - Printing uses the unscaled layout.
  */
 (function (root) {
   'use strict';
   const DESIGN_WIDTH = 1440;
-  const MAX_BROWSER_ZOOM = 1.2; // above this the scaled layout box would cross the 1180 px breakpoint
+  const MIN_WIDTH = 1024;      // CSS px; below this the layout reflows
+  const MIN_FIT = 0.889;
+  const MAX_FIT = 1.6;
+  const MIN_BOX = MIN_WIDTH / MIN_FIT; // ≈ 1152 CSS px: narrowest layout box that holds the 1440 composition
   const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 
-  /** Browser zoom from outer (screen) and inner (CSS) window widths, snapped to a zoom step; 1 when unknown. */
+  const num = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  const round3 = (v) => Math.round(v * 1000) / 1000;
+
+  /** Fit for a window of `screenWidth` px at 100 % browser zoom. */
+  function fitFactor(screenWidth) {
+    if (!num(screenWidth)) return 1;
+    return round3(Math.min(MAX_FIT, Math.max(MIN_FIT, screenWidth / DESIGN_WIDTH)));
+  }
+
+  /** Browser zoom from outer (screen) and inner (CSS) window widths, snapped to a zoom step; null when unexplained. */
   function browserZoom(outerWidth, innerWidth) {
-    if (typeof outerWidth !== 'number' || typeof innerWidth !== 'number' || !(outerWidth > 0) || !(innerWidth > 0)) return 1;
+    if (!num(outerWidth) || !num(innerWidth)) return null;
     const ratio = outerWidth / innerWidth;
     let best = 1;
     for (const z of ZOOM_STEPS) if (Math.abs(z - ratio) < Math.abs(best - ratio)) best = z;
-    return Math.abs(best - ratio) / best <= 0.04 ? best : 1;
+    return Math.abs(best - ratio) / best <= 0.04 ? best : null;
   }
 
-  /** CSS zoom to apply for a window of innerWidth CSS px at the given browser zoom. */
-  function scaleFor(innerWidth, zoom) {
-    if (zoom === undefined) zoom = 1;
-    if (typeof innerWidth !== 'number' || !(innerWidth > 0) || typeof zoom !== 'number' || !(zoom > 0)) return 1;
-    if (zoom > MAX_BROWSER_ZOOM) return 1;
-    const s = (innerWidth * zoom) / DESIGN_WIDTH;
-    if (!(s > 1)) return 1;
-    return Math.floor(s * 1000) / 1000;
+  /**
+   * Scaling plan for a window `innerWidth` CSS px wide at browser zoom `zoom`.
+   * Returns { active, scale, box, total }: `scale` is the CSS zoom to put on
+   * <html>, `box` the layout width in CSS px, `total` = zoom × scale, the size
+   * the reader sees relative to the 1440 design at 100 %.
+   */
+  function plan(innerWidth, zoom) {
+    if (zoom === undefined || zoom === null) zoom = 1;
+    if (!num(innerWidth) || !num(zoom)) return { active: false, scale: 1, box: num(innerWidth) ? innerWidth : 0, total: num(zoom) ? zoom : 1 };
+    const off = { active: false, scale: 1, box: innerWidth, total: zoom };
+    if (innerWidth < MIN_WIDTH) return off;
+    const screen = innerWidth * zoom;
+    const fit = fitFactor(screen);
+    let scale = fit;
+    if (zoom > 1) {
+      // Fit eases from `fit` (at 100 %) to 1 (at zStar, where the box reaches MIN_BOX).
+      // log(total) is linear in log(zoom) with a positive slope, so every step enlarges.
+      const zStar = screen / MIN_BOX;
+      if (!(zoom < zStar)) return off;
+      scale = Math.pow(fit, 1 - Math.log(zoom) / Math.log(zStar));
+      scale = round3(scale);
+    }
+    return { active: true, scale, box: innerWidth / scale, total: zoom * scale };
   }
 
-  const api = { scaleFor, browserZoom, DESIGN_WIDTH, MAX_BROWSER_ZOOM };
+  /** Backwards-compatible: CSS zoom only. */
+  function scaleFor(innerWidth, zoom) { return plan(innerWidth, zoom).scale; }
+
+  const api = { plan, scaleFor, fitFactor, browserZoom, DESIGN_WIDTH, MIN_WIDTH, MIN_FIT, MAX_FIT, MIN_BOX };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (!root || !root.document) return;
   root.MOSPORT_VIEWPORT_FIT = api;
 
   const html = root.document.documentElement;
   if (!('zoom' in html.style)) return; // no CSS zoom: keep the reflowing layout
+
+  // Browser zoom estimate: outerWidth / innerWidth snapped to a zoom step.
+  // When that ratio is unexplained (side-docked devtools, odd window frame),
+  // fall back to devicePixelRatio relative to the device's native ratio,
+  // learnt from the last good estimate (or assumed 100 % at load).
+  let nativeDpr = num(root.devicePixelRatio) ? root.devicePixelRatio : 1;
+  let learnt = false;
+  function currentZoom() {
+    const dpr = num(root.devicePixelRatio) ? root.devicePixelRatio : 1;
+    const z = browserZoom(root.outerWidth, root.innerWidth);
+    if (z !== null) {
+      if (!learnt || Math.abs(dpr / z - nativeDpr) > 0.01) { nativeDpr = dpr / z; learnt = true; }
+      return z;
+    }
+    return round3(dpr / nativeDpr);
+  }
+
   let frame = 0;
   let printing = false;
   function apply() {
     frame = 0;
-    const s = printing ? 1 : scaleFor(root.innerWidth, browserZoom(root.outerWidth, root.innerWidth));
-    html.style.zoom = s === 1 ? '' : String(s);
-    html.dataset.fit = String(s);
+    const zoom = currentZoom();
+    const p = printing ? { active: false, scale: 1 } : plan(root.innerWidth, zoom);
+    if (p.active) {
+      html.style.zoom = p.scale === 1 ? '' : String(p.scale);
+      html.style.setProperty('--fit-box', Math.min(p.box, DESIGN_WIDTH).toFixed(2) + 'px');
+      html.style.setProperty('--fit-k', (Math.min(p.box, DESIGN_WIDTH) / DESIGN_WIDTH).toFixed(4));
+      html.style.setProperty('--fit-vh', (root.innerHeight / p.scale / 100).toFixed(3) + 'px');
+      // Text floor: below 1:1 the CSS lifts every size under 16 px so nothing
+      // renders smaller than min(its design size, 14 px).
+      html.style.setProperty('--fit-up', String(Math.max(1, Math.ceil(10000 / p.scale) / 10000)));
+      html.dataset.fit = String(p.scale);
+    } else {
+      html.style.zoom = '';
+      html.style.removeProperty('--fit-box');
+      html.style.removeProperty('--fit-k');
+      html.style.removeProperty('--fit-vh');
+      html.style.removeProperty('--fit-up');
+      delete html.dataset.fit;
+    }
+    html.dataset.fitZoom = String(zoom);
   }
   apply();
   root.addEventListener('resize', () => { if (!frame) frame = root.requestAnimationFrame(apply); });
