@@ -45,8 +45,12 @@ function main() {
   const verified = rows(report).filter(g => g.state === 'VERIFIED');
   const captured = rows(report).filter(g => g.state === 'CAPTURED');
   const blocked = rows(report).filter(g => g.state === 'BLOCKED');
-  const standings = report.standings && (report.standings.reason ?
-    'Standings refresh skipped or unsuccessful (' + safe(report.standings.reason) + ').' :
+  const st = report.standings;
+  const primary = st && st.primaryReason ? ' stats.nba.com: ' + safe(st.primaryReason) + '.' : '';
+  const standings = st && (st.reason ?
+    'Standings refresh skipped or unsuccessful (' + safe(st.reason) + ').' + primary + ' The published standings keep their earlier observation time.' :
+    st.data && st.data.basis ? 'Standings rebuilt from the previous official NBA table and ' + st.data.basis.boxes.length +
+      ' published NBA box scores; ESPN agreed on every team’s W-L, streak and games back.' + primary :
     'Standings win–loss records verified against NBA and ESPN.');
   if (mode === 'summary') {
     console.log('### NBA daily ' + report.step + ' · ' + report.mode + '\n\n' + table(report) + '\n' + (standings ? '\n' + standings + '\n' : ''));
@@ -70,6 +74,7 @@ function main() {
       '## 驗證關卡（全部通過才寫入）',
       '- 賽前：NBA 官方當日列表與單場頁面同一場、同隊、同開賽時刻；與季賽程一致；觀測時間為真實讀取時間且至少早於開賽 10 分鐘；`validateSchedule` 通過。',
       '- 賽後：NBA 官方 FINAL（列表與 box score 頁一致）＋ ESPN `STATUS_FINAL`，同隊同開賽時刻、比分完全一致（SCORE_MATCH）；三份讀取都晚於開賽且不晚於產出時間，box 晚於列表；節分加總與投籃恆等式成立；`validateGameResult`／`validateGameBox` 與 pin 驗證通過。',
+      '- 排名：NBA 官方排名＋ESPN 全 30 隊勝敗一致；若 stats.nba.com 無回應，改以前一份官方排名＋其後已發布的 NBA box score 戰績（連續、與比分一致）重建，ESPN 勝敗、連勝敗與勝差須全數一致，否則保留舊檔（讀者端標示「截至」）。',
       '- 寫入後：完整 `npm test` 與公開建置 `build-public-release.js` 通過。', '',
       '## 來源（只記錄網址、讀取時間與 SHA-256；原始內容不入庫）', evidenceLines(report) || '- （無）', '',
       'receiptRef 為 `MAG-AUTO-<id>-R1`：Magazine 端兩源驗證，不是 NBA A 端私有收據。'

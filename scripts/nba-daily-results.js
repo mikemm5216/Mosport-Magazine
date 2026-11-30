@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseArgs } = require('node:util');
-const { NBA: NBA_STANDINGS, FILE: STANDINGS_FILE, validateStandings, refreshStandings } = require('./nba-standings.js');
+const { NBA: NBA_STANDINGS, FILE: STANDINGS_FILE, validateStandings, refreshStandings, refreshStandingsFromBoxes } = require('./nba-standings.js');
 
 const root = path.resolve(__dirname, '..');
 let siteRoot = path.join(root, 'site');
@@ -837,6 +837,14 @@ async function main() {
     const now = () => new Date().toISOString();
     const get = url => fetchSource(url, globalThis.fetch, now);
     out.standings = await refreshStandings(get, now, teamCodes(), code => ESPN_TO_NBA[code] || code);
+    // stats.nba.com does not answer GitHub-hosted runners. Without it, rebuild the official side
+    // from the previous official table and the NBA box scores already published (this run's
+    // included), and require ESPN to agree for every team. See nba-standings.js.
+    if (out.standings.reason && /^NBA (?!.*ESPN)/.test(out.standings.reason)) {
+      const fallback = await refreshStandingsFromBoxes(get, now, teamCodes(), code => ESPN_TO_NBA[code] || code,
+        readJson(STANDINGS_FILE), readJson('data/nba-game-boxes.json'));
+      out.standings = { ...fallback, primaryReason: out.standings.reason };
+    }
     if (values.write) out.written.push(...applyStandings(out.standings, now()));
   }
   const covered = new Set(out.days.flatMap(d => d.games).filter(r => r.carried).map(r => r.gameId));

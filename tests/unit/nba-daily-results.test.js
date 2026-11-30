@@ -354,6 +354,94 @@ test('standings require complete matching W-L and official seed order', async ()
   }
 });
 
+// stats.nba.com never answers GitHub-hosted runners (every results run since #57: NBA TIMEOUT).
+// The fallback rebuilds the official side from the previous official table plus published NBA
+// box-score records, and ESPN must agree for every team or nothing changes.
+test('standings fallback: previous official table + published NBA box records, ESPN must agree on all 30', async () => {
+  const S = require('../../scripts/nba-standings.js');
+  const codes = 'ATL BOS CLE NOP CHI DAL DEN GSW HOU LAC LAL MIA MIL MIN BKN NYK ORL IND PHI PHX POR SAC SAS OKC TOR UTA MEM WAS DET CHA'.split(' ');
+  const teams = new Set(codes);
+  const now = () => '2026-11-30T06:00:00.000Z';
+  const gb = (lead, r) => ((lead.wins - r.wins) + (r.losses - lead.losses)) / 2;
+  const table = (rows) => rows.map(r => ({ ...r, gamesBack: gb(rows[0], r) }));
+  // Previous official file (as the NBA+ESPN path wrote it): seed i has 15-i wins, 3 losses, W2.
+  const conf = group => table(codes.slice(group * 15, group * 15 + 15).map((team, i) => ({ team, wins: 15 - i, losses: 3, streak: { type: 'W', count: 2 } })));
+  const previous = { schema: 'mosport-b/standings@1', observedAt: '2026-11-29T06:31:47.063Z',
+    sources: [S.NBA, S.ESPN].map(url => ({ url, observedAt: '2026-11-29T06:31:47.063Z' })), conferences: { East: conf(0), West: conf(1) } };
+  S.validateStandings(previous, teams, now());
+  // One published final since: BKN (seed 15, 1-3) beats MIN (seed 14, 2-3) at MIN 101-99.
+  const box = (id, away, home, awayRec, homeRec, awayPts, homePts) => ({ nbaGameId: id,
+    away: { team: away, periods: [awayPts, 0, 0, 0], record: awayRec }, home: { team: home, periods: [homePts, 0, 0, 0], record: homeRec } });
+  const boxes = { '0022600400': box('0022600400', 'BKN', 'MIN', { wins: 2, losses: 3 }, { wins: 2, losses: 4 }, 101, 99),
+    // Older boxes (records at or below the previous table) are not part of the update.
+    '0022600100': box('0022600100', 'ATL', 'BOS', { wins: 14, losses: 3 }, { wins: 13, losses: 3 }, 90, 80) };
+  const after = { East: previous.conferences.East.map(r => ({ ...r })), West: previous.conferences.West.map(r => ({ ...r })) };
+  const nyk = after.East.find(r => r.team === 'BKN'), bkn = after.East.find(r => r.team === 'MIN');
+  Object.assign(nyk, { wins: 2, streak: { type: 'W', count: 3 } }); Object.assign(bkn, { losses: 4, streak: { type: 'L', count: 1 } });
+  after.East.sort((a, b) => b.wins / (b.wins + b.losses) - a.wins / (a.wins + a.losses));
+  const espnOf = (confs, edit = () => {}) => ({ season: { year: 2027 }, children: ['East', 'West'].map(name => ({
+    name: name + 'ern Conference', standings: { entries: table(confs[name]).map((r, i) => {
+      const e = { team: { abbreviation: r.team }, stats: [{ name: 'wins', value: r.wins }, { name: 'losses', value: r.losses },
+        { name: 'playoffSeed', value: i + 1 }, { name: 'gamesBehind', value: r.gamesBack }, { name: 'streak', displayValue: r.streak.type + r.streak.count }] };
+      edit(e, name, i); return e;
+    }) } })) });
+  const run = (espn, prev = previous, list = boxes) => S.refreshStandingsFromBoxes(async url => ({ url, observedAt: now(),
+    body: Buffer.from(JSON.stringify(espn)) }), now, teams, team => team, prev, list);
+
+  const ok = await run(espnOf(after));
+  assert.equal(ok.reason, null);
+  assert.deepEqual(ok.data.basis, { previousObservedAt: previous.observedAt, boxes: ['0022600400'] });
+  assert.deepEqual(ok.data.sources.map(s => s.url), [S.ESPN]);
+  assert.deepEqual(ok.data.conferences.East.slice(-2), [
+    { team: 'BKN', wins: 2, losses: 3, gamesBack: 6.5, streak: { type: 'W', count: 3 } },
+    { team: 'MIN', wins: 2, losses: 4, gamesBack: 7, streak: { type: 'L', count: 1 } }]);
+  S.validateStandings(ok.data, teams, now());
+  // The written file passes the publish check exactly as the NBA+ESPN file does.
+  const published = { standings: ok, standingsText: JSON.stringify(ok.data), nameStatus: 'M\tsite/data/nba-standings.json', written: ['data/nba-standings.json'] };
+  assert.deepEqual(D.checkPublishDiff(published).added, []);
+  // A fallback file can be the previous table of the next fallback run.
+  S.validateStandings(ok.data, teams, '2026-12-01T00:00:00.000Z');
+
+  // Fail closed: each disagreement or gap rejects the whole table.
+  const reject = async (espn, reason, prev, list) => {
+    const r = await run(espn, prev, list);
+    assert.equal(r.reason, reason); assert.equal(r.data.conferences, null); assert.equal('basis' in r.data, false);
+  };
+  // ESPN already counts a final that is not published here yet.
+  await reject(espnOf(after, (e, n, i) => { if (n === 'West' && i === 0) e.stats[0].value++; }), 'STANDINGS_RECORD_MISMATCH');
+  await reject(espnOf(after, (e) => { if (e.team.abbreviation === 'BKN') e.stats[4].displayValue = 'W1'; }), 'STANDINGS_STREAK_MISMATCH');
+  await reject(espnOf(after, (e) => { if (e.team.abbreviation === 'MIN') e.stats[3].value = 12; }), 'STANDINGS_GAMES_BACK_MISMATCH');
+  // A projected (non-standings) order is refused.
+  await reject(espnOf({ ...after, East: [after.East[1], after.East[0], ...after.East.slice(2)] }), 'STANDINGS_ORDER_INVALID');
+  // The box record must follow the previous one by exactly one game and agree with the score.
+  await reject(espnOf(after), 'STANDINGS_BASIS_GAP', previous, { ...boxes, '0022600400': box('0022600400', 'BKN', 'MIN', { wins: 2, losses: 3 }, { wins: 2, losses: 4 }, 99, 101) });
+  await reject(espnOf(after), 'STANDINGS_BASIS_GAP', previous, { ...boxes, '0022600400': box('0022600400', 'BKN', 'MIN', { wins: 3, losses: 3 }, { wins: 2, losses: 4 }, 101, 99) });
+  await reject(espnOf(previous.conferences), 'STANDINGS_BASIS_UNCHANGED', previous, { '0022600100': boxes['0022600100'] });
+  await reject(espnOf(after), 'STANDINGS_BASIS_MISSING', { ...previous, conferences: null, sources: [] });
+  const transport = await S.refreshStandingsFromBoxes(async () => { throw new DOMException('Timed out', 'TimeoutError'); }, now, teams, t => t, previous, boxes);
+  assert.equal(transport.reason, 'ESPN TIMEOUT');
+
+  // validateStandings: a basis file names ESPN alone, needs its boxes and a table.
+  const bad = d => assert.throws(() => S.validateStandings(d, teams, now()), /NBA_STANDINGS_REJECTED/);
+  bad({ ...ok.data, sources: [...ok.data.sources, { url: S.NBA, observedAt: now() }] });
+  bad({ ...ok.data, basis: { ...ok.data.basis, boxes: [] } });
+  bad({ ...ok.data, basis: { ...ok.data.basis, boxes: ['1', '1'] } });
+  bad({ ...ok.data, basis: { ...ok.data.basis, previousObservedAt: now() } });
+  bad({ ...ok.data, conferences: null });
+  bad({ ...ok.data, basis: { ...ok.data.basis, extra: 1 } });
+  const { basis, ...withoutBasis } = ok.data;
+  bad(withoutBasis); // one source is only valid with a basis
+
+  // The workflow summary says which path produced the file, or why it kept the earlier one.
+  const summary = standings => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-report-')), 'report.json');
+    fs.writeFileSync(file, JSON.stringify({ step: 'results', mode: 'WRITE', days: [], written: [], standings }));
+    return require('node:child_process').execFileSync(process.execPath, [path.join(__dirname, '../../scripts/nba-daily-results-report.js'), 'summary', file], { encoding: 'utf8' });
+  };
+  assert.match(summary({ ...ok, primaryReason: 'NBA TIMEOUT' }), /rebuilt from the previous official NBA table and 1 published NBA box scores; ESPN agreed.*stats\.nba\.com: NBA TIMEOUT/);
+  assert.match(summary({ reason: 'STANDINGS_RECORD_MISMATCH', primaryReason: 'NBA TIMEOUT', data: {} }), /unsuccessful \(STANDINGS_RECORD_MISMATCH\)\. stats\.nba\.com: NBA TIMEOUT\. The published standings keep their earlier observation time/);
+});
+
 test('ESPN transport failure preserves NBA schedule capture and freezes a missing-record abstention', async () => {
   const dir = scratchSite();
   const now = clock('2026-11-28T12:00:00Z');
