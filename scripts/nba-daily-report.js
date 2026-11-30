@@ -267,6 +267,35 @@ function readIndex() {
 function reportRel(day) { return 'data/daily/' + day + '.json'; }
 function cardRel(day) { return 'data/daily/' + day + '-ig.jpg'; }
 
+// Only scheduled publication uses this selection. Manual dates remain available
+// for investigating missing evidence or making an explicitly requested correction.
+function selectScheduledDay(nowIso, pending = [], fromDay = require('./nba-daily-results.js').RESULTS_FROM_DAY) {
+  const today = etDate(nowIso);
+  const excluded = new Set([...readIndex().days, ...pending]);
+  const expected = new Map();
+  for (const game of loadSeasonGames()) {
+    const day = etDate(game.tipoff);
+    if (day < fromDay || day >= today || excluded.has(day)) continue;
+    expected.set(day, (expected.get(day) || 0) + 1);
+  }
+  const gaps = [];
+  let selected = '';
+  for (const [day, count] of [...expected].sort(([a], [b]) => b.localeCompare(a))) {
+    if (qualifyingFinals(day, nowIso).finals.length === count) {
+      selected = day;
+      break;
+    }
+    gaps.push(day);
+  }
+  return { day: selected, gaps };
+}
+
+function scheduledSocialDay(nowIso) {
+  const today = etDate(nowIso);
+  const reports = readIndex().days.filter(day => day < today).map(day => readJson(reportRel(day)));
+  return reports.sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt))[0]?.leagueDay || '';
+}
+
 async function buildReport(opts) {
   const nowIso = opts.now || new Date().toISOString();
   const leagueDay = opts.date || defaultFinalsDay(nowIso);
@@ -331,6 +360,16 @@ function alreadySame(report) {
 }
 
 async function main(argv = process.argv.slice(2)) {
+  if (argv[0] === 'scheduled-day') {
+    const selection = selectScheduledDay(new Date().toISOString(), argv.slice(1));
+    if (selection.gaps.length) console.error('ET dates awaiting verified finals: ' + selection.gaps.join(', '));
+    console.log(selection.day);
+    return { code: 0 };
+  }
+  if (argv[0] === 'scheduled-social-day') {
+    console.log(scheduledSocialDay(new Date().toISOString()));
+    return { code: 0 };
+  }
   if (argv[0] === 'title' || argv[0] === 'pr') {
     const summary = JSON.parse(fs.readFileSync(argv[1], 'utf8'));
     process.stdout.write((argv[0] === 'title' ? prTitle(summary) : prBody(summary)) + '\n');
@@ -436,7 +475,7 @@ module.exports = {
   useSiteRoot, buildReport, writeReport, alreadySame, qualifyingFinals, tonightSlate,
   buildCopy, defaultFinalsDay, addEtDays, etDate, pageUrl, SCHEMA, INDEX_SCHEMA,
   emptyIndex, main, Blocked, RECEIPT_PREFIX, officialUrl, cardRel, reportRel, sha256,
-  prTitle, prBody, checkPublish
+  prTitle, prBody, checkPublish, selectScheduledDay, scheduledSocialDay
 };
 
 if (require.main === module) {

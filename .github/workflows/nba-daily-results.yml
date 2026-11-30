@@ -1,4 +1,6 @@
 name: MOSPORT NBA daily verified results
+run-name: >-
+  ${{ github.event_name == 'schedule' && format('NBA schedule: {0}', github.event.schedule) || 'NBA daily manual run' }}
 
 # 本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
 # Founder W1 ALLOW 2026-11-29 10:38 Asia/Taipei (build the automation).
@@ -28,8 +30,11 @@ on:
   schedule:
     # pregame (Asia/Taipei 20:07, 23:07, 02:07, 05:07, 07:07): before the earliest ET tip-offs, plus refreshes
     - cron: '7 12,15,18,21,23 * * *'
+    - cron: '37 12,15,18,21,23 * * *'
     # results (Asia/Taipei 06:23–16:23 hourly): after games finish
     - cron: '23 0-8,22,23 * * *'
+    - cron: '37 0-8,22 * * *'
+    - cron: '52 23 * * *'
   workflow_dispatch:
     inputs:
       step:
@@ -99,7 +104,7 @@ jobs:
           ENABLED: ${{ vars.MOSPORT_DAILY_RESULTS_ENABLED }}
         run: |
           if [ "$EVENT" = schedule ]; then
-            if [ "$SCHEDULE" = '7 12,15,18,21,23 * * *' ]; then step=pregame; else step=results; fi
+            step=$(node scripts/nba-daily-slots.js step results "$SCHEDULE")
             dry=false; date=''
           else
             step="$IN_STEP"; dry="$IN_DRY"; date="$IN_DATE"
@@ -365,13 +370,45 @@ jobs:
           fi
 
   # Fail loud: blocked games, a failed run, a PR that could not be opened, or a failed auto-merge go to one alert issue.
-  alert:
+  slot_check:
     needs: [verify, publish]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      missing: ${{ steps.slots.outputs.missing }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Summarize scheduled runs and check product deadlines
+        id: slots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE: ${{ github.event.schedule }}
+          ENABLED: ${{ (vars.MOSPORT_DAILY_RESULTS_ENABLED == 'pregame' || vars.MOSPORT_DAILY_RESULTS_ENABLED == 'all') && vars.MOSPORT_DAILY_RESULTS_ENABLED || 'off' }}
+        run: |
+          history="$RUNNER_TEMP/slots.json"
+          if ! gh run list --workflow nba-daily-results.yml --branch main --event schedule --limit 100 \
+              --json databaseId,displayTitle,createdAt > "$history"; then
+            history=''
+          fi
+          node scripts/nba-daily-slots.js summary results "$ENABLED" "$history" "$SCHEDULE" >> "$GITHUB_STEP_SUMMARY"
+
+  alert:
+    needs: [verify, publish, slot_check]
     if: >-
-      always() && needs.verify.result != 'skipped' && needs.verify.outputs.dry != 'true' &&
+      always() && (needs.slot_check.outputs.missing != '' || (needs.verify.result != 'skipped' && needs.verify.outputs.dry != 'true' &&
       (needs.verify.result == 'failure' || needs.publish.result == 'failure' ||
        needs.verify.outputs.code == '3' || needs.publish.outputs.pr_failed == 'true' ||
-       needs.publish.outputs.merge_failed == 'true')
+       needs.publish.outputs.merge_failed == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -391,6 +428,7 @@ jobs:
 
       - name: Open or update the alert issue
         env:
+          MISSED_PRODUCTS: ${{ needs.slot_check.outputs.missing }}
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           JOB_FAILED: ${{ needs.verify.result == 'failure' || needs.publish.result == 'failure' }}
@@ -416,6 +454,7 @@ jobs:
           else
             key=$(node scripts/nba-daily-results-report.js alert-key "$report")
           fi
+          if [ -n "$MISSED_PRODUCTS" ]; then key="$key<!-- missed-products:$MISSED_PRODUCTS -->"; fi
           [ "$PR_FAILED" = true ] && key="$key<!-- pr-create-failed:${BOT_BRANCH:-none} -->"
           [ "$MERGE_FAILED" = true ] && key="$key<!-- pr-merge-failed:${BOT_BRANCH:-none} -->"
           {
@@ -435,6 +474,7 @@ jobs:
               echo "自動流程已推送 \`$BOT_BRANCH\`，但**無法開 PR**（請確認 Settings → Actions → General → Allow GitHub Actions to create and approve pull requests）。"
               echo "比較：https://github.com/${GITHUB_REPOSITORY}/compare/main...${BOT_BRANCH}"
             fi
+            if [ -n "$MISSED_PRODUCTS" ]; then echo "Overdue scheduled products (ET): $MISSED_PRODUCTS"; fi
             echo "執行紀錄：$RUN_URL"
             echo
             if [ -f "$report" ]; then node scripts/nba-daily-results-report.js blocked "$report"; fi

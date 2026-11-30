@@ -210,3 +210,24 @@ test('X copy stays within 280 weighted characters and keeps the shared marker an
   assert.ok(weightedLength(copy.x) <= 280, weightedLength(copy.x));
   assert.doesNotMatch(copy.x, /win probability|%|I think|exclusive/i);
 });
+
+test('a delayed scheduled report skips in-progress days, surfaces gaps and is idempotent', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-scheduled-'));
+  try {
+    const olderGap = ['0022699100', 'BOS', 'NYK', '2026-11-30T22:00:00Z'];
+    const inProgress = ['0022699101', 'LAL', 'GSW', '2026-12-02T00:30:00Z'];
+    const site = fixtureSite(tmp, [FINAL_GAME, olderGap, inProgress]);
+    writePins(site, { [FINAL_GAME[0]]: fixtureGame(site, ...FINAL_GAME, 112, 108) });
+    R.useSiteRoot(site);
+    const late = '2026-12-02T03:00:00Z'; // Still Dec 1 ET, Nov 30 is incomplete.
+    assert.deepEqual(R.selectScheduledDay(late), { day: '2026-11-29', gaps: ['2026-11-30'] });
+    assert.deepEqual(R.selectScheduledDay(late, ['2026-11-29']), { day: '', gaps: ['2026-11-30'] });
+    const built = await R.buildReport({ date: '2026-11-29', now: late });
+    await R.writeReport(built.report, { skipCard: true });
+    assert.deepEqual(R.selectScheduledDay(late), { day: '', gaps: ['2026-11-30'] });
+    assert.equal(R.scheduledSocialDay(late), '2026-11-29');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
+});

@@ -1,4 +1,6 @@
 name: MOSPORT NBA daily report and social
+run-name: >-
+  ${{ github.event_name == 'schedule' && format('NBA schedule: {0}', github.event.schedule) || 'NBA daily manual run' }}
 
 # 本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
 # Founder L2 + W1 ALLOW 2026-11-29 12:41 Asia/Taipei, amended 12:43 (Meta official APIs, daily posts).
@@ -15,8 +17,10 @@ on:
   schedule:
     # 16:30 Asia/Taipei — daily report; the job waits for the 16:23 results run to merge
     - cron: '30 8 * * *'
+    - cron: '52 8 * * *'
     # 17:30 Asia/Taipei — social post + token expiry check (after Vercel production)
     - cron: '30 9 * * *'
+    - cron: '52 9 * * *'
   workflow_dispatch:
     inputs:
       step:
@@ -50,7 +54,7 @@ jobs:
   report_verify:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.step == 'report' ||
-      github.event_name == 'schedule' && github.event.schedule == '30 8 * * *' && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all'
+      github.event_name == 'schedule' && (github.event.schedule == '30 8 * * *' || github.event.schedule == '52 8 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -75,7 +79,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Last results cron is 08:23 UTC (16:23 Taipei). Do not generate until that
+          # Results has a retry at 08:37 UTC. Do not generate while that
           # workflow is idle so origin/main can include its merge.
           # checkout persist-credentials is false; use the job token only to fetch main.
           gh auth setup-git
@@ -118,11 +122,29 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Select the latest completed unpublished ET league day
+        id: scheduled_day
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open=$(gh pr list --base main --state open --limit 100 --json headRefName,isCrossRepository,files \
+            --jq '[.[] | select(.isCrossRepository == false and (.headRefName | test("^bot/nba-daily-report/[0-9]{8}T[0-9]{6}$"))) | .files[].path | select(test("^site/data/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}[.]json$")) | split("/")[-1][0:10]] | unique | .[]')
+          pending=()
+          if [ -n "$open" ]; then mapfile -t pending <<< "$open"; fi
+          day=$(node scripts/nba-daily-report.js scheduled-day "${pending[@]}" 2>"$RUNNER_TEMP/report-gaps")
+          cat "$RUNNER_TEMP/report-gaps" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$day" ]; then
+            echo 'No completed unpublished ET league day.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+
       - name: Generate the daily report and freeze the change
         id: gate
+        if: github.event_name == 'workflow_dispatch' || steps.scheduled_day.outputs.day != ''
         env:
           DRY: ${{ steps.mode.outputs.dry }}
-          DATE: ${{ steps.mode.outputs.date }}
+          DATE: ${{ steps.scheduled_day.outputs.day || steps.mode.outputs.date }}
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           base=$(git rev-parse HEAD)
@@ -183,7 +205,7 @@ jobs:
           [ "$got" = "$DIGEST" ] || { echo "TESTED_DATA_DIFFERS_FROM_FROZEN"; exit 1; }
 
       - name: Hand the verified change to the publish job
-        if: always() && steps.mode.outputs.dry == 'false'
+        if: always() && steps.mode.outputs.dry == 'false' && steps.gate.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
           name: nba-daily-report
@@ -281,12 +303,44 @@ jobs:
             echo "merged=true" >> "$GITHUB_OUTPUT"
           fi
 
-  report_alert:
+  slot_check:
     needs: [report_verify, report_publish]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      missing: ${{ steps.slots.outputs.missing }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Summarize scheduled runs and check product deadlines
+        id: slots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE: ${{ github.event.schedule }}
+          ENABLED: ${{ vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_DAILY_REPORT_ENABLED || 'off' }}
+        run: |
+          history="$RUNNER_TEMP/slots.json"
+          if ! gh run list --workflow nba-daily-report.yml --branch main --event schedule --limit 100 \
+              --json databaseId,displayTitle,createdAt > "$history"; then
+            history=''
+          fi
+          node scripts/nba-daily-slots.js summary report "$ENABLED" "$history" "$SCHEDULE" >> "$GITHUB_STEP_SUMMARY"
+
+  report_alert:
+    needs: [report_verify, report_publish, slot_check]
     if: >-
-      always() && needs.report_verify.result != 'skipped' && needs.report_verify.outputs.dry != 'true' &&
+      always() && (needs.slot_check.outputs.missing != '' || (needs.report_verify.result != 'skipped' && needs.report_verify.outputs.dry != 'true' &&
       (needs.report_verify.result == 'failure' || needs.report_publish.result == 'failure' ||
-       needs.report_publish.outputs.pr_failed == 'true' || needs.report_publish.outputs.merge_failed == 'true')
+       needs.report_publish.outputs.pr_failed == 'true' || needs.report_publish.outputs.merge_failed == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -299,15 +353,18 @@ jobs:
           persist-credentials: false
       - name: Open or update the alert issue
         env:
+          MISSED_PRODUCTS: ${{ needs.slot_check.outputs.missing }}
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           body="$RUNNER_TEMP/issue.md"
           key="<!-- mosport-daily-report-failure:$(date -u +%F) -->"
+          if [ -n "$MISSED_PRODUCTS" ]; then key="<!-- missed-products:$MISSED_PRODUCTS -->"; fi
           {
             echo '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。'
             echo
-            echo "**每日日報自動流程失敗。** 沒有發社群文。"
+            if [ -z "$MISSED_PRODUCTS" ]; then echo "**每日日報自動流程失敗。** 沒有發社群文。"; fi
+            if [ -n "$MISSED_PRODUCTS" ]; then echo "Overdue scheduled products (ET): $MISSED_PRODUCTS"; fi
             echo "執行紀錄：$RUN_URL"
             echo
             echo "$key"
@@ -323,7 +380,7 @@ jobs:
   social:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.step == 'social' ||
-      github.event_name == 'schedule' && github.event.schedule == '30 9 * * *' && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all'
+      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -360,6 +417,7 @@ jobs:
           X_POST_RECEIPTS_FILE: ${{ runner.temp }}/x-receipts.json
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set +e
           if [ -z "${THREADS_USER_ID}${THREADS_ACCESS_TOKEN}" ] || [ -z "$THREADS_USER_ID" ] || [ -z "$THREADS_ACCESS_TOKEN" ]; then
@@ -383,7 +441,14 @@ jobs:
             exit 0
           fi
           date="${DATE}"
-          if [ -z "$date" ]; then
+          if [ "$EVENT_NAME" = schedule ]; then
+            date=$(node scripts/nba-daily-report.js scheduled-social-day) || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
+            if [ -z "$date" ]; then
+              echo "skipped=true" >> "$GITHUB_OUTPUT"
+              echo "No completed report on main."
+              exit 0
+            fi
+          elif [ -z "$date" ]; then
             date=$(node -e "const R=require('./scripts/nba-daily-report.js'); process.stdout.write(R.defaultFinalsDay(new Date().toISOString()))")
           fi
           if ! [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
@@ -475,7 +540,7 @@ jobs:
   token_check:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.step == 'token' ||
-      github.event_name == 'schedule' && github.event.schedule == '30 9 * * *'
+      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
