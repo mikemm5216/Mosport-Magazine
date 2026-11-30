@@ -1,8 +1,8 @@
 /* Daily English fact report for the public Magazine (Issue #170, 2026-11-29 L2).
  *
  * Once a day, after the results window, build a report of MAG-AUTO two-source
- * verified finals for one ET league day plus that night's slate. Facts only:
- * no analysis, quotes or World probabilities. No qualifying finals → no report.
+ * verified finals for one ET league day plus that night's slate. The reader report also includes
+ * direction-only research settlements. Social copy carries verified facts. No qualifying finals → no report.
  * Default is no-write (dry run). --write updates site/data/daily only.
  * Nothing here commits, pushes, merges, deploys or posts to social platforms.
  */
@@ -12,6 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseArgs } = require('node:util');
 const { renderCard } = require('./render-daily-card.js');
+const { publicText } = require('./nba-analysis.js');
 const { fitWeighted } = require('./x-text.js');
 
 const root = path.resolve(__dirname, '..');
@@ -267,6 +268,51 @@ function readIndex() {
 function reportRel(day) { return 'data/daily/' + day + '.json'; }
 function cardRel(day) { return 'data/daily/' + day + '-ig.jpg'; }
 
+function settlementFor(finals) {
+  const tally = { HIT: 0, MISS: 0, ABSTAIN: 0, NO_PREGAME_PREDICTION: 0, MISSING: 0 };
+  const games = finals.map(({ nbaGameId, away, home }) => {
+    const row = { nbaGameId, away, home, rule: null, pick: null, winner: null, status: null, lockedAt: null };
+    const missing = reason => {
+      tally.MISSING++;
+      return { ...row, missing: reason };
+    };
+    let analysis;
+    try {
+      analysis = readJson('data/analysis/' + nbaGameId + '.json');
+    } catch (err) {
+      if (err.code === 'ENOENT') return missing('ANALYSIS_MISSING');
+      throw err;
+    }
+    if (analysis?.schema !== 'mosport-b/public-analysis@1' ||
+        analysis.nbaGameId !== nbaGameId || analysis.away !== away || analysis.home !== home)
+      return missing('ANALYSIS_INVALID');
+
+    const prediction = analysis.pregame?.researchPrediction;
+    const rule = prediction?.rule ?? null;
+    const lockedAt = prediction?.lockedAt ?? null;
+    const pick = prediction?.pick ?? null;
+    const teams = [away, home];
+    if (prediction && (rule !== 'season-record@1' || !publicText(rule) || !publicText(lockedAt) ||
+        !Number.isFinite(Date.parse(lockedAt)) || (pick !== null && !teams.includes(pick))))
+      return missing('ANALYSIS_INVALID');
+
+    Object.assign(row, { rule, pick, lockedAt });
+    const check = analysis.postgame?.predictionCheck;
+    if (!check) return missing('CHECK_MISSING');
+    const { status, winner } = check;
+    if (!Object.hasOwn(tally, status) || status === 'MISSING' || !publicText(status) ||
+        !teams.includes(winner) || !publicText(winner) || check.pick !== pick ||
+        (pick !== null && !publicText(pick)) ||
+        (prediction ? status === 'NO_PREGAME_PREDICTION' || (status === 'ABSTAIN') !== (pick === null)
+          : status !== 'NO_PREGAME_PREDICTION'))
+      return missing('CHECK_INVALID');
+
+    tally[status]++;
+    return { ...row, winner, status };
+  });
+  return { tally, games };
+}
+
 async function buildReport(opts) {
   const nowIso = opts.now || new Date().toISOString();
   const leagueDay = opts.date || defaultFinalsDay(nowIso);
@@ -282,6 +328,7 @@ async function buildReport(opts) {
     generatedAt: nowIso,
     skip: finals.length === 0,
     finals,
+    settlement: settlementFor(finals),
     slate,
     blocked,
     copy: null,
@@ -321,13 +368,12 @@ function alreadySame(report) {
   const p = path.join(siteRoot, reportRel(report.leagueDay));
   if (!fs.existsSync(p)) return false;
   const prev = JSON.parse(fs.readFileSync(p, 'utf8'));
+  // Ignore generatedAt and card hash when checking for a meaningful change.
   const key = r => JSON.stringify({
-    finals: r.finals, slate: r.slate, copy: r.copy && { threads: r.copy.threads, instagram: r.copy.instagram, x: r.copy.x }
+    finals: r.finals, settlement: r.settlement, slate: r.slate,
+    copy: r.copy && { threads: r.copy.threads, instagram: r.copy.instagram, x: r.copy.x }
   });
-  // Compare facts only; generatedAt / card hash may change.
-  const a = { finals: report.finals, slate: report.slate, copy: report.copy && { threads: report.copy.threads, instagram: report.copy.instagram, x: report.copy.x } };
-  const b = { finals: prev.finals, slate: prev.slate, copy: prev.copy && { threads: prev.copy.threads, instagram: prev.copy.instagram, x: prev.copy.x } };
-  return JSON.stringify(a) === JSON.stringify(b);
+  return key(report) === key(prev);
 }
 
 async function main(argv = process.argv.slice(2)) {
@@ -375,7 +421,7 @@ async function main(argv = process.argv.slice(2)) {
   }
   if (!values.write) {
     summary.reason = 'DRY_RUN';
-    console.log(JSON.stringify({ ...summary, copy: built.report.copy, finalsList: built.report.finals, slateList: built.report.slate }, null, 2));
+    console.log(JSON.stringify({ ...summary, copy: built.report.copy, settlement: built.report.settlement, finalsList: built.report.finals, slateList: built.report.slate }, null, 2));
     writeOut();
     return { code: 0, publish: false, summary, report: built.report };
   }
@@ -434,7 +480,7 @@ function prBody(summary) {
 
 module.exports = {
   useSiteRoot, buildReport, writeReport, alreadySame, qualifyingFinals, tonightSlate,
-  buildCopy, defaultFinalsDay, addEtDays, etDate, pageUrl, SCHEMA, INDEX_SCHEMA,
+  buildCopy, settlementFor, defaultFinalsDay, addEtDays, etDate, pageUrl, SCHEMA, INDEX_SCHEMA,
   emptyIndex, main, Blocked, RECEIPT_PREFIX, officialUrl, cardRel, reportRel, sha256,
   prTitle, prBody, checkPublish
 };

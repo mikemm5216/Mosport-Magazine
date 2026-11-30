@@ -1,5 +1,5 @@
 /*
- * Public English daily report. Facts only: official NBA finals + tonight's slate.
+ * Public daily report with official NBA finals, tonight's slate and research settlement.
  * Reader copy never states verification status (Issue #50 D3).
  * Does not use the World / issue pipeline (skipPipeline).
  */
@@ -35,6 +35,47 @@
   function link(c, extra) { return hrefWithout(c, 'daily.html', extra || {}, ['schedule', 'game']); }
   function matchHref(c, date, game) { return hrefWithout(c, 'reader-v3.html', { date: date, game: game }, ['schedule']); }
 
+  function tr(c, en, zh) { return c.lang === 'zh' ? zh : en; }
+
+  function researchSettlement(c, settlement) {
+    var title = tr(c, 'Research prediction settlement', '研究預測結算');
+    var html = '<section class="daily-settlement" lang="' + (c.lang === 'zh' ? 'zh-Hant' : 'en') +
+      '" aria-labelledby="daily-settlement-title"><h2 id="daily-settlement-title">' + title + '</h2>';
+    if (!settlement || !settlement.games.length) {
+      return html + '<p>' + tr(c, 'Settlement unavailable for this report.', '這份日報尚無結算資料。') + '</p></section>';
+    }
+    var labels = {
+      HIT: tr(c, 'Hit', '命中'),
+      MISS: tr(c, 'Miss', '未中'),
+      ABSTAIN: tr(c, 'Abstained', '棄權'),
+      NO_PREGAME_PREDICTION: tr(c, 'No pregame prediction', '無賽前預測'),
+      MISSING: tr(c, 'Unavailable', '資料缺漏')
+    };
+    var tallyLabels = {
+      HIT: tr(c, 'hits', '命中'), MISS: tr(c, 'misses', '未中'),
+      ABSTAIN: tr(c, 'abstentions', '棄權'),
+      NO_PREGAME_PREDICTION: tr(c, 'without a pregame prediction', '無賽前預測'),
+      MISSING: tr(c, 'unavailable', '資料缺漏')
+    };
+    var tally = Object.keys(tallyLabels).filter(function (status) {
+      return status === 'HIT' || status === 'MISS' || settlement.tally[status] > 0;
+    }).map(function (status) {
+      return c.esc(String(settlement.tally[status])) + ' ' + tallyLabels[status];
+    }).join(' · ');
+    return html + '<p class="settlement-rule">' +
+      tr(c, 'Season record rule · Team picks only', '當季戰績規則 · 僅顯示球隊選擇') +
+      '</p><p class="settlement-tally">' + tally + '</p><ul>' +
+      settlement.games.map(function (game) {
+        var result = labels[game.status] || labels.MISSING;
+        if (game.missing === 'ANALYSIS_MISSING') result = tr(c, 'Analysis missing', '缺少分析');
+        if (game.missing === 'CHECK_MISSING') result = tr(c, 'Settlement missing', '缺少結算');
+        return '<li><span class="settlement-matchup">' + c.esc(game.away) + ' @ ' + c.esc(game.home) +
+          '</span><span class="settlement-result">' +
+          (game.pick ? tr(c, 'Pick ', '研究預測 ') + c.esc(game.pick) + ' · ' : '') +
+          (game.status ? tr(c, 'Result ', '結果 ') : '') + result + '</span></li>';
+      }).join('') + '</ul></section>';
+  }
+
   root.MOSPORT_PAGE = {
     id: 'daily',
     skipPipeline: true,
@@ -57,7 +98,8 @@
           if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== day)
             throw new Error('SCHEMA');
           rootEl.innerHTML = heading(c, idx, day) +
-            '<p class="lede">Official NBA finals for ' + c.esc(etLong(day)) + ' (ET), plus tonight\'s slate. Facts only.</p>' +
+            '<p class="lede">Official NBA finals for ' + c.esc(etLong(day)) + ' (ET), plus tonight\'s slate.</p>' +
+            researchSettlement(c, report.settlement) +
             '<h2>Official finals</h2><ul>' + report.finals.map(function (g) {
               return '<li><a href="' + c.esc(matchHref(c, report.leagueDay, g.nbaGameId)) + '">' +
                 c.esc(team(c, g.away)) + ' @ ' + c.esc(team(c, g.home)) + '</a>' +
