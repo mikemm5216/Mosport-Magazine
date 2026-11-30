@@ -144,6 +144,18 @@ test('a MAG-AUTO pin on ET 11-29 produces a fact-only English report', async () 
     const idx = JSON.parse(fs.readFileSync(path.join(site, 'data/daily/index.json'), 'utf8'));
     assert.deepEqual(idx.days, ['2026-11-29']);
     assert.equal(idx.latest, '2026-11-29');
+
+    const legacy = { ...saved };
+    delete legacy.settlement;
+    const reportPath = path.join(site, R.reportRel('2026-11-29'));
+    const legacyBytes = JSON.stringify(legacy);
+    fs.writeFileSync(reportPath, legacyBytes);
+    fs.copyFileSync(path.join(root, 'site', R.cardRel('2026-11-29')), path.join(site, R.cardRel('2026-11-29')));
+    assert.equal(R.alreadySame(settled.report), true);
+    const rerun = await R.main(['--date', '2026-11-29', '--now', NOW, '--write']);
+    assert.equal(rerun.summary.reason, 'UNCHANGED');
+    assert.equal(rerun.publish, false);
+    assert.equal(fs.readFileSync(reportPath, 'utf8'), legacyBytes);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
     R.useSiteRoot(path.join(root, 'site'));

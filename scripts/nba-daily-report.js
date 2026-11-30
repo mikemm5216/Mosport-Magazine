@@ -293,7 +293,7 @@ function settlementFor(finals) {
     const pick = prediction?.pick ?? null;
     const teams = [away, home];
     if (prediction && (rule !== 'season-record@1' || !publicText(rule) || !publicText(lockedAt) ||
-        !Number.isFinite(Date.parse(lockedAt)) || (pick !== null && !teams.includes(pick))))
+        !Number.isFinite(Date.parse(lockedAt)) || (pick !== null && (!teams.includes(pick) || !publicText(pick)))))
       return missing('ANALYSIS_INVALID');
 
     Object.assign(row, { rule, pick, lockedAt });
@@ -302,7 +302,6 @@ function settlementFor(finals) {
     const { status, winner } = check;
     if (!Object.hasOwn(tally, status) || status === 'MISSING' || !publicText(status) ||
         !teams.includes(winner) || !publicText(winner) || check.pick !== pick ||
-        (pick !== null && !publicText(pick)) ||
         (prediction ? status === 'NO_PREGAME_PREDICTION' || (status === 'ABSTAIN') !== (pick === null)
           : status !== 'NO_PREGAME_PREDICTION'))
       return missing('CHECK_INVALID');
@@ -369,8 +368,11 @@ function alreadySame(report) {
   if (!fs.existsSync(p)) return false;
   const prev = JSON.parse(fs.readFileSync(p, 'utf8'));
   // Ignore generatedAt and card hash when checking for a meaningful change.
+  // An otherwise unchanged legacy report stays published as issued. Reports
+  // that already carry settlement can refresh when their stored checks arrive.
+  const includeSettlement = Object.hasOwn(prev, 'settlement');
   const key = r => JSON.stringify({
-    finals: r.finals, settlement: r.settlement, slate: r.slate,
+    finals: r.finals, settlement: includeSettlement ? r.settlement : undefined, slate: r.slate,
     copy: r.copy && { threads: r.copy.threads, instagram: r.copy.instagram, x: r.copy.x }
   });
   return key(report) === key(prev);
@@ -471,7 +473,7 @@ function prBody(summary) {
     summary.reportSha256 ? '- Report sha256 `' + summary.reportSha256 + '`' : '',
     summary.cardSha256 ? '- Card sha256 `' + summary.cardSha256 + '`' : '',
     '',
-    'Facts only. No analysis, quotes or World probabilities. Social posts go out only after this page is live on www.mosport.app, from the scheduled social job, and never from this PR.',
+    'The site report includes direction-only research settlement with counts and without percentages or probabilities. Social copy remains fact-only. Social posts go out only after this page is live on www.mosport.app, from the scheduled social job, and never from this PR.',
     '',
     'Allow: https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7250825504'
   ];
