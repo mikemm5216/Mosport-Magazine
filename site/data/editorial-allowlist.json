@@ -42,6 +42,211 @@
         "postgame.desks.turnovers": "8d058331cfc8aec94b1147dedffe49884083082b497b6ae6acd15f62803f48bf",
         "postgame.desks.second-chance": "2b15eb2b2daec21a35b7d284d69e9685e330e343e24af2d4f9924305cc36e613"
       }
+    },
+    {
+      "nbaGameId": "0022600312",
+      "approval": {
+        "by": "Michael Mo (Founder)",
+        "at": "2026-11-30T18:08:00Z",
+        "decision": "寫好直接合併發佈！（t102u）",
+        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+      },
+      "sourceRefs": {
+        "pregame.main": [
+          "https://www.nba.com/game/was-vs-cha-0022600312",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/wsh/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/cha/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910046",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910047"
+        ],
+        "pregame.desks.season-record": [
+          "https://www.nba.com/game/was-vs-cha-0022600312"
+        ],
+        "pregame.desks.turnovers": [
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/wsh/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/cha/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910046",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910047"
+        ],
+        "pregame.desks.second-chance": [
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/wsh/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/cha/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910046",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910047"
+        ]
+      },
+      "articles": {
+        "pregame.main": "47cd9cb40b7d2a0bb9b6928e4248c253960d8a3b5cc99e798b9e41a74ab9d8c7",
+        "pregame.desks.season-record": "1dea7866024cb0f294e19a06e8c5bf5c9014a67da90b38d82fa472a9a7f76ec0",
+        "pregame.desks.turnovers": "abf7bdd74faa7e66c082bf2643138a7045d8ddccb39ff76c1d5939b0b6e3d1dc",
+        "pregame.desks.second-chance": "dec6533634ee3a45aa1e427d37419ce9196a0884e931b63317c923d16dc14b5e"
+      }
+    },
+    {
+      "nbaGameId": "0022600313",
+      "approval": {
+        "by": "Michael Mo (Founder)",
+        "at": "2026-11-30T18:08:00Z",
+        "decision": "寫好直接合併發佈！（t102u）",
+        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+      },
+      "sourceRefs": {
+        "pregame.main": [
+          "https://www.nba.com/game/den-vs-det-0022600313",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/den/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/det/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910057",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910055"
+        ],
+        "pregame.desks.season-record": [
+          "https://www.nba.com/game/den-vs-det-0022600313"
+        ],
+        "pregame.desks.turnovers": [
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/den/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/det/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910057",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910055"
+        ],
+        "pregame.desks.second-chance": [
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/den/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/det/statistics?season=2027",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910057",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910055"
+        ]
+      },
+      "articles": {
+        "pregame.main": "9b19099ab4064690b8aa5251c158c5f0b63486981b128b56a166aa42f4bde1bd",
+        "pregame.desks.season-record": "97e2cca788e8e88b8c282d00a42d388ce776d4648e05520a8dca951cfe95d6ae",
+        "pregame.desks.turnovers": "97622010ce2b879c687ad47a145be5f46ff9948809fed4e74ba17fc8145ccbd0",
+        "pregame.desks.second-chance": "7751e8ab742d5b8bb5373a438204ffa7f3b542476738b0b04b922ebf4e6d877b"
+      }
+    },
+    {
+      "nbaGameId": "0022600315",
+      "approval": {
+        "by": "Michael Mo (Founder)",
+        "at": "2026-11-30T18:08:00Z",
+        "decision": "寫好直接合併發佈！（t102u）",
+        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+      },
+      "sourceRefs": {
+        "pregame.main": [
+          "https://www.nba.com/game/lal-vs-hou-0022600315",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+        ],
+        "pregame.desks.season-record": [
+          "https://www.nba.com/game/lal-vs-hou-0022600315",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+        ],
+        "pregame.desks.turnovers": [
+          "https://www.nba.com/game/lal-vs-hou-0022600315"
+        ],
+        "pregame.desks.second-chance": [
+          "https://www.nba.com/game/lal-vs-hou-0022600315"
+        ]
+      },
+      "articles": {
+        "pregame.main": "ab8e93de6a8272dfdeaf775dbec811ea9f8b28d94bb4b905f219af1b43ad9a1f",
+        "pregame.desks.season-record": "a1a1fc8d279afd2a7edec9143a71f93246098c91ea27b05fbd78754c1df4dbb4",
+        "pregame.desks.turnovers": "d56292f30dd41f895553be7c105c8c4a97061733ed8c5681a6b3a8fc4ef057de",
+        "pregame.desks.second-chance": "7bd61101e4734234d5f3513ae85e06d5246ce3aee41e03ab9f7414b189e328e7"
+      }
+    },
+    {
+      "nbaGameId": "0022600316",
+      "approval": {
+        "by": "Michael Mo (Founder)",
+        "at": "2026-11-30T18:08:00Z",
+        "decision": "寫好直接合併發佈！（t102u）",
+        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+      },
+      "sourceRefs": {
+        "pregame.main": [
+          "https://www.nba.com/game/bos-vs-dal-0022600316",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+        ],
+        "pregame.desks.season-record": [
+          "https://www.nba.com/game/bos-vs-dal-0022600316",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+        ],
+        "pregame.desks.turnovers": [
+          "https://www.nba.com/game/bos-vs-dal-0022600316"
+        ],
+        "pregame.desks.second-chance": [
+          "https://www.nba.com/game/bos-vs-dal-0022600316"
+        ]
+      },
+      "articles": {
+        "pregame.main": "74734ef54043874d30a4c4da1ff9294563d34210461a58b7de980f3d57802a72",
+        "pregame.desks.season-record": "b24c78d64b8439e37c8e7d2452d75f5a49edd9405d769406e94d7bc0c161e400",
+        "pregame.desks.turnovers": "a17e6cfd2d557abf10528e31b62055253145b8e7a8b3ff9f63bce19b20207d38",
+        "pregame.desks.second-chance": "7b8b3351c43d849446899fafd3d49eddb158283b3b9c443e1102a5cbc5d88422"
+      }
+    },
+    {
+      "nbaGameId": "0022600317",
+      "approval": {
+        "by": "Michael Mo (Founder)",
+        "at": "2026-11-30T18:08:00Z",
+        "decision": "寫好直接合併發佈！（t102u）",
+        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+      },
+      "sourceRefs": {
+        "pregame.main": [
+          "https://www.nba.com/game/sas-vs-mil-0022600317",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+        ],
+        "pregame.desks.season-record": [
+          "https://www.nba.com/game/sas-vs-mil-0022600317",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+        ],
+        "pregame.desks.turnovers": [
+          "https://www.nba.com/game/sas-vs-mil-0022600317"
+        ],
+        "pregame.desks.second-chance": [
+          "https://www.nba.com/game/sas-vs-mil-0022600317"
+        ]
+      },
+      "articles": {
+        "pregame.main": "283a92db2fa7bfc92e8f30b7e5fc05307f13b7cbfe328ebf44c3a4c44ad5b4f3",
+        "pregame.desks.season-record": "0827cc7c68cf08e046fb37a7da9e5cd17f3233ab24a5b1cafb2ce731cc024a4d",
+        "pregame.desks.turnovers": "c295a23761e29f0231d03d5b243f5e6b855f9ec941e9666f72bb106301a47862",
+        "pregame.desks.second-chance": "4336675c9595ed49473cf599eb48feb5b613c2268bd5b3d8faa94fd3d81945b6"
+      }
+    },
+    {
+      "nbaGameId": "0022600318",
+      "approval": {
+        "by": "Michael Mo (Founder)",
+        "at": "2026-11-30T18:08:00Z",
+        "decision": "寫好直接合併發佈！（t102u）",
+        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+      },
+      "sourceRefs": {
+        "pregame.main": [
+          "https://www.nba.com/game/nop-vs-sac-0022600318",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+        ],
+        "pregame.desks.season-record": [
+          "https://www.nba.com/game/nop-vs-sac-0022600318",
+          "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+        ],
+        "pregame.desks.turnovers": [
+          "https://www.nba.com/game/nop-vs-sac-0022600318"
+        ],
+        "pregame.desks.second-chance": [
+          "https://www.nba.com/game/nop-vs-sac-0022600318"
+        ]
+      },
+      "articles": {
+        "pregame.main": "5ba187e7fd9a7601e9c45a3330400f24ecf6f95468b227dee634195ddaea8bcc",
+        "pregame.desks.season-record": "efaef3903eac6b90add7a4e35a6df7487a690ef49932bf9deb2f8f40a04ae2cc",
+        "pregame.desks.turnovers": "69324ec49e96a1ced43a1ed3701eb6a457b989aad3792c911e15a69d758aae7c",
+        "pregame.desks.second-chance": "cffff5432a0cae030e6a16c746e917562880abaa5586a18ed7882440521cc9bf"
+      }
     }
   ]
 }

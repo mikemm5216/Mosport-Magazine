@@ -1,0 +1,90 @@
+{
+  "schema": "mosport-b/public-editorial@1",
+  "nbaGameId": "0022600312",
+  "editorial": {
+    "pregame": {
+      "main": {
+        "zh": {
+          "title": "巫師帶著戰績優勢到夏洛特，黃蜂能靠二波追上嗎？",
+          "body": [
+            "台北時間 12 月 1 日 08:00，7 勝 13 敗的巫師到 Spectrum Center 挑戰 4 勝 14 敗的黃蜂。兩隊距上一場都隔了兩天。",
+            "World 偏向主場黃蜂。近期樣本裡，巫師球員的綜合表現較好，黃蜂的團隊分差較佳。戰績席與球權席選巫師，二波席因得分資料缺值而棄權。",
+            "先看巫師能否穩穩把球送到出手，再看黃蜂搶回的球能否在防守落位前變成分數。ESPN 當日賽程於台北時間 12 月 1 日 00:20:07.827 擷取。",
+            "賽前戰績取自 NBA 賽事頁，台北時間 11 月 30 日 13:23:10.779 留存。",
+            "三席皆為賽前研究，僅供觀賽參考，請勿作為投注建議。"
+          ]
+        },
+        "en": {
+          "title": "Washington brings the better record. Can Charlotte close the gap on second chances?",
+          "body": [
+            "The 7–13 Wizards visit the 4–14 Hornets at Spectrum Center on Dec. 1 at 08:00 Taipei time. Both teams last played two days earlier.",
+            "World leans toward the home Hornets. In the recent sample, Washington had stronger individual performances and Charlotte had the better team scoring margin. The record and turnover desks pick Washington. The second-chance desk abstains because scoring data is missing.",
+            "Watch whether Washington can turn possessions into shots, then whether Charlotte can score off recovered misses before the defense sets. The ESPN game-day scoreboard was captured on Dec. 1 at 00:20:07.827 Taipei time.",
+            "Pregame records were captured from the NBA game page on Nov. 30 at 13:23:10.779 Taipei time.",
+            "These are pregame research picks for following the game. They are not betting advice."
+          ]
+        }
+      },
+      "desks": [
+        {
+          "id": "season-record",
+          "zh": {
+            "title": "兩隊場次不同，巫師贏下的比賽比例較高",
+            "body": [
+              "巫師 7 勝 13 敗，黃蜂 4 勝 14 敗。本席比較勝場比例，選巫師，與偏向黃蜂的 World 異向。留意巫師第四節能否守住領先，或在比分接近時追回差距。",
+              "台北時間 2026-11-30 13:23:30.795 鎖定原研究票，23:45:06.710 正式鎖定。2026-12-01 00:21:56.203 重鎖仍選巫師。",
+              "賽前戰績取自 NBA 賽事頁，台北時間 11 月 30 日 13:23:10.779 留存。"
+            ]
+          },
+          "en": {
+            "title": "Washington has won a larger share of its games",
+            "body": [
+              "At 7–13 against Charlotte’s 4–14, Washington has won a larger share of its games. The desk picks Washington, while World leans Charlotte. Watch whether the Wizards can protect a fourth-quarter lead or close a small deficit.",
+              "The research pick locked at 13:23:30.795 and the formal pick at 23:45:06.710 on Nov. 30 Taipei time. The Dec. 1 relock at 00:21:56.203 kept Washington.",
+              "Pregame records were captured from the NBA game page on Nov. 30 at 13:23:10.779 Taipei time."
+            ]
+          }
+        },
+        {
+          "id": "turnovers",
+          "zh": {
+            "title": "巫師能把較少的失誤帶進客場嗎？",
+            "body": [
+              "ESPN 賽前資料顯示，巫師場均失誤 13.4 次，黃蜂 16.9 次。最近一場，巫師對魔術失誤 9 次，黃蜂對籃網 11 次。本席依賽季場均選巫師，與 World 異向。",
+              "台北時間 2026-12-01 00:26:43.806 鎖定。開場看黃蜂受壓時的第一傳，也看巫師提速時能否保住球。",
+              "ESPN 賽季統計與最近一場技術統計於台北時間 12 月 1 日擷取。客、主隊賽季資料分別為 00:20:07.750、00:20:07.819，最近一場為 00:20:07.802、00:20:07.763。"
+            ]
+          },
+          "en": {
+            "title": "Can Washington keep its turnovers down on the road?",
+            "body": [
+              "ESPN pregame stats show 13.4 turnovers per game for Washington and 16.9 for Charlotte. Last time out, the Wizards had nine against Orlando and the Hornets had 11 against Brooklyn. The desk picks Washington on the season averages, differing from World.",
+              "The pick locked on Dec. 1 at 00:26:43.806 Taipei time. Watch Charlotte’s first pass under pressure and whether Washington takes care of the ball when it speeds up.",
+              "ESPN season and latest-game stats were captured on Dec. 1 Taipei time. Away and home season stats were captured at 00:20:07.750 and 00:20:07.819, and latest-game stats at 00:20:07.802 and 00:20:07.763, respectively."
+            ]
+          }
+        },
+        {
+          "id": "second-chance",
+          "zh": {
+            "title": "黃蜂搶回的球，下一拍能拿幾分？",
+            "body": [
+              "兩隊賽前二次進攻得分缺值，本席棄權（ABSTAIN），本場不列入該項驗證。內部進攻籃板研究偏向黃蜂，與 World 同向。ESPN 記錄黃蜂場均 15.2 個、巫師 10.7 個，近一場分別是 12 個與 8 個。",
+              "台北時間 2026-12-01 00:26:43.806 鎖定。看黃蜂搶回球後是直接補籃，還是傳回外線找下一次出手。",
+              "ESPN 賽季統計與最近一場技術統計於台北時間 12 月 1 日擷取。客、主隊賽季資料分別為 00:20:07.750、00:20:07.819，最近一場為 00:20:07.802、00:20:07.763。"
+            ]
+          },
+          "en": {
+            "title": "How many points can Charlotte get from the misses it recovers?",
+            "body": [
+              "Pregame second-chance points are missing for both teams. The desk abstains (ABSTAIN), and the game is excluded from validation of that metric. Internal offensive-rebound research leans Charlotte, in the same direction as World. ESPN shows 15.2 per game for Charlotte and 10.7 for Washington, with 12 and eight in their latest games.",
+              "The desk locked on Dec. 1 at 00:26:43.806 Taipei time. Watch whether Charlotte goes straight back up or kicks the ball out for another shot.",
+              "ESPN season and latest-game stats were captured on Dec. 1 Taipei time. Away and home season stats were captured at 00:20:07.750 and 00:20:07.819, and latest-game stats at 00:20:07.802 and 00:20:07.763, respectively."
+            ]
+          }
+        }
+      ]
+    },
+    "postgame": null
+  }
+}

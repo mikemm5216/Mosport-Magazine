@@ -1,0 +1,104 @@
+{
+  "schema": "mosport-b/public-editorial@1",
+  "nbaGameId": "0022600318",
+  "editorial": {
+    "pregame": {
+      "main": {
+        "zh": {
+          "title": "鵜鶘到沙加緬度，誰能把回合打完？",
+          "body": [
+            "台北時間 2026-12-01 11:00，鵜鶘在 Golden 1 Center 作客國王。鵜鶘 6 勝 15 敗，國王 2 勝 17 敗。",
+            "World 偏向鵜鶘。戰績席選鵜鶘，球權席選鵜鶘，二波席選鵜鶘。",
+            "看國王能否守住第一傳，也看鵜鶘投丟後能不能再拿到一次出手。",
+            "NBA 賽事頁於台北時間 2026-12-01 02:37:34.497 擷取。",
+            "開賽時間與場地見 ESPN 當日賽程，台北時間 2026-12-01 02:37:34.605 擷取。",
+            "三席皆為賽前研究，僅供觀賽參考，請勿作為投注建議。"
+          ]
+        },
+        "en": {
+          "title": "New Orleans visits Sacramento. Who can finish possessions?",
+          "body": [
+            "The Pelicans visit the Kings at Golden 1 Center on 2026-12-01 11:00 Taipei time. The Pelicans are 6–15 and the Kings are 2–17.",
+            "World leans toward the Pelicans. The record desk picks the Pelicans, the turnover desk the Pelicans, and the second-chance desk the Pelicans.",
+            "Watch whether Sacramento can protect the first pass and whether New Orleans gets another shot when it misses.",
+            "NBA game page captured at 2026-12-01 02:37:34.497 Taipei time.",
+            "Tipoff and venue come from the ESPN scoreboard captured at 2026-12-01 02:37:34.605 Taipei time.",
+            "These are pregame research picks for following the game. They are not betting advice."
+          ]
+        }
+      },
+      "desks": [
+        {
+          "id": "season-record",
+          "zh": {
+            "title": "鵜鶘的賽季勝場比例較高",
+            "body": [
+              "鵜鶘 6 勝 15 敗，國王 2 勝 17 敗。",
+              "本席選鵜鶘，與 World 同向。",
+              "看鵜鶘在客場比分接近時能否把球送到想要的出手位置。",
+              "台北時間 2026-12-01 02:37:36.581 鎖定研究紀錄，02:37:36.959 鎖定本席立場。",
+              "NBA 賽事頁於台北時間 2026-12-01 02:37:34.497 擷取。"
+            ]
+          },
+          "en": {
+            "title": "The Pelicans have won a larger share of their games",
+            "body": [
+              "The Pelicans are 6–15 and the Kings are 2–17.",
+              "The desk picks the Pelicans, in line with World.",
+              "Watch whether New Orleans can get the shots it wants on the road with the score close.",
+              "The research record locked at 2026-12-01 02:37:36.581 and the desk pick at 02:37:36.959 Taipei time.",
+              "NBA game page captured at 2026-12-01 02:37:34.497 Taipei time."
+            ]
+          }
+        },
+        {
+          "id": "turnovers",
+          "zh": {
+            "title": "鵜鶘場均失誤較少",
+            "body": [
+              "賽季場均失誤，鵜鶘 15.7 次，國王 17.2 次。",
+              "本席選鵜鶘，與 World 同向。",
+              "觀察國王加快節奏時，第一傳是否容易被截下。",
+              "台北時間 2026-12-01 02:37:36.581 鎖定研究紀錄，02:37:36.959 鎖定本席立場。",
+              "NBA 賽事頁於台北時間 2026-12-01 02:37:34.497 擷取。"
+            ]
+          },
+          "en": {
+            "title": "The Pelicans average fewer turnovers",
+            "body": [
+              "Season turnovers per game are 15.7 for the Pelicans and 17.2 for the Kings.",
+              "The desk picks the Pelicans, in line with World.",
+              "Watch whether Sacramento’s first pass is vulnerable when it speeds up.",
+              "The research record locked at 2026-12-01 02:37:36.581 and the desk pick at 02:37:36.959 Taipei time.",
+              "NBA game page captured at 2026-12-01 02:37:34.497 Taipei time."
+            ]
+          }
+        },
+        {
+          "id": "second-chance",
+          "zh": {
+            "title": "鵜鶘場均二次進攻得分較高",
+            "body": [
+              "賽季場均二次進攻得分，鵜鶘 14.9 分，國王 13.8 分。",
+              "本席選鵜鶘，與 World 同向。",
+              "看鵜鶘從弱邊搶回球後，能否在國王落位前完成出手。",
+              "台北時間 2026-12-01 02:37:36.581 鎖定研究紀錄，02:37:36.959 鎖定本席立場。",
+              "NBA 賽事頁於台北時間 2026-12-01 02:37:34.497 擷取。"
+            ]
+          },
+          "en": {
+            "title": "The Pelicans average more second-chance points",
+            "body": [
+              "Season second-chance points per game are 14.9 for the Pelicans and 13.8 for the Kings.",
+              "The desk picks the Pelicans, in line with World.",
+              "Watch whether New Orleans can shoot before Sacramento resets after a weak-side recovery.",
+              "The research record locked at 2026-12-01 02:37:36.581 and the desk pick at 02:37:36.959 Taipei time.",
+              "NBA game page captured at 2026-12-01 02:37:34.497 Taipei time."
+            ]
+          }
+        }
+      ]
+    },
+    "postgame": null
+  }
+}
