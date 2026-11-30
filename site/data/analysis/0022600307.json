@@ -128,5 +128,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-11-30T02:39:10.954Z",
+    "receiptRef": "MAG-AUTO-0022600307-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600307/box-score",
+        "observedAt": "2026-11-30T02:39:10.948Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-30T02:39:08.691Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 132,
+        "home": 108,
+        "winner": "ATL"
+      },
+      "decisiveQuarter": {
+        "period": 1,
+        "away": 37,
+        "home": 22,
+        "team": "ATL",
+        "margin": 15
+      },
+      "biggestLead": {
+        "away": 30,
+        "home": 0
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 56,
+          "home": 37,
+          "leader": "ATL",
+          "diff": 19
+        },
+        {
+          "stat": "assists",
+          "away": 36,
+          "home": 23,
+          "leader": "ATL",
+          "diff": 13
+        },
+        {
+          "stat": "blocks",
+          "away": 4,
+          "home": 9,
+          "leader": "NYK",
+          "diff": 5
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "ATL",
+      "winner": "ATL",
+      "baseline": {
+        "pick": "NYK",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: ATL 132, NYK 108.",
+        "zh": "終場比分：ATL 132，NYK 108。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 1: ATL 37, NYK 22.",
+        "zh": "第 1 節：ATL 37，NYK 22。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: ATL 30, NYK 0.",
+        "zh": "最大領先：ATL 30，NYK 0。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: ATL 56, NYK 37.",
+        "zh": "籃板：ATL 56，NYK 37。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: ATL 36, NYK 23.",
+        "zh": "助攻：ATL 36，NYK 23。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "blocks",
+        "en": "Blocks: ATL 4, NYK 9.",
+        "zh": "阻攻：ATL 4，NYK 9。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

@@ -128,5 +128,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-11-30T02:39:09.645Z",
+    "receiptRef": "MAG-AUTO-0022600302-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600302/box-score",
+        "observedAt": "2026-11-30T02:39:09.639Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-30T02:39:08.691Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 103,
+        "home": 95,
+        "winner": "LAL"
+      },
+      "decisiveQuarter": {
+        "period": 1,
+        "away": 33,
+        "home": 16,
+        "team": "LAL",
+        "margin": 17
+      },
+      "biggestLead": {
+        "away": 23,
+        "home": 2
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 49,
+          "home": 42,
+          "leader": "LAL",
+          "diff": 7
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 14,
+          "home": 10,
+          "leader": "LAL",
+          "diff": 4
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 40,
+          "home": 36,
+          "leader": "LAL",
+          "diff": 4
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "LAL",
+      "winner": "LAL",
+      "baseline": {
+        "pick": "MEM",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: LAL 103, MEM 95.",
+        "zh": "終場比分：LAL 103，MEM 95。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 1: LAL 33, MEM 16.",
+        "zh": "第 1 節：LAL 33，MEM 16。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: LAL 23, MEM 2.",
+        "zh": "最大領先：LAL 23，MEM 2。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: LAL 49, MEM 42.",
+        "zh": "籃板：LAL 49，MEM 42。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: LAL 14, MEM 10.",
+        "zh": "利用失誤得分：LAL 14，MEM 10。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: LAL 40, MEM 36.",
+        "zh": "禁區得分：LAL 40，MEM 36。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

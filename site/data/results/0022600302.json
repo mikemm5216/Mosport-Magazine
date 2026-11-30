@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600302",
+  "espnGameId": "401910051",
+  "away": "LAL",
+  "home": "MEM",
+  "awayScore": 103,
+  "homeScore": 95,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/lal-vs-mem-0022600302",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-30T02:39:09.639Z",
+      "url": "https://www.nba.com/game/0022600302/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-30T02:39:08.691Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600302-R1"
+}

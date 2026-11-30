@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-11-30T02:39:10.762Z",
+    "receiptRef": "MAG-AUTO-0022600306-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600306/box-score",
+        "observedAt": "2026-11-30T02:39:10.756Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-30T02:39:08.691Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 108,
+        "home": 101,
+        "winner": "ORL"
+      },
+      "decisiveQuarter": {
+        "period": 1,
+        "away": 29,
+        "home": 18,
+        "team": "ORL",
+        "margin": 11
+      },
+      "biggestLead": {
+        "away": 11,
+        "home": 5
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 51,
+          "home": 31,
+          "leader": "ORL",
+          "diff": 20
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 12,
+          "home": 21,
+          "leader": "DET",
+          "diff": 9
+        },
+        {
+          "stat": "fastBreakPoints",
+          "away": 13,
+          "home": 22,
+          "leader": "DET",
+          "diff": 9
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "DET",
+      "winner": "ORL",
+      "baseline": {
+        "pick": "DET",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: ORL 108, DET 101.",
+        "zh": "終場比分：ORL 108，DET 101。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 1: ORL 29, DET 18.",
+        "zh": "第 1 節：ORL 29，DET 18。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: ORL 11, DET 5.",
+        "zh": "最大領先：ORL 11，DET 5。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: ORL 51, DET 31.",
+        "zh": "籃板：ORL 51，DET 31。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: ORL 12, DET 21.",
+        "zh": "利用失誤得分：ORL 12，DET 21。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "fast-break-points",
+        "en": "Fast-break points: ORL 13, DET 22.",
+        "zh": "快攻得分：ORL 13，DET 22。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }
