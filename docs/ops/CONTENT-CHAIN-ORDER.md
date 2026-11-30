@@ -1,16 +1,21 @@
 # Content-chain status
 
-Michael specified the order for delivering one analysis-report set. MEDIA first
-collects real game data and records the NBA game ID, sources, observation times,
-and the input version handed to World. World reads that same version and records
-its input version, result version, and completion time. MEDIA then prepares all
-four articles against that result version. [Founder instruction][order]
+## Final Founder order
 
-This order applies only to arranging and delivering that set. Data collection and
-each desk’s independent research lock proceed under their original rules, including
-when World has no value. A desk pick may differ from World. Preserve the research
-source, label, and lock time. Never re-attach a research record to World or cite
-World as the source of a desk forecast. [Scope correction][correction]
+For each game, DATA archives and MEDIA collects the real inputs, recording the
+NBA game ID, sources, observation times, and the input version handed to World.
+World completes its analysis and records the input version, result version, and
+completion time. Each desk reads that same result, combines it with its own
+feature, and locks its published prediction before tipoff. A desk may agree or
+disagree with World and cites the judgment and feature that support its pick.
+The MOSPORT main article and the three desk articles publish together with one
+shared publication record. [Final Founder decision][final-order]
+
+When World has no output, the desks may prepare materials. Independent
+research continues under its existing rules. Preserve each independent pick's
+original value, source, label, and lock time. The World-informed published
+prediction has its own record. Neither record may be backfilled. Preserve late
+locks as filed.
 
 | Article slot | Desk | Independent research |
 | --- | --- | --- |
@@ -41,24 +46,40 @@ in the inspected checkout. `UNKNOWN` means there is no recorded World state.
 A saved receipt records transport. World input and result versions come from
 explicit fields in the candidate record.
 
+In the JSON, each desk under `researchDesks` has `independentResearch` and
+`publishedPrediction`. The published record reports the World result reference,
+World completion time, feature, basis pointer, optional team pick, lock time,
+and tipoff cutoff.
+
+| Published desk state | Meaning |
+| --- | --- |
+| `MATERIALS_ONLY` | World has no issued result. |
+| `AWAITING_DESK_LOCK` | World issued a result and a complete desk lock has yet to be recorded. |
+| `LOCKED` | The desk recorded its feature and basis pointer, referenced the issued result, and locked at or after World completion and before tipoff. |
+| `LATE` | The desk referenced the issued result and locked at or after tipoff. The timestamp remains visible. |
+| `INVALID_WORLD_REF` | The lock references a different or missing result version, lacks a valid World completion time, or predates completion. |
+
 | Article set | Meaning |
 | --- | --- |
 | `PENDING_ANALYSIS` | World has yet to issue a recorded result. |
-| `WORLD_DONE_ARTICLES_MISSING` | World issued a result and one or more slots lack a matching, timely article. |
-| `COMPLETE` | All four articles reference the same issued result and were prepared at or after World completion. |
-| `ORDER_VIOLATION` | An article claims a World result before issuance or predates the recorded World completion. |
+| `WORLD_DONE_ARTICLES_MISSING` | World issued a result and the set still lacks a required article, lock, or shared publication record. |
+| `COMPLETE` | All three World-informed locks are valid, all four articles reference that result, and one publication record covers all four after preparation and locking. |
+| `ORDER_VIOLATION` | An article or publication precedes a recorded prerequisite, or a published desk lock is late or has an invalid World reference. |
 
-Each slot reports `READY`, `NOT_WORLD_BOUND`, `PENDING_ANALYSIS`,
-`MISSING_ARTICLE`, or `ORDER_VIOLATION`. The CLI recognizes an explicit
-per-article `worldVersion` for status inspection. The current public editorial
-schema has no such field. Existing research editorials remain unbound and
-`TEMPLATE_V1` records never count toward the article set.
+Article slots report `READY`, `NOT_WORLD_BOUND`, `PENDING_ANALYSIS`,
+`MISSING_ARTICLE`, or `ORDER_VIOLATION`. For inspection, the CLI looks for
+`worldVersion` and `publishRecordId` on each article, the desk article's
+`publishedPrediction` object, and one pregame `publishRecord` with `id` and
+`publishedAt`. These fields currently exist only in test fixtures. The public
+editorial schema is unchanged. `publishedTogether` records whether all four
+articles reference the shared record. Research editorials and `TEMPLATE_V1`
+records never count toward the article set.
 
-The CLI only reads records. Every valid status exits 0. Usage and input-read
-errors exit nonzero. This report has no authority over research locks or publication.
+The CLI reports status only. Every valid status exits 0. Usage and input-read
+errors exit nonzero. This work changes neither publication eligibility nor
+production operation. A Roadmap sync is a separate proposal for Michael.
 
-[order]: https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7281141961
-[correction]: https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7281274514
+[final-order]: https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7281502573
 [edition]: ../../site/js/data/pregame-edition.js
 [pr29]: https://github.com/mikemm5216/Mosport-Magazine/pull/29
 [pr30]: https://github.com/mikemm5216/Mosport-Magazine/pull/30

@@ -6,8 +6,11 @@ const { createHash } = require('node:crypto');
 const { parseArgs } = require('node:util');
 
 const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
-const deskFields = { turnovers: 'turnovers', 'second-chance': 'pointsSecondChance' };
-const slots = ['mosport.main', 'desk.season-record', ...Object.keys(deskFields).map(id => 'desk.' + id)];
+const deskFields = {
+  'season-record': 'SEASON_WIN_RATIO', turnovers: 'turnovers', 'second-chance': 'pointsSecondChance'
+};
+const deskIds = Object.keys(deskFields);
+const slots = ['mosport.main', ...deskIds.map(id => 'desk.' + id)];
 const suppressed = /[%％‰]|probability|odds|winprob|勝率|機率/i;
 
 function metadata(value) {
@@ -35,23 +38,44 @@ function load(root, relative) {
 
 function reportWorld(readback, projection) {
   const candidate = readback?.worldCandidate ?? projection?.worldCandidate;
+  const state = metadata(candidate?.state) ?? 'UNKNOWN';
   return {
-    state: metadata(candidate?.state) ?? 'UNKNOWN',
+    state,
     distributionEligibility: metadata(candidate?.distributionEligibility),
     missingReason: metadata(candidate?.missingReason),
     packageRevision: metadata(readback?.packageRevision ?? projection?.aPackage?.revision),
     inputVersion: metadata(candidate?.inputVersion),
-    resultVersion: metadata(candidate?.resultVersion),
-    completedAt: metadata(candidate?.completedAt)
+    resultVersion: state === 'ISSUED' ? metadata(candidate.resultVersion) : null,
+    completedAt: state === 'ISSUED' ? metadata(candidate.completedAt) : null
   };
 }
 
-function reportArticles(editorial, world, id) {
-  const pregame = editorial?.nbaGameId === id ? editorial.editorial?.pregame : null;
+function reportPublishedPrediction(record, world, feature, cutoff) {
   const issued = world.state === 'ISSUED';
-  const articles = Object.fromEntries(slots.map(slot => {
-    const article = slot === 'mosport.main' ? pregame?.main :
-      pregame?.desks?.find(desk => desk.id === slot.slice('desk.'.length));
+  const worldResultVersion = metadata(record?.worldResultVersion);
+  const lockedAt = metadata(record?.lockedAt);
+  const basis = metadata(record?.basis);
+  const pick = /^[A-Z]{2,3}$/.test(record?.pick) ? record.pick : null;
+  const lockTime = Date.parse(lockedAt);
+  const completedAt = Date.parse(world.completedAt);
+  let state = issued ? 'AWAITING_DESK_LOCK' : 'MATERIALS_ONLY';
+  if (issued && Number.isFinite(lockTime)) {
+    if (worldResultVersion !== world.resultVersion || !worldResultVersion ||
+        !Number.isFinite(completedAt) || lockTime < completedAt) {
+      state = 'INVALID_WORLD_REF';
+    } else if (lockTime >= Date.parse(cutoff)) {
+      state = 'LATE';
+    } else if (record.feature === feature && basis) {
+      state = 'LOCKED';
+    }
+  }
+  return { state, worldResultVersion, worldCompletedAt: world.completedAt, feature, basis, pick, lockedAt, cutoff };
+}
+
+function reportArticles(pregame, entries, world, researchDesks) {
+  const issued = world.state === 'ISSUED';
+  const articles = Object.fromEntries(slots.map((slot, index) => {
+    const article = entries[index];
     const claimsWorld = typeof article?.worldVersion === 'string' && !!article.worldVersion.trim();
     const preparedAt = Date.parse(article?.preparedAt);
     const completedAt = Date.parse(world.completedAt);
@@ -62,11 +86,27 @@ function reportArticles(editorial, world, id) {
       article ? 'NOT_WORLD_BOUND' : issued ? 'MISSING_ARTICLE' : 'PENDING_ANALYSIS';
     return [slot, status];
   }));
+  const publishRecordId = metadata(pregame?.publishRecord?.id);
+  const publishedAt = metadata(pregame?.publishRecord?.publishedAt);
+  const publishTime = Date.parse(publishedAt);
+  const publishedTogether = !!publishRecordId && Number.isFinite(publishTime) &&
+    entries.every(article => article?.publishRecordId === publishRecordId);
+  const predictions = Object.values(researchDesks).map(desk => desk.publishedPrediction);
+  const prerequisites = [world.completedAt, ...entries.map(article => article?.preparedAt),
+    ...predictions.map(prediction => prediction.lockedAt)];
+  const prematurePublish = publishedTogether && (!issued || prerequisites.some(at => Date.parse(at) > publishTime));
   const statuses = Object.values(articles);
-  const articleSet = statuses.includes('ORDER_VIOLATION') ? 'ORDER_VIOLATION' :
-    statuses.every(status => status === 'READY') ? 'COMPLETE' :
+  const violation = statuses.includes('ORDER_VIOLATION') || prematurePublish ||
+    predictions.some(prediction => ['INVALID_WORLD_REF', 'LATE'].includes(prediction.state));
+  const complete = publishedTogether && statuses.every(status => status === 'READY') &&
+    predictions.every(prediction => prediction.state === 'LOCKED');
+  const articleSet = violation ? 'ORDER_VIOLATION' : complete ? 'COMPLETE' :
     issued ? 'WORLD_DONE_ARTICLES_MISSING' : 'PENDING_ANALYSIS';
-  return { articles, articleSet };
+  return {
+    articles, articleSet, publishedTogether,
+    publishRecord: publishedTogether ? { id: publishRecordId, publishedAt } : null,
+    publicationNote: publishedTogether ? 'Four articles reference one publish record' : 'No shared publish record for all four articles'
+  };
 }
 
 function researchLock(rule, feature, prediction, cutoff, source, missingState) {
@@ -95,13 +135,13 @@ function reportResearch(root, id, analysis, cutoff) {
     Date.parse(record.tipoffAt) === Date.parse(cutoff) &&
     Date.parse(record.filedAt) > Date.parse(initial.lockedAt);
   const research = {
-    'season-record': researchLock('season-record@1', 'SEASON_WIN_RATIO',
+    'season-record': researchLock('season-record@1', deskFields['season-record'],
       prediction?.rule === 'season-record@1' ? prediction : null, cutoff, analysis?.path ?? null, 'NOT_LOCKED')
   };
-  for (const [desk, field] of Object.entries(deskFields)) {
+  for (const desk of deskIds.slice(1)) {
     const row = localExploration && record.desks?.find(entry => entry.id === desk && entry.version === '1');
     const pick = row?.pick === 'AWAY' ? record.away : row?.pick === 'HOME' ? record.home : null;
-    research[desk] = researchLock('v1', field, row ? {
+    research[desk] = researchLock('v1', deskFields[desk], row ? {
       lockedAt: record.filedAt, pick, abstained: row.pick === null
     } : null, cutoff, row ? exploration.path : null, row ? 'NOT_LOCKED' : 'NOT_IN_REPO');
   }
@@ -131,6 +171,13 @@ function reportGame(root, date, id, tipoffAt) {
   const world = reportWorld(load(root, handoff + 'b-readback.json')?.data,
     load(root, handoff + 'projection.json')?.data);
   const editorial = load(root, 'site/data/editorial/' + id + '.json')?.data;
+  const editorialPregame = editorial?.nbaGameId === id ? editorial.editorial?.pregame : null;
+  const deskArticles = deskIds.map(desk => editorialPregame?.desks?.find(article => article.id === desk));
+  const independentResearch = reportResearch(root, id, analysis, tipoffAt);
+  const researchDesks = Object.fromEntries(deskIds.map((desk, index) => [desk, {
+    independentResearch: independentResearch[desk],
+    publishedPrediction: reportPublishedPrediction(deskArticles[index]?.publishedPrediction, world, deskFields[desk], tipoffAt)
+  }]));
   const origin = metadata(analysis?.data.origin);
   const template = origin === 'TEMPLATE_V1';
   return {
@@ -155,20 +202,22 @@ function reportGame(root, date, id, tipoffAt) {
       packageRevision: metadata(receipt.data.packageRevision)
     } : { evidence: 'TRANSPORT', status: 'NOT_ON_MAIN' },
     world,
-    ...reportArticles(editorial, world, id),
+    ...reportArticles(editorialPregame, [editorialPregame?.main, ...deskArticles], world, researchDesks),
     template: { present: template, origin, counted: false,
       note: template ? 'Research template only' : 'No TEMPLATE_V1 record' },
-    researchDesks: reportResearch(root, id, analysis, tipoffAt)
+    researchDesks
   };
 }
 
 function markdown(games) {
   const headers = ['NBA game', 'MEDIA intake', 'A→B transport', 'World', ...slots, 'Article set',
-    'Research season-record', 'Research turnovers', 'Research second-chance'];
+    'Published together', ...deskIds.map(id => 'Research ' + id), ...deskIds.map(id => 'Published prediction ' + id)];
   const rows = games.map(game => [
     game.nbaGameId, game.mediaIntake.origin ?? game.mediaIntake.status ?? 'RECORDED',
     game.aHandoff.status ?? 'SAVED', game.world.state, ...Object.values(game.articles),
-    game.articleSet, ...Object.values(game.researchDesks).map(desk => desk.lockState)
+    game.articleSet, game.publishedTogether ? 'YES' : 'NO',
+    ...Object.values(game.researchDesks).map(desk => desk.independentResearch.lockState),
+    ...Object.values(game.researchDesks).map(desk => desk.publishedPrediction.state)
   ]);
   return [headers, headers.map(() => '---'), ...rows].map(row =>
     '| ' + row.map(value => String(value).replace(/\|/g, '\\|').replace(/[\r\n]/g, ' ')).join(' | ') + ' |'

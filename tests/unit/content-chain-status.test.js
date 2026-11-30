@@ -59,6 +59,9 @@ test('NOT_ISSUED leaves all four article slots pending and excludes the template
   assert.equal(report.template.present, true);
   assert.equal(report.template.counted, false);
   assert.equal(report.articleSet, 'PENDING_ANALYSIS');
+  assert.equal(report.publishedTogether, false);
+  assert.equal(report.world.resultVersion, null);
+  assert.equal(report.world.completedAt, null);
   assert.match(report.mediaIntake.fileSha256, /^[a-f0-9]{64}$/);
 });
 
@@ -75,21 +78,95 @@ test('claimed binding before World issuance reports a violation and exits zero',
   assert.equal(game().articleSet, 'ORDER_VIOLATION');
 });
 
-test('issued World requires four timely articles bound to the same result', t => {
-  const { save, game } = fixture(t);
-  const completedAt = '2026-11-30T11:00:00Z';
+const completedAt = '2026-11-30T11:00:00Z';
+const publication = { id: 'shared-publication-1', publishedAt: '2026-11-30T13:00:00Z' };
+const worldResultVersion = 'world-result-1';
+
+function issueWorld(save) {
   save(handoff + '/b-readback.json', { worldCandidate: {
-    state: 'ISSUED', inputVersion: 'media-1', resultVersion: 'world-result-1', completedAt
+    state: 'ISSUED', inputVersion: 'media-1', resultVersion: worldResultVersion, completedAt
   } });
+}
+
+function articleSet() {
+  const article = { worldVersion: worldResultVersion, preparedAt: '2026-11-30T12:00:00Z',
+    publishRecordId: publication.id };
+  const desks = [
+    ['season-record', 'SEASON_WIN_RATIO'], ['turnovers', 'turnovers'], ['second-chance', 'pointsSecondChance']
+  ].map(([id, feature]) => ({
+    id, ...article, publishedPrediction: {
+      worldResultVersion, feature, basis: 'evidence/' + id, pick: 'CHA', lockedAt: '2026-11-30T11:30:00Z'
+    }
+  }));
+  const record = editorial(article, desks);
+  const pregame = record.editorial.pregame;
+  pregame.publishRecord = { ...publication };
+  return { record, pregame, desks };
+}
+
+test('issued World requires four timely articles, three valid locks, and one shared publish record', t => {
+  const { save, game } = fixture(t);
+  issueWorld(save);
   assert.equal(game().articleSet, 'WORLD_DONE_ARTICLES_MISSING');
-  const article = { worldVersion: 'world-result-1', preparedAt: completedAt };
-  const desks = ['season-record', 'turnovers', 'second-chance'].map(id => ({ id, ...article }));
-  save(editorialPath, editorial({ ...article, worldVersion: 'other-result' }, desks));
+  assert.equal(game().researchDesks['season-record'].publishedPrediction.state, 'AWAITING_DESK_LOCK');
+  const { record, pregame, desks } = articleSet();
+  save(editorialPath, record);
+  const complete = game();
+  assert.equal(complete.articleSet, 'COMPLETE');
+  assert.equal(complete.publishedTogether, true);
+  assert.deepEqual(complete.publishRecord, publication);
+  const main = pregame.main;
+  pregame.main = { ...main, worldVersion: 'other-result' };
+  save(editorialPath, record);
   assert.equal(game().articleSet, 'WORLD_DONE_ARTICLES_MISSING');
-  save(editorialPath, editorial({ ...article, preparedAt: lockedAt }, desks));
+  pregame.main = { ...main, preparedAt: lockedAt };
+  save(editorialPath, record);
   assert.equal(game().articleSet, 'ORDER_VIOLATION');
-  save(editorialPath, editorial(article, desks));
-  assert.equal(game().articleSet, 'COMPLETE');
+  pregame.main = { ...main, publishRecordId: 'other-publication' };
+  save(editorialPath, record);
+  assert.equal(game().publishedTogether, false);
+  assert.equal(game().articleSet, 'WORLD_DONE_ARTICLES_MISSING');
+  pregame.main = main;
+  const prediction = desks[0].publishedPrediction;
+  delete desks[0].publishedPrediction;
+  save(editorialPath, record);
+  assert.equal(game().publishedTogether, true);
+  assert.equal(game().articleSet, 'WORLD_DONE_ARTICLES_MISSING');
+  desks[0].publishedPrediction = prediction;
+  pregame.publishRecord.publishedAt = completedAt;
+  save(editorialPath, record);
+  assert.equal(game().articleSet, 'ORDER_VIOLATION');
+});
+
+test('desk lock with a mismatched World version or a pre-World lock time is invalid', t => {
+  const { save, game } = fixture(t);
+  issueWorld(save);
+  const { record, desks } = articleSet();
+  desks[0].publishedPrediction.worldResultVersion = 'other-result';
+  desks[1].publishedPrediction.lockedAt = lockedAt;
+  save(editorialPath, record);
+  const report = game();
+  assert.equal(report.researchDesks['season-record'].publishedPrediction.state, 'INVALID_WORLD_REF');
+  assert.equal(report.researchDesks.turnovers.publishedPrediction.state, 'INVALID_WORLD_REF');
+  assert.equal(report.researchDesks['second-chance'].publishedPrediction.state, 'LOCKED');
+  assert.equal(report.articleSet, 'ORDER_VIOLATION');
+});
+
+test('a desk lock at or after tip remains visible as LATE', t => {
+  const { save, game } = fixture(t);
+  issueWorld(save);
+  const { record, desks } = articleSet();
+  desks[0].publishedPrediction.lockedAt = tipoffAt;
+  desks[1].publishedPrediction.lockedAt = '2026-12-01T00:01:00Z';
+  save(editorialPath, record);
+  const report = game();
+  for (const [id, expectedTime] of [['season-record', tipoffAt], ['turnovers', '2026-12-01T00:01:00Z']]) {
+    const prediction = report.researchDesks[id].publishedPrediction;
+    assert.equal(prediction.state, 'LATE');
+    assert.equal(prediction.lockedAt, expectedTime);
+    assert.equal(prediction.cutoff, tipoffAt);
+  }
+  assert.equal(report.articleSet, 'ORDER_VIOLATION');
 });
 
 function automationFiles(directory) {
@@ -158,23 +235,37 @@ test('real November 30 slate has seven pending article sets and seven timely sea
     ['0022600312', '0022600313', '0022600314', '0022600315', '0022600316', '0022600317', '0022600318']);
   for (const game of games) {
     assert.equal(game.articleSet, 'PENDING_ANALYSIS');
-    const desk = game.researchDesks['season-record'];
+    assert.equal(game.publishedTogether, false);
+    for (const desk of Object.values(game.researchDesks)) {
+      assert.equal(desk.publishedPrediction.state, 'MATERIALS_ONLY');
+    }
+    const desk = game.researchDesks['season-record'].independentResearch;
     assert.equal(desk.lockState, 'LOCKED');
     assert.equal(desk.lockedBeforeCutoff, true);
     assert.ok(Date.parse(desk.lockedAt) < Date.parse(game.tipoffAt));
   }
 });
 
-test('research lock states are independent of pending article delivery', t => {
+test('independent research survives pending delivery and a differing published prediction', t => {
   const { save, game } = fixture(t);
   const pending = game();
   assert.equal(pending.articleSet, 'PENDING_ANALYSIS');
-  assert.deepEqual(Object.values(pending.researchDesks).map(desk => desk.lockState),
-    ['LOCKED', 'NOT_IN_REPO', 'NOT_IN_REPO']);
-  save(handoff + '/b-readback.json', { worldCandidate: { state: 'ISSUED' } });
+  const original = Object.values(pending.researchDesks).map(desk => desk.independentResearch);
+  assert.deepEqual(original.map(desk => desk.lockState), ['LOCKED', 'NOT_IN_REPO', 'NOT_IN_REPO']);
+  issueWorld(save);
   const issued = game();
   assert.equal(issued.articleSet, 'WORLD_DONE_ARTICLES_MISSING');
-  assert.deepEqual(issued.researchDesks, pending.researchDesks);
+  assert.deepEqual(Object.values(issued.researchDesks).map(desk => desk.independentResearch), original);
+  const { record } = articleSet();
+  save(editorialPath, record);
+  const withPublication = game();
+  assert.deepEqual(Object.values(withPublication.researchDesks).map(desk => desk.independentResearch), original);
+  const season = withPublication.researchDesks['season-record'];
+  assert.equal(season.independentResearch.pick, 'WAS');
+  assert.equal(season.publishedPrediction.pick, 'CHA');
+  assert.equal(season.publishedPrediction.state, 'LOCKED');
+  assert.equal(season.publishedPrediction.worldResultVersion, worldResultVersion);
+  assert.equal(season.publishedPrediction.worldCompletedAt, completedAt);
 });
 
 test('existing exploration reads the filed picks and preserves the schedule cutoff', t => {
@@ -190,10 +281,10 @@ test('existing exploration reads the filed picks and preserves the schedule cuto
   const report = game();
   assert.equal(report.tipoffAt, cutoff);
   assert.equal(report.articleSet, 'PENDING_ANALYSIS');
-  assert.deepEqual(report.researchDesks.turnovers, {
+  assert.deepEqual(report.researchDesks.turnovers.independentResearch, {
     rule: 'v1', feature: 'turnovers', lockState: 'LOCKED', pick: 'CHA', abstainReason: null,
     lockedAt: filedAt, cutoff, lockedBeforeCutoff: true, source: id + '/exploration.json'
   });
-  assert.equal(report.researchDesks['second-chance'].lockState, 'ABSTAINED');
-  assert.equal(report.researchDesks['second-chance'].abstainReason, null);
+  assert.equal(report.researchDesks['second-chance'].independentResearch.lockState, 'ABSTAINED');
+  assert.equal(report.researchDesks['second-chance'].independentResearch.abstainReason, null);
 });
