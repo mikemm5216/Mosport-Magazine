@@ -28,7 +28,7 @@ const FOLLOW_UP_GAME_IDS = fs.readdirSync(path.join(sourceRoot, 'data/schedules'
 const ALLOW = [
   'index.html', 'schedule.html', 'match.html', 'review.html', 'reader-v3.html', 'daily.html',
   'css/fonts.css', 'css/tokens.css', 'css/components.css', 'css/home.css', 'css/pages.css', 'css/reader-v3.css', 'css/daily.css',
-  'js/teams.nba.js', 'js/assets/registry.js', 'js/assets/loader.js',
+  'js/viewport-fit.js', 'js/teams.nba.js', 'js/assets/registry.js', 'js/assets/loader.js',
   'js/components.js', 'js/i18n.js', 'js/contracts/contracts.js',
   'js/editorial/eligibility.js', 'js/reader.js',
   'js/pages/home.js', 'js/pages/schedule.js', 'js/pages/match.js', 'js/pages/review.js', 'js/pages/reader-v3.js', 'js/pages/daily.js',
