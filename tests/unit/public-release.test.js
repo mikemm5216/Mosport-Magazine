@@ -385,7 +385,7 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
           assert.deepEqual(await comparison.locator('thead th').allTextContents(), [result.away, 'Stat', result.home]);
           assert.deepEqual(await comparison.locator('tbody th').allTextContents(),
             ['Field goals', '3-pointers', 'Free throws', 'Rebounds', 'Assists']);
-          const shooting = ([made, attempted]) => made + '/' + attempted;
+          const shooting = ([made, attempted]) => made + '–' + attempted + ' · ' + Math.round(made / attempted * 100) + '%';
           assert.deepEqual(await comparison.locator('tbody tr').first().locator('td.val').allTextContents(),
             [shooting(facts.away.fieldGoals), shooting(facts.home.fieldGoals)]);
           assert.deepEqual(await comparison.locator('tbody tr').last().locator('td.val').allTextContents(),

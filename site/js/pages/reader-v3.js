@@ -31,7 +31,7 @@
     if (points) items.push({ key: 'points', leaders: points, value: String(points[0].measure) });
     const three = leaders(sides.filter(t => Array.isArray(t.threePointers) && t.threePointers[1] > 0)
       .map(t => ({ team: t.team, measure: t.threePointers[0] / t.threePointers[1], made: t.threePointers })));
-    if (three) items.push({ key: 'three', leaders: three, value: three[0].made.join('/') });
+    if (three) items.push({ key: 'three', leaders: three, value: Math.round(three[0].measure * 100) + '%' });
     const boards = leaders(sides.filter(t => isCount(t.rebounds)).map(t => ({ team: t.team, measure: t.rebounds })));
     if (boards) items.push({ key: 'rebounds', leaders: boards, value: String(boards[0].measure) });
     return items.length ? { games: boxes.length, items } : null;
@@ -80,7 +80,11 @@
   const countRows = box => STAT_ROWS.filter(([key]) => box && box.away && box.home && isCount(box.away[key]) && isCount(box.home[key]));
   /** Each tied 3PT leader with its own makes–attempts, never another team's line. */
   const shootingLines = leaders => leaders.map(e => ({ team: e.team, line: e.made[0] + '–' + e.made[1] }));
-  const threeLine = (made, lang) => (lang === 'zh' ? '三分 ' : '3PT ') + made.join('/');
+  /** A made/attempted line that cannot be read as a W-L record: 3PT 19/35 (54%) · 三分 19/35（54%）. */
+  const threeLine = (made, lang) => {
+    const pct = Math.round(made[0] / made[1] * 100);
+    return lang === 'zh' ? '三分 ' + made[0] + '/' + made[1] + '（' + pct + '%）' : '3PT ' + made[0] + '/' + made[1] + ' (' + pct + '%)';
+  };
   const failedSchedule = model => ['LOAD_FAILED', 'INVALID', 'REFUSED'].includes(model.status);
 
   function emptyDayMessage(lang, date, hasEditions, failed, seasonDates) {
@@ -473,12 +477,13 @@
   function teamStats(c, game) {
     const box = game.box;
     if (!box) return '';
-    const shootingRate = ([made, attempted]) => attempted ? Math.round(made / attempted * 100) : null;
-    const shooting = v => v.join('/');
+    // No attempts means no percentage: the figure is left out, never shown as 0%.
+    const pct = ([made, attempted]) => attempted ? Math.round(made / attempted * 100) : null;
+    const shooting = v => v[0] + '–' + v[1] + (pct(v) === null ? '' : ' · ' + pct(v) + '%');
     const metrics = [
-      ['fieldGoals', tr(c,'Field goals','投籃'), shooting, shootingRate],
-      ['threePointers', tr(c,'3-pointers','三分球'), shooting, shootingRate],
-      ['freeThrows', tr(c,'Free throws','罰球'), shooting, shootingRate],
+      ['fieldGoals', tr(c,'Field goals','投籃'), shooting, pct],
+      ['threePointers', tr(c,'3-pointers','三分球'), shooting, pct],
+      ['freeThrows', tr(c,'Free throws','罰球'), shooting, pct],
       ['rebounds', tr(c,'Rebounds','籃板'), String, Number],
       ['assists', tr(c,'Assists','助攻'), String, Number],
       ...F.countRows(box).map(([key, en, zhLabel, lower]) => [key, tr(c,en,zhLabel), String, Number, lower])

@@ -130,21 +130,25 @@
       fetchJson('data/daily/index.json').then(function (idx) {
         var explicitDay = wanted && /^\d{4}-\d{2}-\d{2}$/.test(wanted);
         var day = explicitDay ? wanted : idx.latest;
+        var now = new Date();
+        var missing = explicitDay && day < easternDay.format(now)
+          ? tr(c, 'No daily report for this date.', '這天沒有日報。')
+          : tr(c, 'No daily report has been published for this date.', '這天的日報尚未發布。');
         if (!Array.isArray(idx.days) || !idx.days.length) {
           // Nothing published: Daily leaves its own nav too, matching every other page.
           nav = c.readerNav('daily', { noDaily: true });
-          done(empty(pending(c)));
+          done(empty(explicitDay ? missing : pending(c)));
           return;
         }
         if (!day || idx.days.indexOf(day) < 0) {
-          done(empty(tr(c, 'No daily report has been published for this date.', '這天的日報尚未發布。') +
+          done(empty(missing +
             (idx.latest ? ' <a href="' + c.esc(link(c, { date: idx.latest })) + '">' + tr(c, 'Latest report', '最新日報') + ' →</a>' : '')));
           return;
         }
         return fetchJson('data/daily/' + day + '.json').then(function (report) {
           if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== day || !Array.isArray(report.finals) || !Array.isArray(report.slate))
             throw new Error('SCHEMA');
-          done(nav + strip(c, report.finals) + body(c, idx, report, !explicitDay && editionPending(day, new Date())) + footer(c, report));
+          done(nav + strip(c, report.finals) + body(c, idx, report, !explicitDay && editionPending(day, now)) + footer(c, report));
         });
       }).catch(function () {
         done(empty(tr(c, 'The daily report could not be loaded.', '日報暫時無法載入。')));

@@ -16,9 +16,9 @@ test('zh period labels and GB-free wording; en keeps Q/OT', () => {
   assert.deepEqual([0, 3, 4, 5].map(i => F.periodLabel(i, 'en')), ['Q1', 'Q4', 'OT', 'OT2']);
 });
 
-test('3PT line reads as makes/attempts', () => {
-  assert.equal(F.threeLine([19, 35], 'en'), '3PT 19/35');
-  assert.equal(F.threeLine([19, 35], 'zh'), '三分 19/35');
+test('3PT line reads as makes/attempts with its percentage, never as a W-L record', () => {
+  assert.equal(F.threeLine([19, 35], 'en'), '3PT 19/35 (54%)');
+  assert.equal(F.threeLine([19, 35], 'zh'), '三分 19/35（54%）');
   assert.doesNotMatch(F.threeLine([19, 35], 'en'), /\(19[–-]35\)/);
 });
 
@@ -100,15 +100,15 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.unroute('**/data/nba-standings.json');
 
       // 6. 3PT reads as makes/attempts; 9. zh labels.
-      assert.match(await page.locator('#side-numbers ~ ul').innerText(), /3PT \d+\/\d+/);
-      // The 3PT row has no percentage or second big figure.
+      assert.match(await page.locator('#side-numbers ~ ul').innerText(), /3PT \d+\/\d+ \(\d+%\)/);
+      // The 3PT row states its percentage once (no second big figure).
       const threeRow = page.locator('#side-numbers ~ ul li', { hasText: '3PT' });
-      assert.doesNotMatch(await threeRow.innerText(), /[%％]/);
+      assert.equal((await threeRow.innerText()).match(/\d+%/g).length, 1);
       assert.equal(await threeRow.locator('b').count(), 0);
       assert.doesNotMatch(await page.locator('#side-numbers ~ ul').innerText(), /\(\d+–\d+\)/);
       await page.goto(base + 'index.html?lang=zh&theme=' + theme + '&date=' + DAY);
       await page.locator('#side-standings').waitFor();
-      assert.match(await page.locator('#side-numbers ~ ul').innerText(), /三分 \d+\/\d+/);
+      assert.match(await page.locator('#side-numbers ~ ul').innerText(), /三分 \d+\/\d+（\d+%）/);
       if (await page.locator('.as-of').count()) assert.match(await page.locator('.as-of').first().innerText(), /^戰績截至 \d{1,2}月\d{1,2}日 \d{2}:\d{2}$/);
       assert.deepEqual(await page.locator('.standings thead th').evaluateAll(th => [...new Set(th.map(x => x.textContent))]), ['排名', '球隊', '勝-敗', '勝差']);
       const zhText = await page.locator('.cover-lines, #side-numbers ~ ul').allInnerTexts();
@@ -116,15 +116,8 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       assert.match(zhText.join(' '), /第[一二三四]節/);
 
       // 5. One date format: zh 11月30日 / en 30 Nov; no numeric d/m, m/d/y or ISO dates in reader text.
-      // Ignore the known makes/attempts cells and the labelled 3PT leader line.
-      const dateText = async () => {
-        const shooting = await page.locator('.match-box td.val').allInnerTexts();
-        let text = (await page.locator('body').innerText()).replace(/(三分|3PT) \d+\/\d+/g, '');
-        for (const value of shooting.filter(value => /^\d+\/\d+$/.test(value))) {
-          text = text.replace(value, '');
-        }
-        return text;
-      };
+      // 3PT makes/attempts (19/35) are not dates.
+      const dateText = async () => (await page.locator('body').innerText()).replace(/(三分|3PT) \d+\/\d+/g, '');
       for (const lang of ['zh', 'en']) {
         await page.goto(base + 'index.html?lang=' + lang + '&theme=' + theme + '&date=' + DAY);
         await page.locator('#side-standings').waitFor();
@@ -223,6 +216,9 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       assert.equal(await page.locator('.daily .empty').innerText(), 'The next daily report is pending.');
       assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), ['Today', 'Schedule', 'Review']);
       await page.unroute('**/data/daily/index.json');
+      await page.goto(base + 'daily.html?lang=zh&theme=' + theme + '&date=2026-11-26');
+      await page.locator('.daily .empty').waitFor();
+      assert.match(await page.locator('.daily .empty').innerText(), /^這天沒有日報。/);
       await page.goto(base + 'index.html?lang=en&theme=' + theme);
       await page.locator('header.nav').waitFor();
       assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), cfg.daily.days.length ? ['Today', 'Schedule', 'Daily', 'Review'] : ['Today', 'Schedule', 'Review']);
