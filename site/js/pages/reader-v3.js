@@ -288,7 +288,7 @@
     };
     return '<section class="side-block" aria-labelledby="side-numbers"><h2 id="side-numbers">' + tr(c,"Today's team numbers",'今日球隊數字') +
       '</h2><ul class="side-list">' + facts.items.map(item => '<li>' + mark(c,item.leaders[0].team,'xs') + '<span>' + text[item.key](item.leaders) +
-      '</span><b>' + c.esc(item.value) + '</b></li>').join('') + '</ul><p class="side-note">' +
+      '</span>' + (item.key === 'three' ? '' : '<b>' + c.esc(item.value) + '</b>') + '</li>').join('') + '</ul><p class="side-note">' +
       tr(c,'From ' + facts.games + ' official NBA box ' + (facts.games === 1 ? 'score' : 'scores'), '取自 ' + facts.games + ' 場 NBA 官方技術統計') + '</p></section>';
   }
   // Standings observed before a final on this page was confirmed are never shown as current: an

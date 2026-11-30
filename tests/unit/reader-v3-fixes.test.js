@@ -101,6 +101,10 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
 
       // 6. 3PT reads as makes/attempts; 9. zh labels.
       assert.match(await page.locator('#side-numbers ~ ul').innerText(), /3PT \d+\/\d+ \(\d+%\)/);
+      // The 3PT row states its percentage once (no second big figure).
+      const threeRow = page.locator('#side-numbers ~ ul li', { hasText: '3PT' });
+      assert.equal((await threeRow.innerText()).match(/\d+%/g).length, 1);
+      assert.equal(await threeRow.locator('b').count(), 0);
       assert.doesNotMatch(await page.locator('#side-numbers ~ ul').innerText(), /\(\d+–\d+\)/);
       await page.goto(base + 'index.html?lang=zh&theme=' + theme + '&date=' + DAY);
       await page.locator('#side-standings').waitFor();
@@ -156,6 +160,14 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       assert.equal(await page.locator('.rail-more').isVisible(), true);
       await page.locator('.rail-more').click();
       await page.waitForFunction(() => document.querySelector('.rail-inner').scrollLeft > 0);
+      // Keyboard to the end of the strip: when the › button goes away, focus lands on the last card, never <body>.
+      await page.locator('.rail-more').focus();
+      for (let i = 0; i < 8 && await page.locator('.rail-more').isVisible(); i++) {
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(450);
+      }
+      assert.equal(await page.locator('.rail-more').isVisible(), false);
+      assert.deepEqual(await page.evaluate(() => { const a = document.activeElement; return [a.tagName, a.classList.contains('chip'), a === [...document.querySelectorAll('.rail-inner .chip')].pop()]; }), ['A', true, true]);
       await page.setViewportSize({ width: 1440, height: 900 });
 
       // 4. Review lists every published postgame review of a released game, each opening its page.

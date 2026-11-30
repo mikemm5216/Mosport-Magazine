@@ -286,7 +286,15 @@
       if (!inner || !more) return;
       function update() {
         var rest = inner.scrollWidth - inner.clientWidth - inner.scrollLeft;
+        // The strip is centred and capped inside the full-width band: anchor the hint to its edge.
+        // offset* values are layout CSS px, unaffected by the desktop-fit zoom.
+        var end = rail.clientWidth - (inner.offsetLeft + inner.offsetWidth);
+        rail.style.setProperty('--rail-end', Math.max(0, end) + 'px');
         rail.classList.toggle('has-more', rest > 4);
+        // At the end of the strip the button goes away; its keyboard focus moves to the last card.
+        if (!(rest > 4) && document.activeElement === more) {
+          var chips = inner.querySelectorAll('a'); if (chips.length) chips[chips.length - 1].focus({ preventScroll: true });
+        }
         more.hidden = !(rest > 4);
       }
       if (!inner.dataset.hint) { inner.dataset.hint = '1'; inner.addEventListener('scroll', update, { passive: true }); }
