@@ -493,8 +493,16 @@ jobs:
           echo "failed=true" >> "$GITHUB_OUTPUT"
           exit $rc
 
+      - name: Check for X post receipts
+        id: x_receipts
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/x-receipts.json" ]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save X post receipts even if a platform failed
-        if: always() && hashFiles(format('{0}/x-receipts.json', runner.temp)) != ''
+        if: always() && steps.x_receipts.outputs.present == 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/x-receipts.json
