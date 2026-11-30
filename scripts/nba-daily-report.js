@@ -12,6 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseArgs } = require('node:util');
 const { renderCard } = require('./render-daily-card.js');
+const { fitWeighted } = require('./x-text.js');
 
 const root = path.resolve(__dirname, '..');
 let siteRoot = path.join(root, 'site');
@@ -210,6 +211,9 @@ function buildCopy(leagueDay, finals, slate) {
     : 'None listed.';
   const threadsUrl = pageUrl(leagueDay, 'threads');
   const igUrl = pageUrl(leagueDay, 'instagram');
+  const xUrl = pageUrl(leagueDay, 'x');
+  // Task also requires the canonical daily URL (UTM still counts as 23 on X).
+  const xPageUrl = SITE + '/daily.html?date=' + leagueDay;
   const threads = fitText(
     [marker, 'Official verified finals (' + dateLabel + ' ET): ' + finalsLine + '.', 'Tonight: ' + slateLine, threadsUrl].join('\n'),
     [
@@ -237,7 +241,15 @@ function buildCopy(leagueDay, finals, slate) {
     ],
     2200
   );
-  return { threads, instagram, threadsUrl, instagramUrl: igUrl };
+  const x = fitWeighted(
+    [marker, 'Official verified finals (' + dateLabel + ' ET): ' + finalsLine + '.', 'Tonight: ' + slateLine, xPageUrl].join('\n'),
+    [
+      [marker, finals.length + ' official verified finals (' + dateLabel + ' ET). Tonight: ' + slate.length + ' games.', xPageUrl].join('\n'),
+      marker + '\n' + xPageUrl
+    ],
+    280
+  );
+  return { threads, instagram, x, threadsUrl, instagramUrl: igUrl, xUrl, xPageUrl };
 }
 
 function emptyIndex() {
@@ -310,11 +322,11 @@ function alreadySame(report) {
   if (!fs.existsSync(p)) return false;
   const prev = JSON.parse(fs.readFileSync(p, 'utf8'));
   const key = r => JSON.stringify({
-    finals: r.finals, slate: r.slate, copy: r.copy && { threads: r.copy.threads, instagram: r.copy.instagram }
+    finals: r.finals, slate: r.slate, copy: r.copy && { threads: r.copy.threads, instagram: r.copy.instagram, x: r.copy.x }
   });
   // Compare facts only; generatedAt / card hash may change.
-  const a = { finals: report.finals, slate: report.slate, copy: report.copy && { threads: report.copy.threads, instagram: report.copy.instagram } };
-  const b = { finals: prev.finals, slate: prev.slate, copy: prev.copy && { threads: prev.copy.threads, instagram: prev.copy.instagram } };
+  const a = { finals: report.finals, slate: report.slate, copy: report.copy && { threads: report.copy.threads, instagram: report.copy.instagram, x: report.copy.x } };
+  const b = { finals: prev.finals, slate: prev.slate, copy: prev.copy && { threads: prev.copy.threads, instagram: prev.copy.instagram, x: prev.copy.x } };
   return JSON.stringify(a) === JSON.stringify(b);
 }
 

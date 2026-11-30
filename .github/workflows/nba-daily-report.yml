@@ -7,8 +7,8 @@ name: MOSPORT NBA daily report and social
 # report: after the results window (16:30 Taipei), wait for nba-daily-results.yml
 #         to be idle, then open one bot PR with the English daily page data
 #         (MAG-AUTO finals + tonight's slate) and squash-merge it.
-# social: after the page is live on www.mosport.app, post the same facts to Threads
-#         and Instagram via Meta official APIs. Skip cleanly when secrets are absent.
+# social: after the page is live on www.mosport.app, post the same facts to Threads,
+#         Instagram (Meta) and X (@Mosport) via official APIs. Skip cleanly when secrets are absent.
 # This workflow never posts during a dry run and never writes repo secrets.
 
 on:
@@ -339,6 +339,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Restore X post receipts (fallback dedupe)
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/x-receipts.json
+          key: mosport-x-receipts-v1-${{ github.run_id }}
+          restore-keys: |
+            mosport-x-receipts-v1-
       - name: Post or skip
         id: post
         env:
@@ -346,6 +353,11 @@ jobs:
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+          X_POST_RECEIPTS_FILE: ${{ runner.temp }}/x-receipts.json
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
         run: |
@@ -360,9 +372,14 @@ jobs:
           else
             ig_ready=1
           fi
-          if [ "$threads_ready" != 1 ] && [ "$ig_ready" != 1 ]; then
+          if [ -z "$X_API_KEY" ] || [ -z "$X_API_SECRET" ] || [ -z "$X_ACCESS_TOKEN" ] || [ -z "$X_ACCESS_TOKEN_SECRET" ]; then
+            x_ready=0
+          else
+            x_ready=1
+          fi
+          if [ "$threads_ready" != 1 ] && [ "$ig_ready" != 1 ] && [ "$x_ready" != 1 ]; then
             echo "skipped=true" >> "$GITHUB_OUTPUT"
-            echo "Meta secrets are not set; social skipped (site report is independent)."
+            echo "Social secrets are not set; social skipped (site report is independent)."
             exit 0
           fi
           date="${DATE}"
@@ -401,7 +418,7 @@ jobs:
           reason=$(node -e "const r=require(process.argv[1]); process.stdout.write(r.reason||'')" "$RUNNER_TEMP/social.json" || true)
           if [ "$reason" = SECRETS_MISSING ]; then
             echo "skipped=true" >> "$GITHUB_OUTPUT"
-            echo "Meta secrets are not set; social skipped (site report is independent)."
+            echo "Social secrets are not set; social skipped (site report is independent)."
             exit 0
           fi
           if [ $rc -eq 0 ]; then
@@ -410,6 +427,13 @@ jobs:
           fi
           echo "failed=true" >> "$GITHUB_OUTPUT"
           exit $rc
+
+      - name: Save X post receipts even if a platform failed
+        if: always() && hashFiles(format('{0}/x-receipts.json', runner.temp)) != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/x-receipts.json
+          key: mosport-x-receipts-v1-${{ github.run_id }}
 
   social_alert:
     needs: social

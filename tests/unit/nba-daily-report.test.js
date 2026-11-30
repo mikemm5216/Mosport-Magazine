@@ -195,3 +195,18 @@ test('checkPublish allows a generated JPEG report and rejects a PNG path', () =>
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('X copy stays within 280 weighted characters and keeps the shared marker and page link', () => {
+  const { weightedLength } = require('../../scripts/x-text.js');
+  const finals = Array.from({ length: 10 }, (_, i) => ({
+    away: 'BOS', home: 'NYK', awayScore: 100 + i, homeScore: 110, tipoff: '2026-11-29T00:00:00Z'
+  }));
+  const slate = Array.from({ length: 7 }, (_, i) => ({
+    away: 'MIA', home: 'CHI', tipoff: '2026-11-30T0' + i + ':00:00Z'
+  }));
+  const copy = R.buildCopy('2026-11-29', finals, slate);
+  assert.match(copy.x, /MOSPORT daily report · 2026-11-29/);
+  assert.match(copy.x, /https:\/\/www\.mosport\.app\/daily\.html\?date=2026-11-29/);
+  assert.ok(weightedLength(copy.x) <= 280, weightedLength(copy.x));
+  assert.doesNotMatch(copy.x, /win probability|%|I think|exclusive/i);
+});
