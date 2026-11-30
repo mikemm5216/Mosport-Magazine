@@ -3,6 +3,10 @@ body {background:var(--paper);font:16px/1.48 var(--f-text);min-width:0}
    zoom, so sizes use the layout box instead: --vw/--vh are 1vw/1vh unscaled. */
 :root {--vw:1vw;--vh:1vh}
 html[data-fit] {--vw:calc(var(--fit-box,1440px) / 100);--vh:var(--fit-vh,1vh)}
+/* Type sized in viewport units keeps its 1440-design size while fit is active,
+   so browser zoom enlarges it like every other size (--tvw = 1vw of the 1440 design). */
+:root {--tvw:1vw}
+html[data-fit] {--tvw:14.4px}
 h1,h2,h3,p,dl,dd {margin:0}
 button,a {touch-action:manipulation}
 button {cursor:pointer}
@@ -54,8 +58,8 @@ mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
 .mast {position:relative}
 .issue,.coach,.lead-top,.card-meta,.card-foot,.match-meta,.tabs,.chip-status,.foot-inner {font-family:var(--f-cond);font-size:max(15px,calc(14px * var(--fit-up,1)))}
 .issue,.coach {color:#d3dbf0;font-weight:700;letter-spacing:1.25px}
-.mast h1 {font:400 clamp(85px,calc(10.8 * var(--vw)),158px)/1.08 var(--f-display);letter-spacing:-.033em;margin-block:4px 0}
-.slogan {font:800 italic clamp(18px,calc(2 * var(--vw)),27px) var(--f-cond);letter-spacing:.31em;color:#ff8d24}
+.mast h1 {font:400 clamp(85px,calc(10.8 * var(--tvw)),158px)/1.08 var(--f-display);letter-spacing:-.033em;margin-block:4px 0}
+.slogan {font:800 italic clamp(18px,calc(2 * var(--tvw)),27px) var(--f-cond);letter-spacing:.31em;color:#ff8d24}
 .coach {display:inline-block;border-top:2px solid #f18c37;padding-top:9px;margin-top:24px}
 .lead {border:1px solid #506387;border-radius:12px;padding:17px 21px 18px;background:linear-gradient(145deg,#273551e6,#10234ee6)}
 .lead-top,.match-meta,.card-meta {display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -66,7 +70,7 @@ mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
 .duo-team b {line-height:1.18;font-size:18px}
 .duo-team small,.duo-mid small {color:#d1daed;font-size:calc(14px * var(--fit-up,1))}
 .duo-mid {display:grid;align-content:center}
-.duo-mid strong {display:flex;align-items:center;justify-content:center;gap:3px;font:400 clamp(31px,calc(3.1 * var(--vw)),54px)/1.12 var(--f-display);color:#c3d1e8}
+.duo-mid strong {display:flex;align-items:center;justify-content:center;gap:3px;font:400 clamp(31px,calc(3.1 * var(--tvw)),54px)/1.12 var(--f-display);color:#c3d1e8}
 .duo-mid strong:has(>span:only-child),.duo-mid .win {color:white}
 .duo-mid i {font-style:normal;color:#8da6d1}
 .action {display:inline-block;padding:7px 13px;border-radius:5px;font-weight:650;color:white;background:#275ce0}
@@ -99,7 +103,7 @@ a.card:hover,.others a:hover {color:var(--blue)}
 .match-meta a {font-weight:650}
 .match-hero .duo {max-width:660px;margin:24px auto 4px}
 .match-hero .duo-team {gap:6px}
-.match-hero .duo-mid strong {font-size:clamp(50px,calc(7 * var(--vw)),96px)}
+.match-hero .duo-mid strong {font-size:clamp(50px,calc(7 * var(--tvw)),96px)}
 .match-hero mo-team-logo {--size:86px}
 .margin {text-align:center;color:#d0daf0;font-size:max(15px,calc(14px * var(--fit-up,1)));margin-top:6px}
 .tabs {background:var(--card);border-bottom:1px solid var(--rule)}

@@ -10,9 +10,9 @@
  * - Browser zoom (Ctrl/Cmd +/−) is never defeated. The fit is taken from the
  *   window's screen width (CSS width × estimated browser zoom), and browser
  *   zoom multiplies on top of it. Each zoom-in step therefore enlarges the
- *   page; the fit part eases towards 1 so the layout box never drops below
- *   MIN_BOX (the box at the 0.889 floor), and once it would, the script steps
- *   aside and the page reflows at full size (which is again larger).
+ *   page; the fit part eases towards 1 as the CSS window approaches 1024 px,
+ *   so fit stays active at every CSS width >= 1024 and the layout box never
+ *   drops below 1024 CSS px. Below that the page reflows at full size.
  * - Printing uses the unscaled layout.
  */
 (function (root) {
@@ -57,12 +57,15 @@
     const fit = fitFactor(screen);
     let scale = fit;
     if (zoom > 1) {
-      // Fit eases from `fit` (at 100 %) to 1 (at zStar, where the box reaches MIN_BOX).
-      // log(total) is linear in log(zoom) with a positive slope, so every step enlarges.
-      const zStar = screen / MIN_BOX;
-      if (!(zoom < zStar)) return off;
-      scale = Math.pow(fit, 1 - Math.log(zoom) / Math.log(zStar));
-      scale = round3(scale);
+      // Fit eases from `fit` (at 100 %) to 1 at zStar, the zoom at which the CSS
+      // window reaches MIN_WIDTH. Fit therefore stays active for every CSS width
+      // >= MIN_WIDTH. log(total) is linear in log(zoom) with slope
+      // 1 - log(fit) / log(zStar) > 0 (zStar = screen / 1024 > screen / 1440),
+      // so every zoom-in step enlarges the page.
+      // At fit <= 1 the fit is kept as is: the box is innerWidth / fit >= MIN_BOX
+      // and the visible size zoom × fit grows with every step.
+      const zStar = screen / MIN_WIDTH; // >= zoom here, since innerWidth >= MIN_WIDTH
+      if (fit > 1) scale = zoom >= zStar ? 1 : round3(Math.pow(fit, 1 - Math.log(zoom) / Math.log(zStar)));
     }
     return { active: true, scale, box: innerWidth / scale, total: zoom * scale };
   }

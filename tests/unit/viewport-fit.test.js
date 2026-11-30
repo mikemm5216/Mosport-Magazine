@@ -24,12 +24,12 @@ test('below 1024 CSS px nothing is scaled (reflow)', () => {
   for (const w of [320, 390, 768, 1000, 1023]) assert.deepStrictEqual(plan(w, 1), { active: false, scale: 1, box: w, total: 1 });
 });
 
-test('the layout box never drops below the 0.889-floor box while fit is active; up to 2304 px it is at most 1440', () => {
+test('the layout box never drops below 1024 CSS px while fit is active; up to 2304 px at 100 % it is at most 1440', () => {
   for (let w = MIN_WIDTH; w <= 6000; w += 7) {
     for (const z of STEPS) {
       const p = plan(Math.round(w / z), z);
       if (!p.active) continue;
-      assert.ok(p.box >= MIN_BOX - 1, `${w}@${z} box ${p.box}`);
+      assert.ok(p.box >= MIN_WIDTH - 1, `${w}@${z} box ${p.box}`);
       if (z === 1 && w <= 2304) assert.ok(p.box <= DESIGN_WIDTH + 1, `${w} box ${p.box}`);
     }
   }
@@ -47,11 +47,14 @@ test('every browser zoom-in step enlarges the page (fit × zoom strictly increas
   }
 });
 
-test('fit is never below 0.889 while active, and zoom past the box limit reflows at full size', () => {
-  // 1920 px screen: fit eases 1.333 → 1 and reflows once the box would pass 1152 CSS px.
+test('fit is never below 0.889 while active, and only a CSS width below 1024 reflows', () => {
+  // 1920 px screen: fit eases 1.333 → 1 as the CSS width falls towards 1024 px.
   const rows = STEPS.map((z) => plan(Math.round(1920 / z), z));
-  assert.deepStrictEqual(rows.map((p) => p.active), [true, true, true, true, false, false, false, false, false, false]);
-  assert.deepStrictEqual(rows.slice(0, 4).map((p) => p.scale), [1.333, 1.263, 1.176, 1.061]);
+  assert.deepStrictEqual(rows.map((p) => p.active), [true, true, true, true, true, false, false, false, false, false]);
+  assert.deepStrictEqual(rows.slice(0, 5).map((p) => p.scale), [1.333, 1.276, 1.204, 1.107, 1.032]);
+  // 1280 px screen at 125 % is exactly 1024 CSS px: fit stays active at the floor (review finding on d555ba0).
+  assert.strictEqual(plan(1024, 1.25).active, true);
+  assert.strictEqual(plan(1024, 1.25).scale, MIN_FIT);
   for (let w = MIN_WIDTH; w <= 6000; w += 11) for (const z of STEPS) {
     const p = plan(Math.round(w / z), z);
     if (p.active) assert.ok(p.scale >= MIN_FIT && p.scale <= MAX_FIT, `${w}@${z} ${p.scale}`);
@@ -95,4 +98,11 @@ test('non-numeric input falls back to no scaling', () => {
   assert.strictEqual(scaleFor(2000, 0), 1);
   assert.strictEqual(scaleFor(2000, NaN), 1);
   assert.strictEqual(plan(1920).scale, 1.333);
+});
+
+test('fit is active exactly when the CSS window is at least 1024 px, at every zoom (spec, not plan())', () => {
+  for (const z of STEPS) for (let css = 600; css <= 6000; css += 17) {
+    assert.strictEqual(plan(css, z).active, css >= MIN_WIDTH, `${css}@${z}`);
+  }
+  for (const z of STEPS) assert.strictEqual(plan(MIN_WIDTH, z).active, true, `1024@${z}`);
 });

@@ -87,11 +87,13 @@ const measure = (page, z) => page.evaluate((z) => {
   const body = getComputedStyle(document.body);
   // Reading copy sized in px (vw-sized display type follows the window, not the zoom).
   const ref = ['.cl-deck', '.card-meta span', '.daily .src'].map((q) => document.querySelector(q)).find(Boolean);
+  // Display type sized in viewport units (masthead, slogan, featured score) must grow with zoom too.
+  const disp = ['.mast h1', '.slogan', '.lead .duo-mid strong'].map((q) => { const e = document.querySelector(q); return e ? parseFloat(getComputedStyle(e).fontSize) * s * z : 0; });
   return {
     active: 'fit' in html.dataset, scale: s, cssZoom: html.style.zoom, innerWidth, box: parseFloat(getComputedStyle(html).width),
     overflow: html.scrollWidth - html.clientWidth, maxRight, side: !!(side && side.getBoundingClientRect().width),
     boardTracks: tracks(board), cardTracks: tracks(cards), geom, minText, minSel, shrink, shrinkSel, bodyText: parseFloat(body.fontSize) * s * z,
-    refText: ref ? parseFloat(getComputedStyle(ref).fontSize) * s * z : 0
+    refText: ref ? parseFloat(getComputedStyle(ref).fontSize) * s * z : 0, disp
   };
 }, z);
 
@@ -140,8 +142,10 @@ let BASE = '';
           ok(m.overflow <= 1 && m.maxRight <= m.innerWidth + 1, id + ' horizontal overflow ' + m.overflow + ' / ' + m.maxRight);
           ok(m.shrink >= -0.01, id + ' text shrunk below min(design, 14 px): ' + m.shrink.toFixed(2) + ' ' + m.shrinkSel);
           if (!LEGACY.has(name)) ok(m.minText >= 14 - 0.01, id + ' smallest text ' + m.minText.toFixed(2) + ' ' + m.minSel);
+          // Spec, independent of plan(): fit is active exactly when the CSS window is >= 1024 px.
+          ok(m.active === (m.innerWidth >= fit.MIN_WIDTH), id + ' fit active iff CSS width >= 1024: ' + m.innerWidth + ' ' + m.active);
           if (m.active) {
-            ok(m.box >= fit.MIN_BOX - 1, id + ' layout box ' + m.box);
+            ok(m.box >= fit.MIN_WIDTH - 1, id + ' layout box ' + m.box);
             if (name === 'home') {
               ok(m.boardTracks === 2 && m.side && m.cardTracks === R.cardTracks, id + ' keeps the 1440 composition ' + JSON.stringify(m));
               // A box of 1440 or more renders the exact 1440 geometry, centred (no unbounded growth).
@@ -153,6 +157,8 @@ let BASE = '';
           if (name === 'home') {
             Object.assign(row, { active: m.active, fit: m.scale, total: +(m.scale * z).toFixed(3), box: Math.round(m.box), board: m.boardTracks + (m.side ? '+side' : ''), cards: m.cardTracks, body: +m.bodyText.toFixed(2), ref: +m.refText.toFixed(2), min: +m.minText.toFixed(2), overflow: m.overflow });
             if (prev) ok(m.bodyText > prev.bodyText + 0.01 && m.refText > prev.refText + 0.01, id + ' text grows with zoom ' + JSON.stringify([prev.bodyText, m.bodyText, prev.refText, m.refText]));
+            // While fit stays active (below 1024 CSS px the unscaled reflow matches main by design).
+            if (prev && prev.active && m.active) m.disp.forEach((v, i) => { if (v && prev.disp[i]) ok(v > prev.disp[i] + 0.01, id + ' display type ' + i + ' grows with zoom ' + JSON.stringify([prev.disp[i], v])); });
             prev = m;
           }
           await ctx.close();
