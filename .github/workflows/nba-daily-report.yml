@@ -39,6 +39,11 @@ on:
         required: true
         default: true
         type: boolean
+      correction:
+        description: Allow a same-day correction when the prior report hash is unavailable or unchanged
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -399,12 +404,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Restore X post receipts (fallback dedupe)
+      - name: Summarize Meta credential expiry
+        env:
+          THREADS_TOKEN_EXPIRES_AT: ${{ vars.THREADS_TOKEN_EXPIRES_AT }}
+          IG_TOKEN_EXPIRES_AT: ${{ vars.IG_TOKEN_EXPIRES_AT }}
+        run: node scripts/nba-daily-social.js --expiry-summary >> "$GITHUB_STEP_SUMMARY"
+      # Keep the original cache path so v1 X receipts can be restored during migration.
+      - name: Restore social post receipts
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/x-receipts.json
-          key: mosport-x-receipts-v1-${{ github.run_id }}
+          key: mosport-social-receipts-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            mosport-social-receipts-v2-
             mosport-x-receipts-v1-
       - name: Post or skip
         id: post
@@ -421,7 +433,8 @@ jobs:
           X_HANDLE: ${{ vars.X_HANDLE || 'Mosportapp' }}
           THREADS_HANDLE: ${{ vars.THREADS_HANDLE || 'mosport.app' }}
           IG_HANDLE: ${{ vars.IG_HANDLE || 'mosport.app' }}
-          X_POST_RECEIPTS_FILE: ${{ runner.temp }}/x-receipts.json
+          SOCIAL_POST_RECEIPTS_FILE: ${{ runner.temp }}/x-receipts.json
+          CORRECTION: ${{ github.event_name == 'workflow_dispatch' && inputs.correction || false }}
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
           EVENT_NAME: ${{ github.event_name }}
@@ -471,7 +484,7 @@ jobs:
           fi
           expected_sha=$(node -e "const fs=require('fs'),c=require('crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'))" "$report")
           args=(--date "$date" --sha "$expected_sha")
-          [ "$EVENT_NAME" = schedule ] && args+=(--scheduled)
+          [ "$CORRECTION" = true ] && args+=(--correction)
           [ "$DRY" = true ] && args+=(--dry-run)
           # Wait for the checked-out revision to be live on Vercel (live runs only).
           if [ "$DRY" != true ]; then
@@ -501,20 +514,21 @@ jobs:
           echo "failed=true" >> "$GITHUB_OUTPUT"
           exit $rc
 
-      - name: Check for X post receipts
-        id: x_receipts
+      - name: Check for validated social post receipts
+        id: receipts
         if: always()
         run: |
-          if [ -s "$RUNNER_TEMP/x-receipts.json" ]; then
+          if [ -s "$RUNNER_TEMP/x-receipts.json" ] &&
+            node -e 'try { process.exit(require(process.argv[1]).receiptsValid === true ? 0 : 1) } catch { process.exit(1) }' "$RUNNER_TEMP/social.json"; then
             echo 'present=true' >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Save X post receipts even if a platform failed
-        if: always() && steps.x_receipts.outputs.present == 'true'
+      - name: Save social post receipts even if a platform failed
+        if: always() && steps.receipts.outputs.present == 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/x-receipts.json
-          key: mosport-x-receipts-v1-${{ github.run_id }}
+          key: mosport-social-receipts-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
   social_alert:
     needs: social
@@ -577,10 +591,10 @@ jobs:
         env:
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
-          THREADS_TOKEN_EXPIRES_AT: ${{ secrets.THREADS_TOKEN_EXPIRES_AT }}
+          THREADS_TOKEN_EXPIRES_AT: ${{ vars.THREADS_TOKEN_EXPIRES_AT || secrets.THREADS_TOKEN_EXPIRES_AT }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
-          IG_TOKEN_EXPIRES_AT: ${{ secrets.IG_TOKEN_EXPIRES_AT }}
+          IG_TOKEN_EXPIRES_AT: ${{ vars.IG_TOKEN_EXPIRES_AT || secrets.IG_TOKEN_EXPIRES_AT }}
         run: |
           set +e
           node scripts/nba-daily-token-check.js > "$RUNNER_TEMP/token.json"
