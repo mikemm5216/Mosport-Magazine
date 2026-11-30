@@ -151,11 +151,13 @@ function publicUrl(raw, eligible) {
 function validatePublicDependencies(html, eligible) {
   for (const tag of parsePublicHtml(html)) {
     if (tag.name === 'meta' && tag.attrs.has('charset') && tag.attrs.get('charset').trim().toLowerCase() !== 'utf-8') throw Error('PUBLIC_HTML_CHARSET');
-    if (tag.name === 'meta' && SHARE_URL_META.has(tag.attrs.get('property') || tag.attrs.get('name') || '')) {
-      const url = tag.attrs.get('content') || '';
+    const shareKey = tag.name === 'meta' ? shareMetaKey(tag) : '';
+    if (SHARE_URL_META.has(shareKey)) {
+      const url = (tag.attrs.get('content') || '').trim();
       if (!url.startsWith(PUBLIC_ORIGIN + '/')) throw Error('PUBLIC_SHARE_URL_ORIGIN: ' + url);
-      const rel = url.slice(PUBLIC_ORIGIN.length + 1).replace(/[?#].*$/, '');
-      if (rel) publicUrl(rel, eligible); // og:url of the root ('/') is the home page itself
+      const rel = url.slice(PUBLIC_ORIGIN.length + 1);
+      // Only og:url may name the site root ('/', the home page); an image must be a shipped file.
+      if (rel || shareKey !== 'og:url') publicUrl(rel, eligible);
     }
     if (tag.name === 'link') {
       if (!PUBLIC_LINK_RELS.has((tag.attrs.get('rel') || '').trim().toLowerCase())) throw Error('PUBLIC_DEPENDENCY_LINK_REL');
@@ -238,23 +240,31 @@ const PUBLIC_ORIGIN = 'https://www.mosport.app';
 const SITE_DESCRIPTION = 'MOSPORT — More than sport. Be Your Own Coach.';
 const SHARE_URL_META = new Set(['og:url', 'og:image', 'twitter:image']);
 const ROBOTS_TXT = 'User-agent: *\nAllow: /\n';
+// The meta key as a browser or crawler reads it: property or name, any case, trimmed.
+const shareMetaKey = tag => (tag.attrs.get('property') || tag.attrs.get('name') || '').trim().toLowerCase();
 const attrText = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function shareMeta(html, page, brand) {
   if (!/^[a-z0-9-]+\.html$/.test(page)) throw Error('PUBLIC_SHARE_PAGE_INVALID: ' + page);
   if (!brand || !/^assets\/brand\/[a-zA-Z0-9._-]+\.png$/.test(brand.file) || !brand.width || !brand.height) throw Error('PUBLIC_SHARE_IMAGE_MISSING');
-  if (/<meta\s+(property|name)="(og|twitter):/.test(html)) throw Error('PUBLIC_SHARE_META_DUPLICATED');
-  const title = /<title>([^<]+)<\/title>/.exec(html);
-  if (!title) throw Error('PUBLIC_SHARE_TITLE_MISSING');
-  const desc = /<meta name="description" content="([^"]+)">/.exec(html);
+  // Read the shell with the same strict parser the gate uses, so every accepted spelling counts.
+  const parsed = parsePublicHtml(html);
+  if (parsed.some(t => t.name === 'meta' && /^(og|twitter):/.test(shareMetaKey(t)))) throw Error('PUBLIC_SHARE_META_DUPLICATED');
+  const titleTag = parsed.find(t => t.name === 'title');
+  const title = titleTag && titleTag.body.trim();
+  if (!title || /[&"<>]/.test(title)) throw Error('PUBLIC_SHARE_TITLE_MISSING');
+  const descTag = parsed.find(t => t.name === 'meta' && (t.attrs.get('name') || '').trim().toLowerCase() === 'description');
+  const descText = descTag && (descTag.attrs.get('content') || '').trim();
+  if (descText && /[&"<>]/.test(descText)) throw Error('PUBLIC_SHARE_DESCRIPTION_UNSAFE');
+  const description = descText || SITE_DESCRIPTION;
   const url = PUBLIC_ORIGIN + '/' + (page === 'index.html' ? '' : page);
   const image = PUBLIC_ORIGIN + '/' + brand.file;
   const tags = [['property', 'og:site_name', 'MOSPORT'], ['property', 'og:type', 'website'],
-    ['property', 'og:title', title[1]], ['property', 'og:description', desc ? desc[1] : SITE_DESCRIPTION],
+    ['property', 'og:title', title], ['property', 'og:description', description],
     ['property', 'og:url', url], ['property', 'og:image', image],
     ['property', 'og:image:width', String(brand.width)], ['property', 'og:image:height', String(brand.height)],
     ['property', 'og:image:alt', 'MOSPORT'],
-    ['name', 'twitter:card', 'summary'], ['name', 'twitter:title', title[1]],
-    ['name', 'twitter:description', desc ? desc[1] : SITE_DESCRIPTION], ['name', 'twitter:image', image]]
+    ['name', 'twitter:card', 'summary'], ['name', 'twitter:title', title],
+    ['name', 'twitter:description', description], ['name', 'twitter:image', image]]
     .map(([k, n, v]) => '<meta ' + k + '="' + n + '" content="' + attrText(v) + '">').join('\n');
   const end = '</head>';
   if (html.split(end).length !== 2) throw Error('PUBLIC_HTML_HEAD_END_MISSING');

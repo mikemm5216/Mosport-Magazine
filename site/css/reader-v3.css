@@ -325,3 +325,9 @@ html[data-theme="dark"] .as-of b {color:#ffab66}
  .cover-inner {padding-block:14px 20px}
  .mast h1 {font-size:clamp(60px,calc(17 * var(--vw)),110px)}
 }
+/* W3 (Founder 2026-11-30): MLB / CPBL keep a visible "Coming Soon／即將推出" on phones too,
+   stacked under the league so the sports + language row still fits. Overrides only the clip above. */
+@media(max-width:620px){
+ .nav .sports button {display:inline-flex;flex-direction:column;align-items:center;line-height:1.1}
+ .nav .sports small {position:static;width:auto;height:auto;overflow:visible;clip:auto;font-size:calc(10px * var(--fit-up,1));opacity:.85}
+}
