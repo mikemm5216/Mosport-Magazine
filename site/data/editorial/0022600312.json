@@ -69,16 +69,16 @@
           "zh": {
             "title": "黃蜂搶回的球，下一拍能拿幾分？",
             "body": [
-              "兩隊賽前二次進攻得分缺值，本席棄權（ABSTAIN），本場不列入該項驗證。內部進攻籃板研究偏向黃蜂，與 World 同向。ESPN 記錄黃蜂場均 15.2 個、巫師 10.7 個，近一場分別是 12 個與 8 個。",
-              "台北時間 2026-12-01 00:26:43.806 鎖定。看黃蜂搶回球後是直接補籃，還是傳回外線找下一次出手。",
+              "兩隊賽前二次進攻得分缺值，本席在二次進攻得分項目的正式立場為棄權（ABSTAIN），本場不列入二次進攻得分驗證。內部進攻籃板研究偏向黃蜂，與 World 同向。ESPN 記錄黃蜂場均進攻籃板 15.2 個、巫師 10.7 個，近一場分別是 12 個與 8 個。",
+              "內部研究傾向（進攻籃板）於台北時間 2026-12-01 00:26:43.806 鎖定。看黃蜂搶回球後是直接補籃，還是傳回外線找下一次出手。",
               "ESPN 賽季統計與最近一場技術統計於台北時間 12 月 1 日擷取。客、主隊賽季資料分別為 00:20:07.750、00:20:07.819，最近一場為 00:20:07.802、00:20:07.763。"
             ]
           },
           "en": {
             "title": "How many points can Charlotte get from the misses it recovers?",
             "body": [
-              "Pregame second-chance points are missing for both teams. The desk abstains (ABSTAIN), and the game is excluded from validation of that metric. Internal offensive-rebound research leans Charlotte, in the same direction as World. ESPN shows 15.2 per game for Charlotte and 10.7 for Washington, with 12 and eight in their latest games.",
-              "The desk locked on Dec. 1 at 00:26:43.806 Taipei time. Watch whether Charlotte goes straight back up or kicks the ball out for another shot.",
+              "Pregame second-chance points are missing for both teams. The desk’s official stance on second-chance points is ABSTAIN, and this game is excluded from second-chance points validation. Internal offensive-rebound research leans Charlotte, in the same direction as World. ESPN shows 15.2 offensive rebounds per game for Charlotte and 10.7 for Washington, with 12 and eight in their latest games.",
+              "The internal research lean on offensive rebounds was locked on Dec. 1 at 00:26:43.806 Taipei time. Watch whether Charlotte goes straight back up or kicks the ball out for another shot.",
               "ESPN season and latest-game stats were captured on Dec. 1 Taipei time. Away and home season stats were captured at 00:20:07.750 and 00:20:07.819, and latest-game stats at 00:20:07.802 and 00:20:07.763, respectively."
             ]
           }
