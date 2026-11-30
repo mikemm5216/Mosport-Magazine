@@ -429,7 +429,7 @@ jobs:
           exit $rc
 
       - name: Save X post receipts even if a platform failed
-        if: always()
+        if: always() && hashFiles(format('{0}/x-receipts.json', runner.temp)) != ''
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/x-receipts.json
