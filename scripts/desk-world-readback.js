@@ -5,6 +5,7 @@ const path = require('node:path');
 const { parseArgs } = require('node:util');
 const { canonical, parseInstant, sha256 } = require('../site/js/contracts/contracts.js');
 const { readGameHandoff, loadTransfer, scheduleTeam } = require('./a-handoff-readback.js');
+const { loadPregamePins } = require('./build-public-release.js');
 const { pregameDigest } = require('./nba-daily-results.js');
 const { editionGame } = require('../site/js/data/pregame-edition.js');
 const { deskFields } = require('./content-chain-status.js');
@@ -95,14 +96,46 @@ function writeReadback(values) {
       !['COMPUTED', 'ABSTAIN', 'BLOCKED'].includes(world.status)) {
     throw new Error('Invalid pinned private World result');
   }
-  const { report, projection, schedule, research } = readGameHandoff(world.nbaGameId);
+  const fallback = world.targetSource === 'B_SCHEDULE_ESPN';
+  if (fallback && values['handoff-dir']) throw new Error('Conflicting schedule and A handoff provenance');
+  const local = (kind, optional = false) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(repo, 'site/data', kind, world.nbaGameId + '.json')));
+    } catch (error) {
+      if (optional && error.code === 'ENOENT') return null;
+      throw error;
+    }
+  };
+  let binding;
+  if (fallback) {
+    const schedule = local('schedules');
+    const g = schedule.game;
+    const research = local('analysis', true);
+    if (research && (research.nbaGameId !== world.nbaGameId || research.origin !== 'TEMPLATE_V1' ||
+        pregameDigest(research) !== loadPregamePins()[world.nbaGameId])) {
+      throw new Error('Frozen B research record changed');
+    }
+    if (schedule.schema !== 'mosport-b/schedule-entry@1' || schedule.mode !== 'LIVE' ||
+        g.gameId !== world.nbaGameId || g.status !== 'SCHEDULED' ||
+        (schedule.contextSnapshot && schedule.contextSnapshot.gameId !== world.espnGameId)) {
+      throw new Error('B schedule identity mismatch');
+    }
+    binding = {
+      schedule, research,
+      report: { packageRevision: 'sha256:' + sha256(canonical(schedule)), savedAt: schedule.source.observedAt },
+      projection: { espnGameId: world.espnGameId, tipoffAt: g.tipoff, home: g.home, away: g.away }
+    };
+  } else {
+    binding = readGameHandoff(world.nbaGameId, values['handoff-dir']);
+  }
+  const { report, projection, schedule, research } = binding;
   const tip = parseInstant(world.tipoffAt);
   const cutoff = tip - 900000;
   const completed = parseInstant(world.completedAt);
   const inputs = parseInstant(world.inputCutoffAt);
   const now = Date.now();
   if (world.targetRevision !== report.packageRevision ||
-      world.espnGameId !== projection.espnGameId || world.tipoffAt !== projection.tipoffAt ||
+      world.espnGameId !== projection.espnGameId || tip !== parseInstant(projection.tipoffAt) ||
       world.home !== projection.home || world.away !== projection.away ||
       !(parseInstant(report.savedAt) < inputs && inputs < cutoff && inputs <= completed && completed <= now) ||
       world.runTiming !== (completed < cutoff ? 'PRE_CUTOFF' : 'POST_CUTOFF_VERIFICATION') ||
@@ -114,7 +147,7 @@ function writeReadback(values) {
   const issued = world.status === 'COMPUTED' && completed < cutoff;
   const canLock = issued && parseInstant(lockedAt) < cutoff;
   const worldDirection = scheduleTeam(world.direction);
-  const season = research.pregame?.researchPrediction;
+  const season = research?.pregame?.researchPrediction;
   const desks = Object.fromEntries(Object.entries(deskFields).map(([id, feature]) => {
     let evidence = null;
     let pick = null;
@@ -165,6 +198,7 @@ function writeReadback(values) {
     schema: 'mosport-b/desk-world-readback@1', distributionEligibility: 'INTERNAL',
     publiclyEligible: false, publicationEligible: false,
     nbaGameId: world.nbaGameId, espnGameId: world.espnGameId, tipoffAt: world.tipoffAt,
+    targetSource: fallback ? 'B_SCHEDULE_ESPN' : 'A_HANDOFF',
     targetRevision: world.targetRevision, packageRevision: world.targetRevision,
     resultDigest, worldModelVersion: world.modelVersion, worldParameterVersion: world.parameterVersion,
     worldCandidate: {
@@ -186,7 +220,7 @@ module.exports = { writeReadback };
 
 if (require.main === module) {
   try {
-    const optionNames = ['world', 'result-digest', 'output', 'initial', 'initial-digest', 'exploration', 'exploration-digest'];
+    const optionNames = ['world', 'result-digest', 'output', 'initial', 'initial-digest', 'exploration', 'exploration-digest', 'handoff-dir'];
     const options = Object.fromEntries(optionNames.map(name => [name, { type: 'string' }]));
     const { values } = parseArgs({ options });
     console.log(JSON.stringify(writeReadback(values)));

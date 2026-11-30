@@ -3,7 +3,6 @@
   "buildCommand": "node scripts/build-public-release.js dist-public --reader-v3-home",
   "outputDirectory": "dist-public",
   "framework": null,
-  "git": { "deploymentEnabled": { "media/desk-world-readback": false } },
   "redirects": [
     {
       "source": "/:path*",

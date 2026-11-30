@@ -157,14 +157,14 @@ function loadTransfer(file) {
   return { value, sha256: sha256(bytes) };
 }
 
-function readGameHandoff(id) {
+function readGameHandoff(id, externalDir) {
   if (!matches(gameId)(id)) throw new Error('Usage: node scripts/a-handoff-readback.js <nbaGameId>');
   const data = path.join(root, 'site/data');
   const schedule = loadJson(path.join(data, 'schedules', id + '.json'));
   const parts = Object.fromEntries(leagueDate.formatToParts(new Date(schedule.game.tipoff))
     .map(({ type, value }) => [type, value]));
   const date = [parts.year, parts.month, parts.day].join('-');
-  const dir = path.join(root, 'data/a-handoff', date, id);
+  const dir = externalDir ?? path.join(root, 'data/a-handoff', date, id);
   const projection = loadTransfer(path.join(dir, 'projection.json'));
   const receipt = loadTransfer(path.join(dir, 'receipt.json'));
   const provenance = loadJson(path.join(dir, 'PROVENANCE.json'));

@@ -23,7 +23,7 @@ test('writes an exclusive private record with a pinned research basis, and refus
     away: projection.away, home: projection.home, tipoffAt: projection.tipoffAt,
     targetRevision: projection.aPackage.revision,
     inputCutoffAt: '2026-11-30T15:00:00.000Z', completedAt: '2026-11-30T15:10:00.000Z',
-    direction: projection.home, modelVersion: 'fixture', parameterVersion: 'fixture',
+    direction: null, modelVersion: 'fixture', parameterVersion: 'fixture',
     inputsManifestSha256: 'a'.repeat(64)
   };
   const resultDigest = sha256(canonical(result));
@@ -37,8 +37,8 @@ test('writes an exclusive private record with a pinned research basis, and refus
   const parsed = JSON.parse(fs.readFileSync(output, 'utf8'));
   const { readbackDigest, ...body } = parsed;
   assert.equal(readbackDigest, sha256(canonical(body)));
-  assert.equal(parsed.desks['season-record'].publishedPrediction.agreesWithWorld, false);
-  assert.match(parsed.desks['season-record'].explanation, /higher season win ratio.*disagrees/);
+  assert.equal(parsed.desks['season-record'].publishedPrediction.agreesWithWorld, null);
+  assert.match(parsed.desks['season-record'].explanation, /higher season win ratio.*no comparable direction/);
   assert.match(parsed.desks.turnovers.explanation, /Abstain.*turnover evidence/);
   assert.match(parsed.desks['second-chance'].explanation, /Abstain.*second-chance points evidence/);
   assert.match(parsed.desks['season-record'].evidence.pregameDigest, /^[a-f0-9]{64}$/);

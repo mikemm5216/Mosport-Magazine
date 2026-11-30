@@ -164,7 +164,7 @@ function gameTimes(root) {
   return times;
 }
 
-function reportGame(root, date, id, tipoffAt, privateReadback) {
+function reportGame(root, date, id, tipoffAt, privateReadback, externalHandoff) {
   const analysis = load(root, 'site/data/analysis/' + id + '.json');
   const pregame = analysis?.data.pregame;
   const handoff = 'data/a-handoff/' + date + '/' + id + '/';
@@ -172,9 +172,16 @@ function reportGame(root, date, id, tipoffAt, privateReadback) {
   const storedWorld = reportWorld(load(root, handoff + 'b-readback.json')?.data,
     load(root, handoff + 'projection.json')?.data);
   const privateGame = privateReadback?.nbaGameId === id ? privateReadback : null;
-  if (privateGame && (Date.parse(privateGame.tipoffAt) !== Date.parse(tipoffAt) ||
-      privateGame.targetRevision !== receipt?.data.packageRevision)) {
-    throw new Error('Private readback does not match the scheduled A handoff');
+  if (privateGame) {
+    const schedule = load(root, 'site/data/schedules/' + id + '.json')?.data;
+    const revision = privateGame.targetSource === 'B_SCHEDULE_ESPN' && schedule
+      ? 'sha256:' + sha256(canonical(schedule))
+      : receipt?.data.packageRevision ??
+        (externalHandoff?.nbaGameId === id ? externalHandoff.packageRevision : null);
+    if (Date.parse(privateGame.tipoffAt) !== Date.parse(tipoffAt) ||
+        privateGame.targetRevision !== revision) {
+      throw new Error('Private readback does not match the scheduled game provenance');
+    }
   }
   const world = privateGame ? reportWorld(privateGame) : storedWorld;
   const editorial = load(root, 'site/data/editorial/' + id + '.json')?.data;
@@ -247,7 +254,7 @@ function markdown(games) {
 
 function main() {
   const { values, positionals } = parseArgs({
-    options: { json: { type: 'boolean' }, root: { type: 'string' }, 'private-readback': { type: 'string' } },
+    options: { json: { type: 'boolean' }, root: { type: 'string' }, 'private-readback': { type: 'string' }, 'handoff-receipt': { type: 'string' } },
     allowPositionals: true
   });
   const [date] = positionals;
@@ -272,9 +279,11 @@ function main() {
       throw new Error('Invalid private desk readback');
     }
   }
+  const externalHandoff = values["handoff-receipt"]
+    ? JSON.parse(fs.readFileSync(values["handoff-receipt"], "utf8")) : null;
   const games = [...gameTimes(root)].filter(([, tip]) => etDay.format(new Date(tip)) === date)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, tip]) => reportGame(root, date, id, tip, privateReadback));
+    .map(([id, tip]) => reportGame(root, date, id, tip, privateReadback, externalHandoff));
   if (privateReadback && !games.some(game => game.nbaGameId === privateReadback.nbaGameId))
     throw new Error('Private readback game is missing from the selected schedule date');
   console.log(values.json ? JSON.stringify({ date, games }, null, 2) : markdown(games));
