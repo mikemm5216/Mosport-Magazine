@@ -340,7 +340,7 @@ jobs:
         with:
           node-version: '20'
       - name: Restore X post receipts (fallback dedupe)
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/x-receipts.json
           key: mosport-x-receipts-v1-${{ github.run_id }}
@@ -427,6 +427,13 @@ jobs:
           fi
           echo "failed=true" >> "$GITHUB_OUTPUT"
           exit $rc
+
+      - name: Save X post receipts even if a platform failed
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/x-receipts.json
+          key: mosport-x-receipts-v1-${{ github.run_id }}
 
   social_alert:
     needs: social

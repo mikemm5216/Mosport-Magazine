@@ -322,11 +322,11 @@ function alreadySame(report) {
   if (!fs.existsSync(p)) return false;
   const prev = JSON.parse(fs.readFileSync(p, 'utf8'));
   const key = r => JSON.stringify({
-    finals: r.finals, slate: r.slate, copy: r.copy && { threads: r.copy.threads, instagram: r.copy.instagram }
+    finals: r.finals, slate: r.slate, copy: r.copy && { threads: r.copy.threads, instagram: r.copy.instagram, x: r.copy.x }
   });
   // Compare facts only; generatedAt / card hash may change.
-  const a = { finals: report.finals, slate: report.slate, copy: report.copy && { threads: report.copy.threads, instagram: report.copy.instagram } };
-  const b = { finals: prev.finals, slate: prev.slate, copy: prev.copy && { threads: prev.copy.threads, instagram: prev.copy.instagram } };
+  const a = { finals: report.finals, slate: report.slate, copy: report.copy && { threads: report.copy.threads, instagram: report.copy.instagram, x: report.copy.x } };
+  const b = { finals: prev.finals, slate: prev.slate, copy: prev.copy && { threads: prev.copy.threads, instagram: prev.copy.instagram, x: prev.copy.x } };
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
