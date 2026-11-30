@@ -7,6 +7,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { brandMarkUrl } = require('./card-brand-mark');
 
 const WIDTH = 1080, HEIGHT = 1350;
 const defaultSite = path.resolve(__dirname, '..', 'site');
@@ -35,7 +36,7 @@ function html(report, siteRoot, opts = {}) {
   const s = opts.scale || 1;
   const px = n => Math.max(8, Math.round(n * s));
   const font = f => 'file://' + path.join(siteRoot, 'assets/fonts', f);
-  const mark = fs.readFileSync(path.join(siteRoot, 'assets/brand/mosport-mark.svg'), 'utf8');
+  const mark = brandMarkUrl(siteRoot);
   const finals = (report.finals || []).map(g =>
     `<li><span class="m">${esc(g.away)}</span><b>${esc(g.awayScore + '–' + g.homeScore)}</b><span class="m">${esc(g.home)}</span></li>`
   ).join('');
@@ -58,7 +59,7 @@ body{background:#0B1A3D;color:#F3F1EB;font-family:Inter,sans-serif;position:rela
 .wrap{position:relative;height:100%;display:flex;flex-direction:column}
 .top{display:flex;justify-content:space-between;align-items:center}
 .brand{display:flex;align-items:center;gap:${px(16)}px;font-family:Anton;font-size:${px(44)}px;letter-spacing:2px}
-.brand svg{width:${px(60)}px;height:${px(60)}px}
+.brand img{object-fit:contain;width:${px(60)}px;height:${px(60)}px}
 .kicker{font-family:Barlow;font-weight:700;font-size:${px(26)}px;letter-spacing:3px;color:#83ABF7;text-transform:uppercase;text-align:right}
 h1{font-family:Anton;font-weight:400;font-size:${px(88)}px;line-height:.95;letter-spacing:1px;margin-top:${px(36)}px;text-transform:uppercase}
 h1 em{font-style:normal;color:#4C7DFF;display:block;font-size:${px(56)}px}
@@ -73,13 +74,13 @@ li .t{color:#DCEAFF;font-family:Barlow;font-weight:700}
 .foot{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;font-size:${px(22)}px;color:#A9B4C6;font-weight:500}
 .url{font-family:Barlow;font-weight:700;font-size:${px(34)}px;letter-spacing:2px;color:#F3F1EB}
 </style></head><body><div class="grid"></div><div class="wrap">
-<div class="top"><div class="brand">${mark}<span>MOSPORT</span></div><div class="kicker">Daily report<br>ET ${esc(date)}</div></div>
+<div class="top"><div class="brand"><img src="${esc(mark)}" alt=""><span>MOSPORT</span></div><div class="kicker">Daily report<br>ET ${esc(date)}</div></div>
 <h1>Official finals<em>Verified scores</em></h1>
 <h2>Finals</h2>
 <ol>${finals}</ol>
 <h2>Tonight</h2>
 <ol>${slate || '<li class="slate"><span>None listed</span><span></span></li>'}</ol>
-<div class="note">Facts only. Official NBA result agreed by ESPN. No analysis.</div>
+<div class="note">Official NBA results, cross-checked against ESPN.</div>
 <div class="foot"><div class="url">mosport.app/daily.html</div><div>Source: NBA.com · ESPN</div></div>
 </div></body></html>`;
 }

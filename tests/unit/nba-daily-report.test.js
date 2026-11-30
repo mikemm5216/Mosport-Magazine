@@ -119,7 +119,9 @@ test('a MAG-AUTO pin on ET 11-29 produces a fact-only English report', async () 
     assert.match(built.report.copy.threads, /MIA 112–108 CLE/);
     assert.match(built.report.copy.threads, /utm_source=threads/);
     assert.match(built.report.copy.instagram, /MOSPORT daily report · 2026-11-29/);
-    assert.match(built.report.copy.instagram, /utm_source=instagram/);
+    assert.match(built.report.copy.instagram, /Official NBA results, cross-checked against ESPN/);
+    assert.match(built.report.copy.instagram, /Link in bio/);
+    assert.doesNotMatch(built.report.copy.instagram, /https?:\/\//);
     assert.ok(built.report.copy.threads.length <= 500);
     assert.doesNotMatch(built.report.copy.threads, /win probability|I think|exclusive/i);
     const written = await R.writeReport(built.report, { skipCard: true });
@@ -169,6 +171,19 @@ test('a 10-final, 7-game slate still fits Threads and keeps the shared ISO marke
   assert.ok(copy.instagram.length <= 2200, copy.instagram.length);
   assert.match(copy.threads, /MOSPORT daily report · 2026-11-29/);
   assert.match(copy.instagram, /MOSPORT daily report · 2026-11-29/);
+});
+
+test('oversized Instagram copy keeps the bio CTA and other platforms keep their URLs', () => {
+  const finals = Array.from({ length: 120 }, () => ({
+    away: 'BOS', home: 'NYK', awayScore: 100, homeScore: 110
+  }));
+  const copy = R.buildCopy('2026-11-29', finals, []);
+  assert.ok(copy.instagram.length <= 2200);
+  assert.match(copy.instagram, /Official NBA results, cross-checked against ESPN/);
+  assert.match(copy.instagram, /Link in bio/);
+  assert.doesNotMatch(copy.instagram, /https?:\/\//);
+  assert.ok(copy.threads.includes(copy.threadsUrl));
+  assert.ok(copy.x.includes(copy.xPageUrl));
 });
 
 test('checkPublish allows a generated JPEG report and rejects a PNG path', () => {
