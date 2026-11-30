@@ -7,6 +7,10 @@ html[data-fit] {--vw:calc(var(--fit-box,1440px) / 100);--vh:var(--fit-vh,1vh)}
    so browser zoom enlarges it like every other size (--tvw = 1vw of the 1440 design). */
 :root {--tvw:1vw}
 html[data-fit] {--tvw:14.4px}
+/* Fit → reflow handoff (js/viewport-fit.js displayFloor): after a Ctrl+ step
+   below 1024 CSS px, --disp-k keeps display type at least at its fit-mode
+   1440 size (masthead 155.52, slogan 27, featured score 44.64, game score 96)
+   × the last fit total, so it never shrinks on screen. Unset at 100 % zoom. */
 h1,h2,h3,p,dl,dd {margin:0}
 button,a {touch-action:manipulation}
 button {cursor:pointer}
@@ -58,8 +62,8 @@ mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
 .mast {position:relative}
 .issue,.coach,.lead-top,.card-meta,.card-foot,.match-meta,.tabs,.chip-status,.foot-inner {font-family:var(--f-cond);font-size:max(15px,calc(14px * var(--fit-up,1)))}
 .issue,.coach {color:#d3dbf0;font-weight:700;letter-spacing:1.25px}
-.mast h1 {font:400 clamp(85px,calc(10.8 * var(--tvw)),158px)/1.08 var(--f-display);letter-spacing:-.033em;margin-block:4px 0}
-.slogan {font:800 italic clamp(18px,calc(2 * var(--tvw)),27px) var(--f-cond);letter-spacing:.31em;color:#ff8d24}
+.mast h1 {font:400 max(clamp(85px,calc(10.8 * var(--tvw)),158px),calc(155.52px * var(--disp-k,0)))/1.08 var(--f-display);letter-spacing:-.033em;margin-block:4px 0}
+.slogan {font:800 italic max(clamp(18px,calc(2 * var(--tvw)),27px),calc(27px * var(--disp-k,0))) var(--f-cond);letter-spacing:.31em;color:#ff8d24}
 .coach {display:inline-block;border-top:2px solid #f18c37;padding-top:9px;margin-top:24px}
 .lead {border:1px solid #506387;border-radius:12px;padding:17px 21px 18px;background:linear-gradient(145deg,#273551e6,#10234ee6)}
 .lead-top,.match-meta,.card-meta {display:flex;align-items:center;gap:8px;justify-content:space-between}
@@ -70,7 +74,7 @@ mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
 .duo-team b {line-height:1.18;font-size:18px}
 .duo-team small,.duo-mid small {color:#d1daed;font-size:calc(14px * var(--fit-up,1))}
 .duo-mid {display:grid;align-content:center}
-.duo-mid strong {display:flex;align-items:center;justify-content:center;gap:3px;font:400 clamp(31px,calc(3.1 * var(--tvw)),54px)/1.12 var(--f-display);color:#c3d1e8}
+.duo-mid strong {display:flex;align-items:center;justify-content:center;gap:3px;font:400 max(clamp(31px,calc(3.1 * var(--tvw)),54px),calc(44.64px * var(--disp-k,0)))/1.12 var(--f-display);color:#c3d1e8}
 .duo-mid strong:has(>span:only-child),.duo-mid .win {color:white}
 .duo-mid i {font-style:normal;color:#8da6d1}
 .action {display:inline-block;padding:7px 13px;border-radius:5px;font-weight:650;color:white;background:#275ce0}
@@ -103,7 +107,7 @@ a.card:hover,.others a:hover {color:var(--blue)}
 .match-meta a {font-weight:650}
 .match-hero .duo {max-width:660px;margin:24px auto 4px}
 .match-hero .duo-team {gap:6px}
-.match-hero .duo-mid strong {font-size:clamp(50px,calc(7 * var(--tvw)),96px)}
+.match-hero .duo-mid strong {font-size:max(clamp(50px,calc(7 * var(--tvw)),96px),calc(96px * var(--disp-k,0)))}
 .match-hero mo-team-logo {--size:86px}
 .margin {text-align:center;color:#d0daf0;font-size:max(15px,calc(14px * var(--fit-up,1)));margin-top:6px}
 .tabs {background:var(--card);border-bottom:1px solid var(--rule)}
@@ -154,8 +158,8 @@ a.card:hover,.others a:hover {color:var(--blue)}
 @media(max-width:620px){
  .cover-inner,.cards,.match-content{grid-template-columns:minmax(0,1fr)}
  .cover-inner {padding-block:19px 22px;gap:17px}
- .mast h1 {font-size:clamp(76px,21vw,122px)}
- .slogan {font-size:19px}.coach{position:absolute;right:0;bottom:0;margin:0;border:0;font-size:calc(14px * var(--fit-up,1));letter-spacing:.3px}
+ .mast h1 {font-size:max(clamp(76px,21vw,122px),calc(155.52px * var(--disp-k,0)))}
+ .slogan {font-size:max(19px,calc(27px * var(--disp-k,0)))}.coach{position:absolute;right:0;bottom:0;margin:0;border:0;font-size:calc(14px * var(--fit-up,1));letter-spacing:.3px}
  .issue {font-size:calc(14px * var(--fit-up,1))}
  .sports {width:100%;justify-content:flex-start;background:none;padding:0}
  .sports small {font-size:calc(14px * var(--fit-up,1))}
@@ -167,7 +171,7 @@ a.card:hover,.others a:hover {color:var(--blue)}
  .filters{gap:6px}.filters button {font-size:calc(14px * var(--fit-up,1));padding:4px 9px}.cards{gap:10px}
  .card{--card-gutter:14px}.card .team-row{min-height:38px}.card-meta{margin-bottom:6px}
  .match-meta{align-items:flex-start}.match-meta span{max-width:70%;text-align:right}
- .match-hero mo-team-logo{--size:52px}.match-hero .duo{margin-block:18px 3px}.match-hero .duo-mid strong{font-size:43px}
+ .match-hero mo-team-logo{--size:52px}.match-hero .duo{margin-block:18px 3px}.match-hero .duo-mid strong{font-size:max(43px,calc(96px * var(--disp-k,0)))}
  .foot-inner{align-items:flex-start}
  .card .ls .pts{font-size:28px}
 }

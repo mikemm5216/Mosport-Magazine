@@ -41,7 +41,7 @@ html[lang="zh-Hant"] .sheet-head h1 { font-family: var(--f-cjk-bold); font-weigh
 .m-name { font-family: var(--f-cjk-bold); font-weight: 900; font-size:  20px; }
 .m-side { font-size: calc(13px * var(--fit-up,1)); color: var(--on2); }
 .m-mid { grid-column: 1 / -1; order: 3; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.m-mid h1 { font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size:  56px; line-height: 1; }
+.m-mid h1 { font-family: 'Anton', Impact, sans-serif; font-weight: 400; font-size: max(56px, calc(80px * var(--disp-k, 0))); line-height: 1; }
 .m-mid h1 span { color: var(--sky); font-size: .6em; }
 .m-mid p { font-size: calc(14px * var(--fit-up,1)); }
 .m-badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
@@ -147,7 +147,9 @@ details summary { cursor: pointer; min-height: 44px; display: flex; align-items:
 /* A verified final leads the matchup header; waiting is said plainly. */
 .m-final { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .m-final-lbl { font-family: var(--f-cond); font-weight: 700; letter-spacing: .08em; font-size: calc(13px * var(--fit-up,1)); color: var(--sky); }
-.m-mid .m-score { font-family: 'Anton', Impact, sans-serif; font-size:  48px; line-height: 1; }
+.m-mid .m-score { font-family: 'Anton', Impact, sans-serif; font-size: max(48px, calc(64px * var(--disp-k, 0))); line-height: 1; }
 .m-wait { color: var(--on2); }
 @media (min-width: 1024px) { .m-mid .m-score { font-size:  64px; } }
+/* Below 1024 CSS px after a Ctrl+ step from the fit layout, --disp-k (js/viewport-fit.js)
+   keeps the matchup title and score at least at their fit-mode size on screen. */
 .mo-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
