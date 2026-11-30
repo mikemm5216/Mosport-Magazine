@@ -34,6 +34,9 @@ test('M6 production build publishes only allowlisted files, exact source and tru
   assert.equal(record.gameMode,'production');
   const shipped=walk(dest).sort();
   assert.deepEqual(shipped,Object.keys(record.files).concat('public-release-manifest.json').sort());
+  // The repository-root handoff evidence is present during this production build.
+  assert.ok(fs.existsSync(path.join(__dirname, '../../data/a-handoff/2026-11-30/0022600312/projection.json')));
+  assert.ok(!shipped.some(file => file.startsWith('data/a-handoff/')));
   for(const [file,expected] of Object.entries(record.files)) {
     assert.equal(sha(fs.readFileSync(path.join(dest,file))),expected,file+' fingerprint');
     assert.ok(!/^(?:internal\/|js\/fixtures\/|assets\/teams\/|assets\/flags\/)|owner-edition|\.map$|\.zip$/.test(file),file);
