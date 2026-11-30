@@ -17,6 +17,11 @@ original value, source, label, and lock time. The World-informed published
 prediction has its own record. Neither record may be backfilled. Preserve late
 locks as filed.
 
+### Historical v1 article slots
+
+The 0274 pilot and its archived articles use the following bindings. New private
+research uses the per-game assignments under Internal candidate readback.
+
 | Article slot | Desk | Independent research |
 | --- | --- | --- |
 | `mosport.main` | MOSPORT main article | |
