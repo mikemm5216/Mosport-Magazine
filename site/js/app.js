@@ -147,12 +147,21 @@
       : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(d).toUpperCase();
   }
 
+  /* One sport switcher site-wide (the Reader V3 set): NBA is live; MLB and CPBL are labelled
+     Coming Soon (Founder 2026-11-30). A Coming Soon item opens a short note, never a page,
+     and implies no baseball coverage or prediction. */
+  var SPORTS = [{ id: 'NBA', live: true }, { id: 'MLB' }, { id: 'CPBL' }];
   function sportButtons(cls) {
-    return '<div class="' + cls + '" role="group" aria-label="' + esc(T('sportLabel')) + '">' +
-      '<button type="button" class="sport is-on" aria-pressed="true">' + T('nba') + '</button>' +
-      '<button type="button" class="sport" aria-pressed="false" data-act="note" data-note="note_sport"><span>' + T('baseball') + '</span><small>' + T('comingSoon') + '</small></button>' +
-      '<button type="button" class="sport" aria-pressed="false" data-act="note" data-note="note_sport"><span>' + T('soccer') + '</span><small>' + T('comingSoon') + '</small></button>' +
-    '</div>';
+    return '<div class="' + cls + '" role="group" aria-label="' + esc(T('sportLabel')) + '">' + SPORTS.map(function (s) {
+      return s.live ? '<button type="button" class="sport is-on" aria-pressed="true">' + s.id + '</button>'
+        : '<button type="button" class="sport" aria-pressed="false" data-act="note" data-note="note_sport"><span>' + s.id + '</span><small>' + esc(T('comingSoon')) + '</small></button>';
+    }).join('') + '</div>';
+  }
+  function sportSwitch() {
+    return '<div class="sports" role="group" aria-label="' + esc(T('sportLabel')) + '">' + SPORTS.map(function (s) {
+      return s.live ? '<span>' + s.id + '</span>'
+        : '<button type="button" data-act="note" data-note="note_sport">' + s.id + ' <small>' + esc(T('comingSoon')) + '</small></button>';
+    }).join('') + '</div>';
   }
   function navLinks(active, cls) {
     var link = function (id, href) {
@@ -201,7 +210,6 @@
     return '<header class="topbar">' +
       '<a class="tb-brand" href="index.html' + keepQuery() + '"><mo-brand-logo tone="on-dark"></mo-brand-logo><span class="tb-name">MOSPORT</span></a>' +
       navLinks(active, 'tb-nav') +
-      '<button type="button" class="tb-almanac" data-act="note" data-note="note_almanac">' + T('almanac') + ' <small>' + T('almanacSoon') + '</small></button>' +
       sportButtons('tb-sports') + utilButtons() +
     '</header>';
   }
@@ -230,9 +238,7 @@
       '<mo-brand-logo tone="on-dark"></mo-brand-logo>MOSPORT</a><nav aria-label="' + esc(T('navLabel')) + '">' +
       item('today', home) + item('schedule', to('reader-v3.html', schedule, true)) +
       (hasDaily ? item('daily', to('daily.html', {}, true)) : '') + item('review', to('review.html', {}, true)) + '</nav>' +
-      '<div class="sports"><span>NBA</span><button type="button" data-act="note" data-note="note_sport">MLB <small>' + T('comingSoon') +
-      '</small></button><button type="button" data-act="note" data-note="note_sport">CPBL <small>' + T('comingSoon') +
-      '</small></button></div>' + utilButtons() + '</div></header>';
+      sportSwitch() + utilButtons() + '</div></header>';
   }
 
   /* Keep the address bar in step with a toggled choice, so reload and sharing agree. */

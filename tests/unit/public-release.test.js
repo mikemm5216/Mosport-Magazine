@@ -193,19 +193,20 @@ test('Reader V3 homepage preview replaces the homepage and turns the retired sch
   execFileSync(process.execPath, [builder, previewDir, '--reader-v3-home']);
   const preview = JSON.parse(fs.readFileSync(path.join(previewDir, 'public-release-manifest.json')));
   assert.notEqual(standard.files['index.html'], standard.files['reader-v3.html']);
+  // Each page's share meta names its own public URL (og:url); apart from that line the
+  // substituted shells are byte-identical.
+  const page = (d, f) => fs.readFileSync(path.join(d, f), 'utf8');
+  const noUrl = html => { const out = html.replace(/<meta property="og:url" content="https:\/\/www\.mosport\.app\/[a-z0-9-]*(?:\.html)?">\n/, ''); assert.notEqual(out, html); return out; };
   // The retired schedule/match shells become the one redirect shell (legacy-redirect.html).
   const redirect = preview.files['schedule.html'];
-  assert.equal(preview.files['match.html'], redirect);
+  assert.equal(noUrl(page(previewDir, 'match.html')), noUrl(page(previewDir, 'schedule.html')));
   assert.notEqual(redirect, standard.files['schedule.html']);
-  assert.match(fs.readFileSync(path.join(previewDir, 'match.html'), 'utf8'), /<script src="js\/legacy-redirect\.js"><\/script>/);
+  assert.match(page(previewDir, 'match.html'), /<script src="js\/legacy-redirect\.js"><\/script>/);
   assert.deepEqual(preview, {
     ...standard,
-    files: { ...standard.files, 'index.html': standard.files['reader-v3.html'], 'schedule.html': redirect, 'match.html': redirect }
+    files: { ...standard.files, 'index.html': preview.files['index.html'], 'schedule.html': redirect, 'match.html': preview.files['match.html'] }
   });
-  assert.deepEqual(
-    fs.readFileSync(path.join(previewDir, 'index.html')),
-    fs.readFileSync(path.join(standardDir, 'reader-v3.html'))
-  );
+  assert.equal(noUrl(page(previewDir, 'index.html')), noUrl(page(standardDir, 'reader-v3.html')));
 }));
 test('M6 builder fails closed if output already exists or targets a repository source',()=>withTemp(dir => {
   const dest=path.join(dir,'public');fs.mkdirSync(dest);
@@ -480,4 +481,54 @@ test('Vercel config redirects only the project vercel.app host to the one public
   assert.ok(re.test('mosport-magazine.vercel.app'));
   for(const h of ['www.mosport.app','mosport-magazine-env3ij3to-michael-mos-projects.vercel.app','mosport-magazine-michael-mos-projects.vercel.app','mosport-magazineXvercel.app'])
     assert.ok(!re.test(h),h);
+});
+test('every public page carries link-preview meta on the one origin; robots.txt allows all, no sitemap', () => withTemp(dir => {
+  const { PUBLIC_ORIGIN, ROBOTS_TXT } = require('../../scripts/build-public-release.js');
+  const dest = path.join(dir, 'public');
+  const record = build(dest, { readerV3Home: true });
+  const brand = JSON.parse(fs.readFileSync(path.join(dest, 'data/asset-registry.json'), 'utf8')).logos['brand-mark'].versions[0];
+  assert.equal(brand.status, 'ACTIVE');
+  const image = PUBLIC_ORIGIN + '/' + brand.file;
+  assert.ok(record.files[brand.file], 'the share image ships in the same build');
+  const pages = Object.keys(record.files).filter(f => f.endsWith('.html'));
+  assert.ok(pages.includes('index.html') && pages.includes('daily.html'));
+  const meta = (html, key) => [...html.matchAll(new RegExp('<meta (?:property|name)="' + key.replace(/[.:]/g, '\\$&') + '" content="([^"]*)">', 'g'))].map(m => m[1]);
+  for (const page of pages) {
+    const html = fs.readFileSync(path.join(dest, page), 'utf8');
+    const one = key => { const v = meta(html, key); assert.equal(v.length, 1, page + ' ' + key); return v[0]; };
+    const title = /<title>([^<]+)<\/title>/.exec(html)[1];
+    assert.equal(one('og:site_name'), 'MOSPORT', page);
+    assert.equal(one('og:title'), title, page);
+    assert.equal(one('twitter:title'), title, page);
+    const desc = /<meta name="description" content="([^"]+)">/.exec(html)[1];
+    assert.equal(one('og:description'), desc, page);
+    assert.equal(one('twitter:description'), desc, page);
+    assert.equal(one('og:url'), PUBLIC_ORIGIN + '/' + (page === 'index.html' ? '' : page), page);
+    assert.equal(one('og:image'), image, page);
+    assert.equal(one('twitter:image'), image, page);
+    assert.equal(one('twitter:card'), 'summary', page);
+    assert.equal(one('og:image:width'), String(brand.width));
+    assert.ok(!/%|win prob|勝率/i.test(html.match(/<meta (?:property|name)="(?:og|twitter):[^>]*>/g).join('\n')), page + ' no % in share text');
+  }
+  assert.equal(meta(fs.readFileSync(path.join(dest, 'daily.html'), 'utf8'), 'og:description')[0],
+    'MOSPORT daily report — official NBA finals and tonight\'s slate. Facts only.');
+  assert.equal(fs.readFileSync(path.join(dest, 'robots.txt'), 'utf8'), ROBOTS_TXT);
+  assert.equal(ROBOTS_TXT, 'User-agent: *\nAllow: /\n');
+  assert.equal(record.files['robots.txt'], sha(ROBOTS_TXT));
+  assert.ok(!Object.keys(record.files).some(f => /sitemap/i.test(f)));
+}));
+test('share meta fails closed: off-origin or unshipped URL, duplicated source tags', () => {
+  const { publicHtml, PUBLIC_ORIGIN } = require('../../scripts/build-public-release.js');
+  const brand = { file: 'assets/brand/mosport-original.png', width: 512, height: 512 };
+  const src = fs.readFileSync(path.join(__dirname, '../../site/daily.html'));
+  const html = publicHtml(src, brand.file, { page: 'daily.html', brand });
+  const eligible = new Set([...html.matchAll(/(?:src|href)="([^"?#]+)"/g)].map(m => m[1]).concat('daily.html'));
+  validatePublicDependencies(html, eligible);
+  assert.throws(() => validatePublicDependencies(html.replaceAll(PUBLIC_ORIGIN + '/assets', 'https://evil.example/assets'), eligible), /PUBLIC_SHARE_URL_ORIGIN/);
+  assert.throws(() => validatePublicDependencies(html.replaceAll('mosport-original.png"', 'missing.png"'), eligible), /PUBLIC_DEPENDENCY_MISSING/);
+  // Share meta is generated by the build only; a hand-written tag in a source shell fails.
+  const handWritten = Buffer.from(src.toString().replace('</head>', '<meta property="og:title" content="x">\n</head>'));
+  assert.throws(() => publicHtml(handWritten, brand.file, { page: 'daily.html', brand }), /PUBLIC_SHARE_META_DUPLICATED/);
+  assert.throws(() => publicHtml(src, brand.file, { page: 'daily.html', brand: null }), /PUBLIC_SHARE_IMAGE_MISSING/);
+  assert.throws(() => publicHtml(src, brand.file, { page: '../x.html', brand }), /PUBLIC_SHARE_PAGE_INVALID/);
 });
