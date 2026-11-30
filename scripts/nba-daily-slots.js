@@ -4,6 +4,8 @@ const path = require('node:path');
 const { RESULTS_FROM_DAY } = require('./nba-daily-results.js');
 const { etDate, addEtDays } = require('./nba-daily-report.js');
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const slots = {
   results: {
     '7 12,15,18,21,23 * * *': 'pregame',
@@ -28,7 +30,7 @@ function scheduledStep(workflow, cron) {
 
 function expectedSlots(workflow, now) {
   const utcDay = now.slice(0, 10);
-  const cutoff = Date.parse(now) - 24 * 60 * 60 * 1000;
+  const cutoff = Date.parse(now) - DAY_MS;
   return Object.entries(slots[workflow]).flatMap(([cron, step]) => {
     const [minute, hours] = cron.split(' ');
     const expanded = hours.split(',').flatMap(part => {
@@ -60,7 +62,6 @@ function missedProducts(workflow, enabled, now, siteRoot) {
     return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
   };
   const today = etDate(now);
-  const firstDay = addEtDays(today, -1);
   const byDay = new Map();
   for (const row of read('data/nba-season-2026-27.json').games) {
     const day = etDate(row[3]);
@@ -69,6 +70,7 @@ function missedProducts(workflow, enabled, now, siteRoot) {
   }
   const index = workflow === 'report' ? read('data/daily/index.json') : null;
   const cutoff = Date.parse(now);
+  const inWindow = deadline => deadline <= cutoff && deadline >= cutoff - DAY_MS;
   const missing = [];
   for (const [day, games] of byDay) {
     if (day < RESULTS_FROM_DAY || day > today) continue;
@@ -79,9 +81,8 @@ function missedProducts(workflow, enabled, now, siteRoot) {
       }
       continue;
     }
-    if (day < firstDay) continue;
     const firstTip = Math.min(...games.map(row => Date.parse(row[3])));
-    if (cutoff >= firstTip) {
+    if (inWindow(firstTip)) {
       const count = games.filter(([id]) => {
         const schedule = read('data/schedules/' + id + '.json');
         const analysis = read('data/analysis/' + id + '.json');
@@ -90,7 +91,7 @@ function missedProducts(workflow, enabled, now, siteRoot) {
       }).length;
       if (count) missing.push({ step: 'pregame', day, count });
     }
-    if (enabled === 'all' && cutoff >= Date.parse(next + 'T08:53:00Z')) {
+    if (enabled === 'all' && inWindow(Date.parse(next + 'T08:53:00Z'))) {
       const count = games.filter(([id]) => read('data/results/' + id + '.json')?.status !== 'FINAL').length;
       if (count) missing.push({ step: 'results', day, count });
     }
@@ -107,12 +108,11 @@ if (require.main === module) {
     const now = new Date().toISOString();
     console.log('### Scheduled slots (UTC, past 24 hours)');
     console.log('Runs are attributed by cron and creation time. A delayed run can appear under a later occurrence of the same cron.');
-    if (history) {
-      for (const slot of observedSlots(workflow, now, JSON.parse(fs.readFileSync(history, 'utf8')))) {
-        console.log(`- ${slot.at} ${slot.step} — ${slot.run ? 'run ' + slot.run : 'unobserved'}`);
-      }
-    } else {
-      console.log('Scheduled run history unavailable.');
+    const runs = history ? JSON.parse(fs.readFileSync(history, 'utf8')) : [];
+    if (!history) console.log('Scheduled run history unavailable.');
+    for (const slot of observedSlots(workflow, now, runs)) {
+      const status = slot.run ? 'run ' + slot.run : history ? 'unobserved' : 'unknown';
+      console.log(`- ${slot.at} ${slot.step} — ${status}`);
     }
     const missing = missedProducts(workflow, arg, now, path.resolve(__dirname, '../site'));
     for (const { step, day, count } of missing) console.log(`- Overdue ${step} for ET ${day} (${count} games)`);

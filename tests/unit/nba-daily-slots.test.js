@@ -48,6 +48,8 @@ test('deadlines check product evidence even if GitHub lists a successful slot', 
   const now = '2026-11-30T09:30:00Z';
   assert.deepEqual(missedProducts('results', 'all', now, site).map(row => row.step), ['pregame', 'results']);
   assert.deepEqual(missedProducts('results', 'pregame', now, site).map(row => row.step), ['pregame']);
+  const twoEtDatesLater = '2026-12-01T05:10:00Z';
+  assert.deepEqual(missedProducts('results', 'all', twoEtDatesLater, site).map(row => row.step), ['results']);
   assert.deepEqual(missedProducts('report', 'all', now, site).map(row => row.step), ['report']);
   write('analysis/' + id + '.json', { pregame: { frozenAt: '2026-11-29T20:00:00Z' } });
   write('results/' + id + '.json', { status: 'FINAL' });
