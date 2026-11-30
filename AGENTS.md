@@ -33,6 +33,12 @@ media/editorial workflow. It is a separate product line from MOSPORT-A
 8. **No self-approval or blanket automatic merge.** Follow the impact-based delegation
    below. A green test, a Markdown extension or Capacity ALLOW does not grant
    merge authority. Apply the current scope-specific Founder authorisation.
+   Founder L2 exception (2026-11-29 12:23 Asia/Taipei, recorded on
+   [Mosport-NBA #170](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7250651916)):
+   daily automation bot PRs opened by `.github/workflows/nba-daily-results.yml`
+   or `.github/workflows/nba-daily-report.yml` that have passed every verify
+   gate are squash-merged by that same workflow. This exception does not
+   authorise automatic merge of any other PR.
 
 ## Current launch scope — Founder decision, 2026-11-19
 
@@ -155,6 +161,15 @@ an unfilled role is not evidence that an agent is running. Use the same PR for
 receipts. An independent agent review is not a GitHub APPROVED review unless an
 actual separate GitHub reviewer submitted it. Existing platform protections
 remain in force.
+
+## Codex and Claude review handoff
+
+For MOSPORT work, Codex sends its completed review to Claude. Claude sends its
+completed review or implementation back to Codex. Use the existing project
+conversation or PR and include the exact revision, verified findings, and any
+open item. The recipient responds with what they independently checked and any
+disagreement. Record actual replies and distinguish them from a pending handoff.
+Keep the existing independent-review and release requirements in force.
 
 ## Source of truth
 

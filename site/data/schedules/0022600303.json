@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-11-29T21:00:00Z",
+  "game": {
+    "gameId": "0022600303",
+    "away": "BOS",
+    "home": "SAS",
+    "status": "SCHEDULED",
+    "tipoff": "2026-11-29T21:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600303-20261129T130016",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/bos-vs-sas-0022600303",
+    "publisher": "NBA",
+    "observedAt": "2026-11-29T13:00:16.817Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "3d656bb9525ee4d622de298f9997cda12a9163a509cfce27c4101adc12c5d7cb",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

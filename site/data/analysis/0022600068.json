@@ -1,0 +1,97 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600068",
+  "away": "ATL",
+  "home": "BOS",
+  "tipoffAt": "2026-11-28T01:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": null,
+  "postgame": {
+    "generatedAt": "2026-11-29T08:35:52.243Z",
+    "receiptRef": "NBA-0022600068-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600068/box-score",
+        "observedAt": "2026-11-28T03:45:55.505Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 87,
+        "home": 86,
+        "winner": "ATL"
+      },
+      "decisiveQuarter": {
+        "period": 3,
+        "away": 31,
+        "home": 18,
+        "team": "ATL",
+        "margin": 13
+      },
+      "biggestLead": null,
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 37,
+          "home": 51,
+          "leader": "BOS",
+          "diff": 14
+        },
+        {
+          "stat": "assists",
+          "away": 21,
+          "home": 14,
+          "leader": "ATL",
+          "diff": 7
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "NO_PREGAME_PREDICTION",
+      "pick": null,
+      "winner": "ATL",
+      "baseline": null
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: ATL 87, BOS 86.",
+        "zh": "終場比分：ATL 87，BOS 86。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 3: ATL 31, BOS 18.",
+        "zh": "第 3 節：ATL 31，BOS 18。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: ATL 37, BOS 51.",
+        "zh": "籃板：ATL 37，BOS 51。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: ATL 21, BOS 14.",
+        "zh": "助攻：ATL 21，BOS 14。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      }
+    ]
+  }
+}

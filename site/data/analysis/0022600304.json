@@ -1,0 +1,254 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600304",
+  "away": "PHX",
+  "home": "UTA",
+  "tipoffAt": "2026-11-29T22:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-11-29T13:00:17.587Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phx-vs-uta-0022600304",
+        "observedAt": "2026-11-29T13:00:17.585Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-29T12:59:56.515Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/games?date=2026-11-27",
+        "observedAt": "2026-11-28T06:02:09.522Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600070/box-score",
+        "observedAt": "2026-11-29T06:12:31.572Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600072/box-score",
+        "observedAt": "2026-11-29T06:12:32.070Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 9,
+        "losses": 9,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 3,
+        "losses": 17,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Delta Center",
+        "city": "Salt Lake City"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "PHX",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 9,
+          "losses": 9
+        },
+        "home": {
+          "wins": 3,
+          "losses": 17
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "UTA"
+      },
+      "lockedAt": "2026-11-29T13:00:17.587Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phx-vs-uta-0022600304",
+        "observedAt": "2026-11-29T13:00:17.585Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "PHX season record: 9 wins, 9 losses.",
+        "zh": "PHX 本季戰績為 9 勝 9 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "PHX plays 2 calendar days after its previous game.",
+        "zh": "PHX 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "UTA season record: 3 wins, 17 losses.",
+        "zh": "UTA 本季戰績為 3 勝 17 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "UTA plays 2 calendar days after its previous game.",
+        "zh": "UTA 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Delta Center, Salt Lake City.",
+        "zh": "場館：Salt Lake City，Delta Center。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": {
+    "generatedAt": "2026-11-30T02:39:10.181Z",
+    "receiptRef": "MAG-AUTO-0022600304-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600304/box-score",
+        "observedAt": "2026-11-30T02:39:10.175Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-30T02:39:08.691Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 105,
+        "home": 112,
+        "winner": "UTA"
+      },
+      "decisiveQuarter": {
+        "period": 4,
+        "away": 23,
+        "home": 30,
+        "team": "UTA",
+        "margin": 7
+      },
+      "biggestLead": {
+        "away": 9,
+        "home": 8
+      },
+      "differentials": [
+        {
+          "stat": "assists",
+          "away": 22,
+          "home": 32,
+          "leader": "UTA",
+          "diff": 10
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 34,
+          "home": 42,
+          "leader": "UTA",
+          "diff": 8
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 19,
+          "home": 13,
+          "leader": "PHX",
+          "diff": 6
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "PHX",
+      "winner": "UTA",
+      "baseline": {
+        "pick": "UTA",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: PHX 105, UTA 112.",
+        "zh": "終場比分：PHX 105，UTA 112。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 4: PHX 23, UTA 30.",
+        "zh": "第 4 節：PHX 23，UTA 30。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: PHX 9, UTA 8.",
+        "zh": "最大領先：PHX 9，UTA 8。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: PHX 22, UTA 32.",
+        "zh": "助攻：PHX 22，UTA 32。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: PHX 34, UTA 42.",
+        "zh": "禁區得分：PHX 34，UTA 42。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: PHX 19, UTA 13.",
+        "zh": "利用失誤得分：PHX 19，UTA 13。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
+}

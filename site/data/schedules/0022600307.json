@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-11-29T23:00:00Z",
+  "game": {
+    "gameId": "0022600307",
+    "away": "ATL",
+    "home": "NYK",
+    "status": "SCHEDULED",
+    "tipoff": "2026-11-29T23:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600307-20261129T130018",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/atl-vs-nyk-0022600307",
+    "publisher": "NBA",
+    "observedAt": "2026-11-29T13:00:18.497Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "986fa7b7ad8c6779d248e0ebe39e29e06aa10a6d0d28050856c7f29a90f85286",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

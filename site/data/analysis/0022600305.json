@@ -1,0 +1,239 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600305",
+  "away": "MIA",
+  "home": "CLE",
+  "tipoffAt": "2026-11-29T20:30:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-11-29T13:00:16.458Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/mia-vs-cle-0022600305",
+        "observedAt": "2026-11-29T12:59:56.436Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-29T12:59:56.515Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/games?date=2026-11-27",
+        "observedAt": "2026-11-28T06:02:09.522Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/mia-vs-nyk-0022600064",
+        "observedAt": "2026-11-28T03:45:55.649Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 11,
+        "losses": 7,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 9,
+        "losses": 10
+      },
+      "venue": {
+        "name": "Rocket Arena",
+        "city": "Cleveland"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "MIA",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 11,
+          "losses": 7
+        },
+        "home": {
+          "wins": 9,
+          "losses": 10
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "CLE"
+      },
+      "lockedAt": "2026-11-29T13:00:16.458Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/mia-vs-cle-0022600305",
+        "observedAt": "2026-11-29T12:59:56.436Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "MIA season record: 11 wins, 7 losses.",
+        "zh": "MIA 本季戰績為 11 勝 7 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "MIA plays 2 calendar days after its previous game.",
+        "zh": "MIA 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "CLE season record: 9 wins, 10 losses.",
+        "zh": "CLE 本季戰績為 9 勝 10 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Rocket Arena, Cleveland.",
+        "zh": "場館：Cleveland，Rocket Arena。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": {
+    "generatedAt": "2026-11-30T02:39:08.701Z",
+    "receiptRef": "MAG-AUTO-0022600305-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600305/box-score",
+        "observedAt": "2026-11-30T02:39:08.631Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-30T02:39:08.691Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 124,
+        "home": 119,
+        "winner": "MIA"
+      },
+      "decisiveQuarter": {
+        "period": 3,
+        "away": 32,
+        "home": 20,
+        "team": "MIA",
+        "margin": 12
+      },
+      "biggestLead": {
+        "away": 13,
+        "home": 6
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 40,
+          "home": 33,
+          "leader": "MIA",
+          "diff": 7
+        },
+        {
+          "stat": "steals",
+          "away": 7,
+          "home": 12,
+          "leader": "CLE",
+          "diff": 5
+        },
+        {
+          "stat": "turnovers",
+          "away": 20,
+          "home": 16,
+          "leader": "MIA",
+          "diff": 4
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "MIA",
+      "winner": "MIA",
+      "baseline": {
+        "pick": "CLE",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: MIA 124, CLE 119.",
+        "zh": "終場比分：MIA 124，CLE 119。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 3: MIA 32, CLE 20.",
+        "zh": "第 3 節：MIA 32，CLE 20。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: MIA 13, CLE 6.",
+        "zh": "最大領先：MIA 13，CLE 6。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: MIA 40, CLE 33.",
+        "zh": "籃板：MIA 40，CLE 33。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "steals",
+        "en": "Steals: MIA 7, CLE 12.",
+        "zh": "抄截：MIA 7，CLE 12。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "turnovers",
+        "en": "Turnovers: MIA 20, CLE 16.",
+        "zh": "失誤：MIA 20，CLE 16。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
+}

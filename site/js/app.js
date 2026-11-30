@@ -20,7 +20,10 @@
     var requested = q.get('game'), listed = editions.some(function (item) { return item.id === requested; });
     /* An owner-edition practice link opens its own saved game; the public site ignores it. */
     var practice = owner && q.get('practice') === '1' && /^\d{10}$/.test(requested || '');
-    q.set('schedule', listed || practice ? requested : editions.length ? editions[0].id : '0022600051');
+    var pageDefault = window.MOSPORT_PAGE.defaultSchedule;
+    var first = pageDefault ? pageDefault() : editions.length ? editions[0].id : '0022600051';
+    var selected = listed || practice ? requested : first;
+    if (selected) q.set('schedule', selected);
   }
   var store = {
     get: function (k) { try { return localStorage.getItem('mosport.' + k); } catch (e) { return null; } },
@@ -140,7 +143,7 @@
       var on = id === active;
       return '<a class="sec' + (on ? ' is-on' : '') + '" href="' + href + keepQuery() + '"' + (on ? ' aria-current="page"' : '') + '>' + T(id) + '</a>';
     };
-    return '<nav class="' + cls + '" aria-label="' + esc(T('navLabel')) + '">' + link('today', 'index.html') + link('schedule', 'schedule.html') + link('review', 'review.html') + '</nav>';
+    return '<nav class="' + cls + '" aria-label="' + esc(T('navLabel')) + '">' + link('today', 'index.html') + link('schedule', 'schedule.html') + link('daily', 'daily.html') + link('review', 'review.html') + '</nav>';
   }
   function utilButtons() {
     return '<div class="utils">' +
@@ -187,6 +190,28 @@
     '</header>';
   }
 
+  /* Reader V3 header, shared by the Reader V3 pages and the daily report.
+     active: 'today' | 'schedule' | 'daily' | 'review'. opts.date keeps the Schedule link on that day. */
+  function readerNav(active, opts) {
+    opts = opts || {};
+    function to(path, extra, drop) {
+      var k = new URLSearchParams(keepQuery().slice(1));
+      if (drop) { k.delete('schedule'); k.delete('game'); }
+      Object.keys(extra || {}).forEach(function (x) { k.set(x, extra[x]); });
+      var s = k.toString();
+      return esc(path + (s ? '?' + s : ''));
+    }
+    var home = to('reader-v3.html', {}, true);
+    function item(id, href) { return '<a href="' + href + '"' + (id === active ? ' aria-current="page"' : '') + '>' + T(id) + '</a>'; }
+    return '<header class="nav"><div class="nav-inner"><a href="' + home + '" class="brand">' +
+      '<mo-brand-logo tone="on-dark"></mo-brand-logo>MOSPORT</a><nav aria-label="' + esc(T('navLabel')) + '">' +
+      item('today', home) + item('schedule', to('reader-v3.html', opts.date ? { date: opts.date } : {}, true) + '#season-calendar') +
+      item('daily', to('daily.html')) + item('review', to('review.html')) + '</nav>' +
+      '<div class="sports"><span>NBA</span><button type="button" data-act="note" data-note="note_sport">MLB <small>' + T('comingSoon') +
+      '</small></button><button type="button" data-act="note" data-note="note_sport">CPBL <small>' + T('comingSoon') +
+      '</small></button></div>' + utilButtons() + '</div></header>';
+  }
+
   /* Keep the address bar in step with a toggled choice, so reload and sharing agree. */
   function syncUrl() {
     /* Read the address bar as it is now: the reader may have changed ?zoom= since load. */
@@ -202,21 +227,24 @@
     root.dataset.theme = state.theme;
     var page = window.MOSPORT_PAGE;
     if (!data.model) {
-      document.getElementById('app').innerHTML = topbar(page.id) + '<main class="sheet state-msg" aria-busy="true"><p>' + esc(T('loading')) + '</p></main>';
+      document.getElementById('app').innerHTML = (page.readerNav ? readerNav(page.id === 'daily' ? 'daily' : 'today') : topbar(page.id)) + '<main class="sheet state-msg" aria-busy="true"><p>' + esc(T('loading')) + '</p></main>';
       return;
     }
     var model = data.model;
     var ctx = {
       lang: state.lang, theme: state.theme, T: T, esc: esc, teamName: teamName, tipLine: tipLine, tipShort: tipShort, tipDate: tipDate, tipDay: tipDay,
       issueDate: issueDate, issueDateLong: issueDateLong, issue: model, meta: model.meta,
+      finalSource: model.reason === 'FINAL' && extra.result ? {
+        url: extra.result.officialUrl, observedAt: extra.result.confirmations.nba.observedAt
+      } : null,
       stateMessage: stateMessage, sourceNote: sourceNote, pregameRecord: pregameRecord, statusLabel: statusLabel, tipoffNotice: tipoffNotice, finalLine: finalLine, isFinal: isFinal,
       href: function (path, extra) { var k = new URLSearchParams(keepQuery().slice(1)); Object.keys(extra || {}).forEach(function (x) { k.set(x, extra[x]); }); var s = k.toString(); return path + (s ? '?' + s : ''); },
       editions: model.meta && model.meta.scheduleOnly ? editionsAt(Date.now()) : [],
-      topbar: topbar(page.id), navLinks: navLinks, sportButtons: sportButtons, utilButtons: utilButtons, keepQuery: keepQuery,
+      get moreMatchups() { return owner && page.id !== 'schedule' ? '' : moreMatchups(this); },
+      topbar: topbar(page.id), readerNav: readerNav, navLinks: navLinks, sportButtons: sportButtons, utilButtons: utilButtons, keepQuery: keepQuery,
       percentOf: function (g) { return g.hasRead && g.world ? g.world.percent : null; },
       onMagazine: function (g) { return !!(g && g.hasRead); }
     };
-    ctx.moreMatchups = owner && page.id !== 'schedule' ? '' : moreMatchups(ctx);
     document.getElementById('app').innerHTML = page.render(ctx) + noteHtml();
     if (window.MOSPORT_REFRESH_SLOTS) window.MOSPORT_REFRESH_SLOTS();
     if (page.after) page.after(ctx);
@@ -251,6 +279,11 @@
   }
 
   window.MOSPORT_APP = { render: render, state: state };
+  if (window.MOSPORT_PAGE && window.MOSPORT_PAGE.skipPipeline) {
+    data.model = { status: 'OK', reason: 'DAILY', meta: {}, schedule: [] };
+    render();
+    return;
+  }
   var sel = window.MOSPORT_PROVIDERS.select(q.toString(), window.MOSPORT_CONFIG);
   /* Diagnostics (exclusion reasons, problems) are dropped here: only the model reaches the page. */
   /* A page left open must not keep showing what has since expired: re-run the same
@@ -301,7 +334,7 @@
     var m = data.model;
     return m && m.meta && m.meta.scheduleOnly && m.schedule && m.schedule[0] || null;
   }
-  function waiting() { var g = shownGame(); return !!(g && g.pastTipoff && !g.score && recheck.saved != null); }
+  function waiting() { var g = shownGame(); return !!(g && !g.seasonSchedule && g.pastTipoff && !g.score && recheck.saved != null); }
   function pageVisible() { return typeof document.visibilityState !== 'string' || document.visibilityState === 'visible'; }
   function armRecheck() {
     if (recheck.timer || recheck.busy || recheck.left <= 0 || !pageVisible() || !waiting() || typeof setTimeout !== 'function') return;
@@ -369,7 +402,8 @@
     for (;;) {
       var raw = saved == null ? saved : JSON.parse(saved);
       var now = nowFor(raw);
-      data.model = window.MOSPORT_PIPELINE.run(raw, { mode: window.MOSPORT_CONFIG.mode, now: now, result: extra.result, pins: window.MOSPORT_RESULT_PINS || {}, ownerEdition: owner }).model;
+      data.model = window.MOSPORT_PIPELINE.run(raw, { mode: window.MOSPORT_CONFIG.mode, now: now, result: extra.result,
+        pins: window.MOSPORT_RESULT_PINS || {}, gameBoxes: window.MOSPORT_CONFIG.gameBoxes, ownerEdition: owner }).model;
       render();
       var shown = shownGame();
       if (shown && shown.score && extra.result != null) recheck.verified = { id: shown.gameId, saved: saved, result: extra.result };

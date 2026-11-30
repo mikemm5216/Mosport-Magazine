@@ -28,7 +28,9 @@
     publication: 'mosport-b/publication-receipt@1',
     game: 'mosport-b/prototype-game@0',
     schedule: 'mosport-b/schedule-entry@1',
-    gameResult: 'mosport-b/game-result@1'
+    seasonSchedule: 'mosport-b/season-schedule-entry@1',
+    gameResult: 'mosport-b/game-result@1',
+    gameBox: 'mosport-b/game-box@2'
   };
 
   var ENUM = {
@@ -182,8 +184,12 @@
    */
   function checkShape(obj, shape, path, out) {
     if (!typeOk(obj, 'object')) { out.push(P('WRONG_TYPE', path, 'expected object')); return; }
-    Object.keys(obj).forEach(function (k) { if (!shape[k]) out.push(P('UNKNOWN_FIELD', path + '.' + k)); });
-    Object.keys(shape).forEach(function (k) { checkValue(obj[k], k in obj, shape[k], path + '.' + k, out); });
+    Object.keys(obj).forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(shape, k)) out.push(P('UNKNOWN_FIELD', path + '.' + k));
+    });
+    Object.keys(shape).forEach(function (k) {
+      checkValue(obj[k], Object.prototype.hasOwnProperty.call(obj, k), shape[k], path + '.' + k, out);
+    });
   }
   function checkValue(v, present, r, path, out) {
     if (!present || v === undefined) { if (r.req) out.push(P('MISSING_FIELD', path)); return; }
@@ -391,6 +397,15 @@
     editorial: { t: 'object', nul: true },
     contextSnapshot: { t: 'object', nul: true }
   };
+  SHAPES.seasonSchedule = {
+    schema: SHAPES.schedule.schema,
+    mode: SHAPES.schedule.mode,
+    game: SHAPES.schedule.game,
+    source: { t: 'object', req: true, shape: Object.fromEntries([
+      'schema', 'id', 'kind', 'originalUrl', 'publisher', 'observedAt', 'rightsStatus',
+      'accessMethod', 'contentFingerprint', 'language', 'verificationState', 'demo'
+    ].map(function (key) { return [key, SHAPES.source[key]]; })) }
+  };
   /* Fact-only, official NBA Cup rematch angle. This is editorial evidence, never a World read. */
   SHAPES.scheduleEditorial = {
     schema: { t: 'string', req: true, enum: ['mosport-b/schedule-editorial@1'] },
@@ -425,11 +440,45 @@
     status: { t: 'string', req: true, enum: ['FINAL'] },
     officialUrl: { t: 'string', req: true, url: true },
     confirmations: { t: 'object', req: true, shape: {
-      nba: { t: 'object', req: true, shape: { observedAt: { t: 'string', req: true, time: true } } },
-      espn: { t: 'object', req: true, shape: { observedAt: { t: 'string', req: true, time: true } } }
+      nba: { t: 'object', req: true, shape: { observedAt: { t: 'string', req: true, time: true }, url: { t: 'string', url: true } } },
+      espn: { t: 'object', req: true, shape: { observedAt: { t: 'string', req: true, time: true }, url: { t: 'string', url: true } } }
     } },
     receiptRef: Object.assign({ req: true }, idRule)
   };
+  var boxStat = { t: 'int', req: true, min: 0, max: 400 };
+  var boxShooting = { t: 'array', req: true, minItems: 2, maxItems: 2, items: boxStat };
+  var boxTeam = { t: 'object', req: true, shape: {
+    team: Object.assign({ req: true }, teamRule),
+    periods: { t: 'array', req: true, minItems: 4, maxItems: 12, items: boxStat },
+    fieldGoals: boxShooting, threePointers: boxShooting, freeThrows: boxShooting,
+    rebounds: boxStat, assists: boxStat
+  } };
+  SHAPES.gameBox = {
+    schema: { t: 'string', req: true, enum: [SCHEMAS.gameBox] },
+    nbaGameId: SHAPES.gameResult.nbaGameId,
+    receiptRef: SHAPES.gameResult.receiptRef,
+    officialUrl: SHAPES.gameResult.officialUrl,
+    observedAt: { t: 'string', req: true, time: true },
+    away: boxTeam, home: boxTeam
+  };
+  var optionalBoxStat = { t: 'int', min: 0 };
+  var boxTeamV2 = { t: 'object', req: true, shape: Object.assign({}, boxTeam.shape, {
+    record: { t: 'object', shape: {
+      wins: { t: 'int', req: true, min: 0 }, losses: { t: 'int', req: true, min: 0 }
+    } },
+    steals: optionalBoxStat, blocks: optionalBoxStat, turnovers: optionalBoxStat,
+    pointsOffTurnovers: optionalBoxStat, pointsInPaint: optionalBoxStat,
+    fastBreakPoints: optionalBoxStat, biggestLead: optionalBoxStat
+  }) };
+  var gameBoxV1 = Object.assign({}, SHAPES.gameBox, {
+    schema: { t: 'string', req: true, enum: ['mosport-b/game-box@1'] }
+  });
+  Object.assign(SHAPES.gameBox, {
+    away: boxTeamV2, home: boxTeamV2,
+    arena: { t: 'object', shape: {
+      name: { t: 'string', req: true, re: /\S/ }, city: { t: 'string', req: true, re: /\S/ }
+    } }
+  });
   var CONTEXT_SHAPE = {
     nbaGameId: { t: 'string', req: true, re: /^\d{10}$/ },
     gameId: { t: 'string', req: true, re: /^\d{9}$/ },
@@ -470,11 +519,19 @@
     return out;
   }
 
+  var leagueDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+  function seasonSourceMatches(url, tipoff) {
+    return /^https:\/\/www\.nba\.com\/[a-z]+\/schedule$/.test(url) ||
+      url === 'https://www.nba.com/games?date=' + leagueDate.format(new Date(tipoff));
+  }
+
   function validateSchedule(entry, opts) {
     opts = opts || {};
     var out = [];
-    if (!typeOk(entry, 'object') || entry.schema !== SCHEMAS.schedule) return [P('SCHEMA_UNSUPPORTED', 'schedule.schema')];
-    checkShape(entry, SHAPES.schedule, 'schedule', out);
+    if (!typeOk(entry, 'object')) return [P('SCHEMA_UNSUPPORTED', 'schedule.schema')];
+    var season = entry.schema === SCHEMAS.seasonSchedule;
+    if (!season && entry.schema !== SCHEMAS.schedule) return [P('SCHEMA_UNSUPPORTED', 'schedule.schema')];
+    checkShape(entry, season ? SHAPES.seasonSchedule : SHAPES.schedule, 'schedule', out);
     if (out.length) return out;
     out = validateRecord('source', entry.source, 'schedule.source');
     if (out.length) return out;
@@ -482,8 +539,14 @@
     if (g.away === g.home) out.push(P('BAD_FORMAT', 'schedule.game.home'));
     var url = 'https://www.nba.com/game/' + g.away.toLowerCase() + '-vs-' + g.home.toLowerCase() + '-' + g.gameId;
     if (source.contentFingerprint !== sha256(canonical({ game: g, originalUrl: source.originalUrl, observedAt: source.observedAt }))) out.push(P('HASH_MISMATCH', 'schedule.source.contentFingerprint'));
-    if (source.originalUrl !== url || source.publisher !== 'NBA' || source.kind !== 'OFFICIAL_FACT' || source.accessMethod !== 'OFFICIAL_PAGE') out.push(P('SCHEDULE_SOURCE_MISMATCH', 'schedule.source'));
+    var sourceMatches = season ? seasonSourceMatches(source.originalUrl, g.tipoff) : source.originalUrl === url;
+    if (!sourceMatches || source.publisher !== 'NBA' || source.kind !== 'OFFICIAL_FACT' || source.accessMethod !== 'OFFICIAL_PAGE') out.push(P('SCHEDULE_SOURCE_MISMATCH', 'schedule.source'));
     if (source.demo || source.verificationState !== 'CONFIRMED' || ['OWNED', 'LICENSED', 'PERMITTED_QUOTE', 'LINK_ONLY'].indexOf(source.rightsStatus) === -1) out.push(P('SCHEDULE_SOURCE_UNVERIFIED', 'schedule.source'));
+    if (season) {
+      if (!/^00[26]\d{7}$/.test(g.gameId) || g.status !== 'SCHEDULED' || source.rightsStatus !== 'LINK_ONLY') out.push(P('SEASON_SCHEDULE_FACT_ONLY', 'schedule'));
+      if (isNaN(parseInstant(opts.now)) || parseInstant(source.observedAt) > parseInstant(opts.now)) out.push(P('BAD_TIME', 'schedule.source.observedAt'));
+      return out;
+    }
     if (parseInstant(entry.validUntil) <= parseInstant(source.observedAt) || isNaN(parseInstant(opts.now)) || parseInstant(source.observedAt) > parseInstant(opts.now)) out.push(P('BAD_TIME', 'schedule.source.observedAt'));
     /* A saved schedule observation is valid at the latest until the scheduled tip-off. */
     if (parseInstant(entry.validUntil) > parseInstant(g.tipoff)) out.push(P('BAD_TIME', 'schedule.validUntil', 'after scheduled tipoff'));
@@ -533,6 +596,14 @@
       out.push(P('RESULT_GAME_MISMATCH', 'result.espnGameId'));
     if (r.awayScore === r.homeScore) out.push(P('RESULT_SCORE_INVALID', 'result.homeScore', 'tied final'));
     if (r.officialUrl !== 'https://www.nba.com/game/' + g.away.toLowerCase() + '-vs-' + g.home.toLowerCase() + '-' + g.gameId) out.push(P('RESULT_SOURCE_MISMATCH', 'result.officialUrl'));
+    var nbaUrl = r.confirmations.nba.url, espnUrl = r.confirmations.espn.url;
+    if (nbaUrl !== undefined || espnUrl !== undefined) {
+      var leagueDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
+        .format(new Date(g.tipoff)).replace(/-/g, '');
+      if (nbaUrl !== 'https://www.nba.com/game/' + r.nbaGameId + '/box-score' ||
+          espnUrl !== 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=' + leagueDay + '&limit=200')
+        out.push(P('RESULT_SOURCE_MISMATCH', 'result.confirmations'));
+    }
     var tip = parseInstant(g.tipoff), t = parseInstant(now);
     ['nba', 'espn'].forEach(function (k) {
       var at = parseInstant(r.confirmations[k].observedAt);
@@ -540,6 +611,36 @@
     });
     if (!pin) out.push(P('RESULT_UNPINNED', 'result'));
     else if (pin.digest !== sha256(canonical(r)) || pin.receiptRef !== r.receiptRef) out.push(P('RESULT_PIN_MISMATCH', 'result'));
+    return out;
+  }
+
+  /* The caller must first validate the exact game result against its reviewed pin. */
+  function validateGameBox(box, result, now) {
+    if (!typeOk(box, 'object')) return [P('GAME_BOX_ABSENT', 'gameBox')];
+    var out = [];
+    checkShape(box, box.schema === 'mosport-b/game-box@1' ? gameBoxV1 : SHAPES.gameBox, 'gameBox', out);
+    if (out.length) return out;
+    if (!result || !result.confirmations || !result.confirmations.nba || box.nbaGameId !== result.nbaGameId ||
+        box.receiptRef !== result.receiptRef || box.away.team !== result.away || box.home.team !== result.home) {
+      return [P('GAME_BOX_RESULT_MISMATCH', 'gameBox')];
+    }
+    if (box.officialUrl !== 'https://www.nba.com/game/' + box.nbaGameId + '/box-score' ||
+        box.observedAt !== result.confirmations.nba.observedAt || !Number.isFinite(parseInstant(now)) ||
+        parseInstant(box.observedAt) > parseInstant(now)) out.push(P('GAME_BOX_SOURCE_MISMATCH', 'gameBox.officialUrl'));
+    if (box.away.periods.length !== box.home.periods.length) out.push(P('GAME_BOX_PERIOD_MISMATCH', 'gameBox'));
+    ['away', 'home'].forEach(function (side) {
+      var team = box[side];
+      var points = result[side + 'Score'];
+      if (team.periods.reduce(function (sum, n) { return sum + n; }, 0) !== points) {
+        out.push(P('GAME_BOX_PERIOD_MISMATCH', 'gameBox.' + side + '.periods'));
+      }
+      var fg = team.fieldGoals, three = team.threePointers, ft = team.freeThrows;
+      if ([fg, three, ft].some(function (record) { return record[0] > record[1]; }) ||
+          three[0] > fg[0] || three[1] - three[0] > fg[1] - fg[0] ||
+          2 * fg[0] + three[0] + ft[0] !== points) {
+        out.push(P('GAME_BOX_SHOOTING_MISMATCH', 'gameBox.' + side));
+      }
+    });
     return out;
   }
 
@@ -723,7 +824,8 @@
     parseInstant: parseInstant, isDate: isDate, canonical: canonical, sha256: sha256,
     contentHash: contentHash, publicationHash: publicationHash, safeUrl: safeUrl,
     validateRecord: validateRecord, validateIssue: validateIssue, effectiveSourceStates: effectiveSourceStates,
-    validateSchedule: validateSchedule, validateScheduleEditorial: validateScheduleEditorial, validateGameResult: validateGameResult, validateContextSnapshot: validateContextSnapshot
+    validateSchedule: validateSchedule, validateScheduleEditorial: validateScheduleEditorial, validateGameResult: validateGameResult,
+    validateGameBox: validateGameBox, validateContextSnapshot: validateContextSnapshot
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_CONTRACTS = api;

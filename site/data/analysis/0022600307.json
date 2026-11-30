@@ -1,0 +1,254 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600307",
+  "away": "ATL",
+  "home": "NYK",
+  "tipoffAt": "2026-11-29T23:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-11-29T13:00:18.498Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/atl-vs-nyk-0022600307",
+        "observedAt": "2026-11-29T13:00:18.497Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-29T12:59:56.515Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/games?date=2026-11-27",
+        "observedAt": "2026-11-28T06:02:09.522Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/atl-vs-bos-0022600068",
+        "observedAt": "2026-11-28T03:45:55.505Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/mia-vs-nyk-0022600064",
+        "observedAt": "2026-11-28T03:45:55.649Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 12,
+        "losses": 6,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 12,
+        "losses": 7,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Madison Square Garden",
+        "city": "New York"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "ATL",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 12,
+          "losses": 6
+        },
+        "home": {
+          "wins": 12,
+          "losses": 7
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "NYK"
+      },
+      "lockedAt": "2026-11-29T13:00:18.498Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/atl-vs-nyk-0022600307",
+        "observedAt": "2026-11-29T13:00:18.497Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "ATL season record: 12 wins, 6 losses.",
+        "zh": "ATL 本季戰績為 12 勝 6 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "ATL plays 2 calendar days after its previous game.",
+        "zh": "ATL 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "NYK season record: 12 wins, 7 losses.",
+        "zh": "NYK 本季戰績為 12 勝 7 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "NYK plays 2 calendar days after its previous game.",
+        "zh": "NYK 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Madison Square Garden, New York.",
+        "zh": "場館：New York，Madison Square Garden。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": {
+    "generatedAt": "2026-11-30T02:39:10.954Z",
+    "receiptRef": "MAG-AUTO-0022600307-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600307/box-score",
+        "observedAt": "2026-11-30T02:39:10.948Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200",
+        "observedAt": "2026-11-30T02:39:08.691Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 132,
+        "home": 108,
+        "winner": "ATL"
+      },
+      "decisiveQuarter": {
+        "period": 1,
+        "away": 37,
+        "home": 22,
+        "team": "ATL",
+        "margin": 15
+      },
+      "biggestLead": {
+        "away": 30,
+        "home": 0
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 56,
+          "home": 37,
+          "leader": "ATL",
+          "diff": 19
+        },
+        {
+          "stat": "assists",
+          "away": 36,
+          "home": 23,
+          "leader": "ATL",
+          "diff": 13
+        },
+        {
+          "stat": "blocks",
+          "away": 4,
+          "home": 9,
+          "leader": "NYK",
+          "diff": 5
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "ATL",
+      "winner": "ATL",
+      "baseline": {
+        "pick": "NYK",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: ATL 132, NYK 108.",
+        "zh": "終場比分：ATL 132，NYK 108。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 1: ATL 37, NYK 22.",
+        "zh": "第 1 節：ATL 37，NYK 22。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: ATL 30, NYK 0.",
+        "zh": "最大領先：ATL 30，NYK 0。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: ATL 56, NYK 37.",
+        "zh": "籃板：ATL 56，NYK 37。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: ATL 36, NYK 23.",
+        "zh": "助攻：ATL 36，NYK 23。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "blocks",
+        "en": "Blocks: ATL 4, NYK 9.",
+        "zh": "阻攻：ATL 4，NYK 9。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
+}

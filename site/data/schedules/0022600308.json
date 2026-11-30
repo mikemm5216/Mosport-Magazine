@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-11-29T23:00:00Z",
+  "game": {
+    "gameId": "0022600308",
+    "away": "DEN",
+    "home": "TOR",
+    "status": "SCHEDULED",
+    "tipoff": "2026-11-29T23:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600308-20261129T130018",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/den-vs-tor-0022600308",
+    "publisher": "NBA",
+    "observedAt": "2026-11-29T13:00:18.816Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "dcb184b2fcdfb8deacd782ce32f836f0b23d1e0ebc3bc0a48818f6b4bdac0b6a",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

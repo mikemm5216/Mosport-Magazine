@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-11-21T18:00:00Z",
+  "game": {
+    "gameId": "0022600274",
+    "away": "MIL",
+    "home": "PHI",
+    "status": "SCHEDULED",
+    "tipoff": "2026-11-21T18:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600274-20261121T065046",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/mil-vs-phi-0022600274",
+    "publisher": "NBA",
+    "observedAt": "2026-11-21T06:50:46.837Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "cade746464c73ece93cafb0d5e87ce996f1155493f5568bf26e0170e305b7ca3",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

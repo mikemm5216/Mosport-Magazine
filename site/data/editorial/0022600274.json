@@ -1,0 +1,191 @@
+{
+  "schema": "mosport-b/public-editorial@1",
+  "nbaGameId": "0022600274",
+  "editorial": {
+    "pregame": {
+      "main": {
+        "zh": {
+          "title": "公鹿投丟的球，費城就算守住了嗎？",
+          "body": [
+            "十月那次交手，費城在主場以 127 比 116 擊敗公鹿。再碰面，76 人是 13 勝 3 敗，公鹿只有 1 勝 15 敗。費城有理由被看好，可如果開場第一波防守就逼 Tyler Herro 投丟，我還不急著替他們記一次成功防守。球彈起來的那一刻，我想看 Joel Embiid 先找人，還是先看球。",
+            "假如 Kel’el Ware 和 Embiid 同場，留意 Ware 從哪一側往籃下鑽。Embiid 早一步把他擋在背後，哪怕最後是 Tyrese Maxey 撿走籃板，這個回合也有 Embiid 的功勞。要是球在空中、Ware 卻已經擠到框下，費城五個人剛才的工夫可能得再做一次。NBA 這場的賽前圖表裡，公鹿平均靠二次進攻拿 16.4 分，費城是 13.6 分。這組數字給了公鹿一條路，也給我們一個比「誰籃板抓得多」更值得看的問題：公鹿搶回來以後，到底有沒有得分？",
+            "再往前看一傳。Herro 每場 19.4 分、4.1 助攻，都是公鹿最多。若費城在擋拆後多送一個人上來夾他，我會把目光移到球的另一邊。隊友有沒有往罰球線附近接應，讓 Herro 可以短傳？還是大家都在等一記橫跨半場的球？前一種情況，即使最後投丟，Ware 也有機會補救；後一種若被截走，公鹿連搶板的機會都交出去了。公鹿場均失誤 16.9 次，費城 12.6 次，差的這 4.3 次值得追，但還得看球是怎麼丟的。",
+            "換費城進攻。我更在意的是會讓比賽立刻往另一頭跑的失誤。傳球出了邊線，公鹿還有時間把人找齊；球若直接落到 LeBron James 手上，就看 Maxey 能不能趁防線還沒站好先跑到前面。James 場均 6.8 助攻，Maxey 場均 26.5 分，費城全隊場均快攻得 16.8 分。若公鹿能迫使兩人在半場重新組織，即使這一回合費城最後仍得分，公鹿也拿走了對方一次輕鬆攻框的機會。以上對位都以球員實際上場為前提，截稿時出賽名單仍待確認。",
+            "我看好費城比較能決定這場球怎麼打。賽後我會先對兩欄：如果公鹿全場失誤不比費城多，二次進攻得分又領先，我就得修正對費城球權優勢的判斷。再回頭看勝負：即使費城贏球，也可能是半場投得更準。不能光憑贏家猜對，就算這篇把原因也說對了。"
+          ]
+        },
+        "en": {
+          "title": "When Milwaukee misses, has Philadelphia really made a stop?",
+          "body": [
+            "Philadelphia beat Milwaukee 127–116 at home in October. The Sixers come into the rematch at 13–3, the Bucks at 1–15. But if Philadelphia gets Tyler Herro to miss on the opening possession, hold off on crediting the defense. As the ball comes off the rim, does Joel Embiid look for a body first or follow the ball with his eyes?",
+            "If Kel’el Ware shares the floor with Embiid, watch where Ware starts his run. If Embiid gets between him and the rim, give the center some credit even if Tyrese Maxey collects the rebound. If Ware already has inside position, Philadelphia may have to do the whole job again. Milwaukee scores 16.4 second-chance points per game to Philadelphia’s 13.6. The important part comes after the rebound: can the Bucks put the extra possession on the scoreboard?",
+            "Rewind one pass. Herro leads Milwaukee in scoring (19.4 per game) and assists (4.1). If Philadelphia sends two defenders at him off a screen, look away from the ball. Is a teammate flashing to the foul line for a short pass, or is everyone waiting for Herro to throw across the floor? On the short pass, even a missed shot gives Ware something to chase. Get that longer pass picked off and there is nothing to rebound. The Bucks average 16.9 turnovers to the Sixers’ 12.6. That gap of 4.3 matters, but so does the kind of turnover.",
+            "Now follow the Sixers the other way. Throw it out of bounds and Milwaukee has time to match up. Put it straight into LeBron James’s hands and I want to see whether Maxey beats his man down the floor. James averages 6.8 assists, Maxey 26.5 points, and Philadelphia scores 16.8 fast-break points a game. Make the two of them set up in the half court and the Bucks have taken away one easy route to the rim, even if Philadelphia scores later in the possession. These matchups depend on who plays; neither lineup was confirmed at filing.",
+            "My lean is that Philadelphia will have more say in how this game is played. Afterward I’ll check two lines first. If Milwaukee has no more turnovers than Philadelphia and wins second-chance points, I’ll revise that read. Then I’ll look at the final score. A Sixers win could still have come from making more half-court shots; picking the winner alone would not establish that the possession argument held up."
+          ]
+        },
+        "preparedAt": "2026-11-21T08:32:08.294Z"
+      },
+      "desks": [
+        {
+          "id": "season-record",
+          "zh": {
+            "title": "這一票選費城，先把主場派的那一票寫在旁邊",
+            "body": [
+              "我的票在開賽前就投給了 76 人。費城 13 勝 3 敗，密爾瓦基 1 勝 15 敗，兩隊都打了 16 場。我這欄試的是最容易被球迷問倒的一種選法：每場都拿當季勝率比較，到底能比看都不看、場場選主隊多猜對幾場？這次照規則走，名字填費城。",
+              "我最擔心的是把戰績差看成比賽的劇本。即使 Ware 撿回好幾個公鹿的失投，我的選票也不會跟著換。反過來，就算 Maxey 打出漂亮的一節，我也不能把那一節算成自己事先看出的理由。我鎖定時用到的證據只有兩隊戰績。",
+              "這場主場派也挑費城。費城贏，兩種方法各中一場；公鹿贏，兩邊都錯。這場要記，但兩者的命中差一定是零。往後遇到勝率較高的球隊到客場作戰，才有機會看出差距。"
+            ]
+          },
+          "en": {
+            "title": "I’ll take Philadelphia. Put the home pick beside mine.",
+            "body": [
+              "My pregame vote went to the Sixers. Philadelphia is 13–3 and Milwaukee 1–15 over the same 16 games. This desk asks a stubbornly simple question: how many more winners can I call by picking the better season win rate than by taking the home team every time? Today the record book says Philadelphia.",
+              "A gap in the standings does not tell me what the game will look like. Ware could keep several misses alive and my ballot would stay the same. Maxey could light up a quarter and I wouldn’t claim to have predicted how. The only evidence on my ballot was the teams’ records.",
+              "The home pick is Philadelphia too. A Sixers win gives both methods a hit; a Bucks win gives each a miss. Count the game, but the difference in hits will be zero. A better-record team playing on the road would give the two rules a chance to disagree."
+            ]
+          }
+        },
+        {
+          "id": "turnovers",
+          "zh": {
+            "title": "我選費城，先別讓 Herro 把這筆帳一個人扛",
+            "body": [
+              "公鹿 16.9 次，費城 12.6 次。NBA 賽前圖表列出的兩隊平均失誤就是這兩個數字。我只用這一欄，選失誤少的費城。那 4.3 次差距值得在意：一次進攻還沒出手就結束，外線準不準、Ware 能不能補籃，通通還來不及發揮。",
+              "但看球時我不會拿著計數器只盯 Herro。一個擋拆過後，如果接應的人還躲在防守者身後，持球的人就只剩很難傳的角度。另一端也有差別：走步會換球權，讓 James 抄到球、Maxey 往前跑也會換球權，後者卻可能連退防的時間都省給費城了。",
+              "NBA 賽前表沒有列出取樣起訖；平均失誤也會受節奏影響，這條規則沒有換算每百回合。賽後分兩筆看：費城若真的失誤較少，球權的預期成立；但公鹿若贏，我這張勝負票仍算錯。我的票和主場基準同邊，這場無法拉開兩者的戰績。"
+            ]
+          },
+          "en": {
+            "title": "I pick Philadelphia. Don’t put every turnover on Herro.",
+            "body": [
+              "Milwaukee gives it away 16.9 times a game; Philadelphia, 12.6. I take the team with fewer turnovers, which makes the Sixers my pick. The gap is 4.3 lost trips per game. End a possession before the shot and the Bucks never get to find out whether the shooter was open enough or Ware could have tipped it in.",
+              "I won’t spend the evening counting Herro’s mistakes. When a second defender comes to the ball, a teammate standing behind his own defender can leave the passer with two bad options. The turnover type matters too. A travel stops the clock. A pass picked off by James with Maxey already running can put points on the other end before Milwaukee gets organized.",
+              "The NBA pregame chart does not specify the sample dates. These are averages, with no adjustment for pace. At the finish I’ll ask two questions. Did Philadelphia turn it over less, and did it win? Get the first right and lose the second, and my ballot is still a miss. I’m on the same side as the home rule today."
+            ]
+          }
+        },
+        {
+          "id": "second-chance",
+          "zh": {
+            "title": "這一票給公鹿，賭的是球彈出來以後",
+            "body": [
+              "我知道戰績是哪邊好看，但我的工作只有一件：從 NBA 賽前圖表，選平均二次進攻得分比較高的球隊。密爾瓦基 16.4 分，費城 13.6 分，我投公鹿。差距只有 2.8 分，不能直接拿來當成公鹿這場預計贏幾分。它告訴我的，是這支客隊有一種很具體的方法，能把原本投丟的一趟球救回來。",
+              "若 Ware、Embiid 同場，我會盯球出手之後的第二拍。Ware 只要逼 Embiid 轉身找人，外圍隊友也可能撿到長籃板；搶回來後傳出去投進，照樣是二次進攻的收穫。反過來，Ware 就算抓了進攻籃板，補籃又彈出、費城收走，這欄也拿不到分數。",
+              "這張賽前圖表未標統計起訖。二次進攻要先有失投才有機會，投得差的球隊可能反而有較多球可搶；本欄沒有把機會數校正掉。賽後若公鹿贏了二次進攻得分卻輸了比賽，我會記「看對爭點、猜錯贏家」。三家之中，只有我這張票和主場基準正面對打。"
+            ]
+          },
+          "en": {
+            "title": "My vote goes to Milwaukee, after the ball hits the rim.",
+            "body": [
+              "My rule takes the team scoring more second-chance points per game. That puts my vote on Milwaukee: 16.4 to Philadelphia’s 13.6. I’m not calling a 2.8-point Bucks win. The gap identifies a particular way the road team can rescue a possession that looked over after a miss.",
+              "If Ware and Embiid share the floor, stay with the play after the shot. Ware can occupy Embiid while a teammate tracks down a long rebound and kicks it out for a make. That counts here. Ware can also grab the offensive board himself, miss the putback and watch Philadelphia collect it. The rebound goes in his box score; this column gets no points for it.",
+              "The pregame chart does not give the sample dates. Teams that miss more shots can have more chances to rebound, and this measure does not adjust for those opportunities. If Milwaukee wins second-chance points but loses the game, I’ll mark the matchup read correct and my winner wrong. Of the three desks, mine is the one going head-to-head with the home pick."
+            ]
+          }
+        }
+      ]
+    },
+    "postgame": {
+      "overall": {
+        "zh": {
+          "title": "Ware 補進了那一球，公鹿為什麼還是差三分？",
+          "body": [
+            "賽前我選費城，也點名要看公鹿的進攻籃板。132 比 129 打完，這兩個判斷都有了答案。漏看的一筆在罰球線上。",
+            "第二節剩 11 分 46 秒，Brayden Burries 切到籃下，球沒放進。Kel’el Ware 把進攻籃板抓回來，兩秒後補扣得手。賽前我問「公鹿投丟的球，費城就算守住了嗎？」這一球的答案很清楚。Ware 全場抓了 3 個進攻籃板，公鹿整隊抓了 15 個，二次進攻得分也以 16 比 10 領先。賽前把票投給公鹿的「二波編輯台」看到了這條路，只是這條路沒把公鹿送到終點。",
+            "費城保住了另一種球權。76 人全場失誤 4 次，公鹿 8 次。原稿寫的是，如果公鹿二次進攻得分領先，失誤又不多於費城，我就得重估費城的球權優勢。公鹿只做到了前半。失誤少也不代表最後一分鐘就穩了。第四節剩 1 分 16 秒，Tyrese Maxey 把球運出界，這正是費城第 4 次失誤。",
+            "Tyler Herro 讓這場懸到最後。他拿了 50 分、11 籃板、7 助攻。剩 26.8 秒，Joel Embiid 的跳投沒進，Herro 抓下防守籃板，剩 19.2 秒上籃，把公鹿追到 126 比 128。這趟是從自家籃下跑出來的兩分。要是把公鹿最後的追分全算在補籃頭上，就會連 Herro 怎麼拿到第 50 分都講錯。",
+            "賽前我花了不少篇幅看 Embiid 能不能把人擋在身後，他最後交出 26 分、17 籃板、9 助攻。真正該補進原稿的是他的罰球。剩 12 秒，Embiid 兩罰都進；Burries 在剩 5.7 秒投進後撤步三分，費城只領先 130 比 129。剩 1.5 秒，又是 Embiid 站上去，兩罰全中。費城整晚罰進 33 球，公鹿 17 球。最後這四罰，比籠統地說「費城控制了節奏」更能交代那三分是怎麼守住的。",
+            "回頭對三張賽前票，戰績觀察室和球權保管室都選費城，兩家都中了，單選主場這一場也會中。二波編輯台選公鹿，勝負記錯，二次進攻的判斷卻值得留下。我會保留賽前對 Ware 的那個問題，下次也把「比分只差一個球權時，誰能站上罰球線」寫進觀察清單。這是這場球教我的事。"
+          ]
+        },
+        "en": {
+          "title": "Ware got the putback. Why did Milwaukee still finish three points short?",
+          "body": [
+            "I picked Philadelphia and circled Milwaukee’s offensive rebounding before tip-off. Both showed up in a 132–129 game. The part I hadn’t written enough about was the free-throw line.",
+            "With 11:46 left in the second quarter, Brayden Burries missed at the rim. Kel’el Ware took the offensive rebound and dunked it back two seconds later. The preview asked whether forcing a Bucks miss meant Philadelphia had finished the stop. On this trip, Ware supplied the answer. He had three offensive boards, Milwaukee had 15, and the Bucks won second-chance points 16–10. The Second-Chance Desk had found a real edge when it picked Milwaukee. It just wasn’t enough to win.",
+            "Philadelphia protected the ball in a different way. The Sixers committed four turnovers to Milwaukee’s eight. Before the game I said I would reconsider Philadelphia’s possession edge if the Bucks both led in second-chance points and kept their turnovers level with or below Philadelphia’s. Only the first part held. Even four turnovers left room for a costly mistake. With 1:16 left in the fourth, Tyrese Maxey lost the ball out of bounds. That was Philadelphia’s fourth.",
+            "Tyler Herro kept it close with 50 points, 11 rebounds and seven assists. Joel Embiid missed a jumper with 26.8 seconds left. Herro took the defensive rebound and scored on a running layup with 19.2 seconds to go, pulling Milwaukee within 128–126. His 50th point came on a trip that began under his own basket. The offensive glass explains part of the Bucks’ night, but it doesn’t explain that basket.",
+            "I’d spent much of the preview wondering whether Embiid could box out Milwaukee. He finished with 26 points, 17 rebounds and nine assists. His free throws deserved more attention. He made two with 12 seconds left. Burries answered with a step-back three at 5.7 seconds, cutting Philadelphia’s lead to 130–129. Embiid went back to the line at 1.5 and made both again. The Sixers made 33 free throws to the Bucks’ 17. Those last four tell us exactly how Philadelphia held its lead.",
+            "The Record Desk and the Turnover Desk both picked Philadelphia, as did the simple home-team pick. The Second-Chance Desk missed the winner and got its rebounding argument right. I’d ask the same question about Ware next time. I’d also put one more question in the preview. In a one-possession game, who can get to the line?"
+          ]
+        },
+        "preparedAt": "2026-11-22T09:34:50.634Z"
+      },
+      "desks": [
+        {
+          "id": "season-record",
+          "zh": {
+            "title": "13 勝 3 敗贏了，但這不是「看戰績就一定贏」的證明",
+            "body": [
+              "我賽前依戰績選費城。76 人以 132：129 贏球，票是猜對了；但只差三分的結局，也暴露了這條規則沒有回答的問題。",
+              "我的賽前規則很簡單：比較兩隊當季勝率，較高就選誰；若持平或資料不全就棄權。當時費城 13 勝 3 敗，密爾瓦基 1 勝 15 敗，因此我把 INITIAL 票投給費城。這個選擇在開賽前就鎖定，不能因為今天贏球才加上其他理由。終場費城 132：129 公鹿，這張票記為命中。",
+              "真正值得檢討的是比賽並未呈現「戰績懸殊，所以輕鬆取勝」。公鹿的 Tyler Herro 交出 50 分、11 籃板、7 助攻；最後費城仍得靠 Joel Embiid 在第四節末段站上罰球線，把領先守到終場。依已保存的逐球紀錄，Embiid 在剩 12 秒及 1.5 秒各罰進兩球；中間 Burries 在剩 5.7 秒投進三分，把差距縮至一分。戰績規則沒有預先告訴我，這場會如此接近。",
+              "費城失誤 4 次、公鹿 8 次，費城罰進 33 球、公鹿 17 球；反過來，公鹿二次進攻得分 16：10 領先。這些是賽後才核對的事實，不是我賽前那張戰績票的輸入。我不能把費城罰球、球權保護或公鹿的二波球全算成自己的預測能力。更重要的是，「每場都選主場」這一場同樣會選費城，也同樣命中；單場還無法證明我的規則比基準好。",
+              "我保留原判斷，也保留原本的限制。下一次應在更多真正事前鎖定、同批次的比賽裡，比較勝率規則與主場基準的命中率及機率品質（若未來真的有合格機率），分開記錄沒有預測的場次。今天這一票是命中紀錄，不是統計結論。"
+            ]
+          },
+          "en": {
+            "title": "A 13–3 team won. That does not prove the standings are destiny.",
+            "body": [
+              "I chose Philadelphia on season record. The Sixers won 132–129, so the pick was right. A three-point finish exposed what my simple rule never explained.",
+              "My rule before tip-off was deliberately plain: take the team with the higher season win percentage, and abstain on a tie or incomplete record. Philadelphia stood 13–3 against Milwaukee's 1–15, so my INITIAL pick was Philadelphia. That decision was locked before the game. I cannot add factors to it after seeing the score. The Sixers won 132–129, making the original pick a hit.",
+              "But the game was nothing like a comfortable win dictated by a gap in the standings. Milwaukee's Tyler Herro produced 50 points, 11 rebounds and seven assists. Philadelphia still needed Joel Embiid's free throws in the final seconds. The saved play-by-play records two makes at 0:12 and another two at 0:01.5, with a Burries three at 0:05.7 in between reducing the lead to one. My standings rule did not foresee a finish this tight.",
+              "Philadelphia committed four turnovers to Milwaukee's eight, and made 33 free throws to the Bucks' 17. Milwaukee, meanwhile, led second-chance points 16–10. Those facts matter to a postgame explanation, but they were not inputs to my frozen pick. Crediting them to the standings model would be hindsight. The simple pick-the-home-team baseline also selected Philadelphia and won tonight; one shared hit provides no evidence of added value over that baseline.",
+              "I am keeping the original verdict and its limitations. Future evaluation needs a larger set of genuinely pre-tip locked games, scored against the home baseline on the same dates, with abstentions recorded. A hit tonight is one result, not proof that this rule generalizes."
+            ]
+          },
+          "preparedAt": "2026-11-22T11:05:01.388Z"
+        },
+        {
+          "id": "turnovers",
+          "zh": {
+            "title": "費城守住了球權；我猜對勝方，卻差點忽略最後的失誤",
+            "body": [
+              "我賽前選失誤較少的費城；終場 76 人只有 4 次失誤，公鹿 8 次。方向對了，但勝負不是一張失誤表就能解釋。",
+              "我這張探索票的判斷依據，不是戰績，而是賽前圖表裡的場均失誤：費城 12.6、公鹿 16.9。我採用「越少越好」的單一規則，選費城。這張票在原賽前圖表和探索登錄時間下保存；它不是原 INITIAL，也不能把登錄時間往前改。終場 76 人 132：129 獲勝，我的勝方選擇命中。",
+              "賽後兩隊總失誤更接近了我的觀察方向：費城只有 4 次，公鹿有 8 次。可是「費城能保護球權」不等於「費城從不犯錯」。依已保存的逐球紀錄，第四節剩 1 分 16 秒，Tyrese Maxey 運球出界，正是費城當晚第 4 次失誤。這個例子提醒我，若只看終場加總，就會漏掉失誤發生的時機和代價。我能說賽前比較方向與當晚總數一致，不能只憑總數就證明這八次與四次失誤造成最終三分差。",
+              "公鹿在二次進攻上反而以 16：10 領先，Herro 也拿了 50 分。費城在罰球線上以 33：17 的罰進數佔優，Embiid 終場前兩次站上罰球線都把球投進。這些是其他機轉，不能被我簡化成「失誤少所以贏」。而且本場主場基準也選費城；我的單項規則在這一場沒有多贏基準一票。",
+              "下一篇賽前我仍會量化兩隊球權損失，但會分開寫：預測勝方的單一規則、終場失誤數的方向驗證，以及逐球裡的關鍵失誤。三者不能相互替代。這次是勝方命中、指標方向一致，尚不足以證明失誤差能獨立解釋三分勝差。"
+            ]
+          },
+          "en": {
+            "title": "Philadelphia protected the ball. My winning pick still missed a late mistake.",
+            "body": [
+              "I backed the lower-turnover team. The Sixers finished with four turnovers against eight for Milwaukee, but that one box-score column is not the whole winning explanation.",
+              "My exploratory pick was not based on the standings. I used the pregame chart's turnover averages: Philadelphia at 12.6 per game and Milwaukee at 16.9, with fewer turnovers earning the vote. I chose the Sixers. The original exploratory filing time remains what it was; this was not the INITIAL pick and cannot be backdated. Philadelphia won 132–129, so my winner call was correct.",
+              "The observed turnover totals supported the direction of my argument: four for Philadelphia and eight for Milwaukee. Still, protecting possessions does not mean avoiding every mistake. The saved play-by-play identifies a Tyrese Maxey out-of-bounds turnover with 1:16 left in the fourth quarter—Philadelphia's fourth and final turnover. A final total cannot, by itself, tell us when an error happened or what it cost. I can say the pregame metric direction held; I cannot prove that this four-turnover difference created the three-point final margin.",
+              "Milwaukee actually led second-chance points 16–10, and Herro scored 50. Philadelphia's free-throw makes, 33 to Milwaukee's 17, tell another important part of the finish, including Embiid's last four successful attempts. None of those mechanisms should be renamed as a turnover prediction after the fact. The home-team baseline also picked Philadelphia and won; on this one game the turnover rule did not add another correct pick over that comparator.",
+              "Next time I will keep three lines distinct: the single-variable prediction made beforehand, the direction of the game's final turnover numbers, and the timing of any decisive possessions. This was a winner hit with supporting directional evidence, not proof that turnover differential independently caused the outcome."
+            ]
+          },
+          "preparedAt": "2026-11-22T10:04:19.645Z"
+        },
+        {
+          "id": "second-chance",
+          "zh": {
+            "title": "我看對了公鹿的第二次出手，卻選錯了最後的贏家",
+            "body": [
+              "賽前我因二次進攻優勢選公鹿；他們終場真的以 16：10 贏了這項數據，卻以 129：132 輸球。這一票必須記為未命中。",
+              "我的探索規則只問一件事：誰在賽前圖表裡的場均二次進攻得分比較高？公鹿 16.4、費城 13.6，所以我選公鹿。原票在比賽前就已記錄，不容許看完結果再改成費城。終場公鹿 129：132 不敵費城；勝方預測是 MISS。這個結果不能被「二次進攻的方向猜對了」沖淡。",
+              "不過我的球場觀察確實抓到了一個有價值的現象：公鹿這場二次進攻得分 16、費城 10。第二節剩 11 分 46 秒附近，Burries 近框出手沒進，Ware 搶下進攻籃板，兩秒後完成補扣。這是我賽前最想觀察的「第一拍失手後還能再打一拍」。這個逐球片段和全隊分項能支持我的機轉方向，但只證明一條進攻途徑存在，不能推出整場勝負。",
+              "我原先的錯誤，是把「能多拿二次出手機會」跨了一步，直接當成「足以贏球」。費城整晚罰進 33 球、公鹿 17 球；公鹿失誤 8 次、費城 4 次。第四節 Herro 從防守籃板啟動、跑到另一端的上籃，把公鹿追近，這也不是二次進攻。若我把公鹿所有追分都算到進攻籃板，連自己的影片分析都會錯。賽前沒有建立二次進攻對罰球和球權差距的量化轉換，我不能在賽後補造這個模型。",
+              "我會留下這一項研究，但不把它升格成 World Engine 的有效新變因。下一輪要用更多真正事前登錄的比賽，固定其餘條件，分開追蹤「二次進攻方向猜對」與「勝方是否比主場基準更準」。今天的結論很清楚：機轉方向得到支持，選邊沒猜中，兩筆要同時留在帳上。"
+            ]
+          },
+          "en": {
+            "title": "I saw Milwaukee’s second chances. I still picked the wrong winner.",
+            "body": [
+              "I chose the Bucks because of their second-chance edge. They won that category 16–10 but lost the game 129–132. The pick must remain a miss.",
+              "My exploratory rule asked one question: which team entered with the higher average in second-chance points? Milwaukee's pregame chart showed 16.4 per game to Philadelphia's 13.6, so I selected the Bucks. That choice was recorded before the result. It cannot be switched to Philadelphia after the final horn. Milwaukee lost 129–132, which makes this winner pick a miss. Getting a mechanism right does not erase a wrong result.",
+              "The game did offer evidence for what I was looking for. Milwaukee led actual second-chance points 16–10. With about 11:46 left in the second quarter, Burries missed near the basket, Ware collected the offensive rebound and dunked the putback two seconds later. That is the extra attack after an initial miss which I had highlighted before tip-off. The play and the team totals support the direction of the mechanism; they do not imply Milwaukee had to win.",
+              "My mistake was treating an edge in one route to points as an edge sufficient to decide the game. Philadelphia made 33 free throws to Milwaukee's 17, while Milwaukee committed eight turnovers to the Sixers' four. Herro's late run from a defensive rebound to a layup was not a second-chance play, either. Counting every Bucks push as an offensive-board success would distort the film evidence. I had no pregame model that converted second-chance points, free throws and lost possessions into a net winning margin. I cannot invent one now.",
+              "I would retain this question for research without promoting it into the World Engine. On future genuinely pregame-registered games, I want to score metric direction separately from winner accuracy and compare the same dates against the home-team baseline. Tonight's accounting is two lines, not one: the mechanism held, and the winner call failed."
+            ]
+          },
+          "preparedAt": "2026-11-22T10:04:19.645Z"
+        }
+      ]
+    }
+  }
+}

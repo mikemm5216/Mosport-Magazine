@@ -1,0 +1,86 @@
+/* Text for the daily results workflow: job summary, commit title, PR body, issue body, alert key.
+ * Reads only the public report written by scripts/nba-daily-results.js (no source bodies). */
+'use strict';
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+
+const PREAMBLE = '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。';
+const STATE = {
+  CAPTURED: '已保存賽前觀測', ALREADY_SAVED: '已有賽前觀測', SKIPPED_NOT_SCHEDULED: '已開賽／非賽前，略過',
+  VERIFIED: '兩源一致，已產生結果', RECHECKED: '分支既有結果，本次重新兩源驗證通過', PENDING_IN_OPEN_PR: '已在待審的 bot PR 中，本次不重複產生', WAITING_PREGAME_MERGE: '賽前觀測尚在待審 PR，合併後才發布', BEFORE_AUTOMATION_START: '自動化啟用前的比賽，維持只有賽程（不回補）', SKIPPED_RECHECK_ONLY: '（重驗時略過）', ALREADY_PINNED: '已發布', NOT_FINAL_YET: '尚未終場', BLOCKED: '未通過，未發布'
+};
+// Every report-derived value is reduced to a plain character set before it reaches Markdown (no links,
+// HTML, code fences, table breaks or @mentions can be produced from report text).
+const safe = v => String(v == null ? '' : v).replace(/[^A-Za-z0-9 _:.,()=+\-\/–?&%#@]/g, '?').replace(/@(?! )/g, '?').slice(0, 300);
+const tpe = iso => new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }) + '（台北）';
+
+function rows(report) { return report.days.flatMap(d => d.games.map(g => Object.assign({ day: d.day }, g))); }
+function table(report) {
+  const out = ['| 聯盟日 (ET) | 比賽 | 開賽 | 狀態 | 說明 |', '|---|---|---|---|---|'];
+  for (const g of rows(report)) {
+    out.push('| ' + [safe(g.day), safe(g.gameId + ' ' + g.matchup), tpe(g.tipoff), STATE[g.state] || safe(g.state),
+      safe((g.verification && g.verification.score) || g.reason || '')].join(' | ') + ' |');
+  }
+  return out.join('\n');
+}
+function evidenceLines(report, writtenOnly) {
+  const out = [];
+  for (const d of report.days) {
+    if (writtenOnly && !d.games.some(g => g.state === 'VERIFIED' || g.state === 'CAPTURED')) continue;
+    for (const [k, e] of [['NBA 當日列表', d.listing], ['ESPN 記分板', d.espn]]) {
+      if (e) out.push('- ' + safe(d.day) + ' ' + k + '：' + safe(e.url) + ' · ' + safe(e.observedAt) + ' · sha256 `' + safe(e.sha256) + '`');
+    }
+    for (const g of d.games) {
+      const e = g.box || g.page;
+      if (e && (g.state === 'VERIFIED' || g.state === 'CAPTURED')) out.push('- ' + safe(g.gameId) + '：' + safe(e.url) + ' · ' + safe(e.observedAt) + ' · sha256 `' + safe(e.sha256) + '`');
+      if (g.write && g.write.pin) out.push('  - pin `' + safe(g.write.pin.digest) + '` · ' + safe(g.write.pin.receiptRef));
+    }
+  }
+  return out.join('\n');
+}
+
+function main() {
+  const [mode, file] = process.argv.slice(2);
+  const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const verified = rows(report).filter(g => g.state === 'VERIFIED');
+  const captured = rows(report).filter(g => g.state === 'CAPTURED');
+  const blocked = rows(report).filter(g => g.state === 'BLOCKED');
+  const standings = report.standings && (report.standings.reason ?
+    'Standings refresh skipped or unsuccessful (' + safe(report.standings.reason) + ').' :
+    'Standings win–loss records verified against NBA and ESPN.');
+  if (mode === 'summary') {
+    console.log('### NBA daily ' + report.step + ' · ' + report.mode + '\n\n' + table(report) + '\n' + (standings ? '\n' + standings + '\n' : ''));
+  } else if (mode === 'title' || mode === 'commit') {
+    const parts = [];
+    if (captured.length) parts.push('保存 ' + captured.length + ' 場賽前觀測');
+    if (verified.length) parts.push('發布 ' + verified.length + ' 場兩源驗證賽果');
+    if (report.written?.includes('data/nba-standings.json')) parts.push('更新排名');
+    const title = 'NBA 每日自動：' + (parts.join('、') || '無變更') + '（美東 ' + report.days.map(d => d.day).join('、') + '）';
+    if (mode === 'title') console.log(title);
+    else {
+      const lines = [...captured, ...verified].map(g => '- ' + safe(g.gameId + ' ' + g.matchup) + '：' +
+        (g.verification ? safe(g.verification.score) + '（NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH）' : '賽前觀測'));
+      console.log(title + '\n\n' + lines.join('\n') + '\n\n' + evidenceLines(report, true) + '\n');
+    }
+  } else if (mode === 'pr') {
+    console.log([
+      PREAMBLE, '',
+      '自動流程（`.github/workflows/nba-daily-results.yml`）產生的資料更新。通過全部 verify 閘門後，同一 publish job 會 squash 合併本 PR；合併後 Vercel 部署到 www.mosport.app。若合併失敗，會開或更新告警 Issue。', '',
+      '## 本次結果', table(report), standings || '', '',
+      '## 驗證關卡（全部通過才寫入）',
+      '- 賽前：NBA 官方當日列表與單場頁面同一場、同隊、同開賽時刻；與季賽程一致；觀測時間為真實讀取時間且至少早於開賽 10 分鐘；`validateSchedule` 通過。',
+      '- 賽後：NBA 官方 FINAL（列表與 box score 頁一致）＋ ESPN `STATUS_FINAL`，同隊同開賽時刻、比分完全一致（SCORE_MATCH）；三份讀取都晚於開賽且不晚於產出時間，box 晚於列表；節分加總與投籃恆等式成立；`validateGameResult`／`validateGameBox` 與 pin 驗證通過。',
+      '- 寫入後：完整 `npm test` 與公開建置 `build-public-release.js` 通過。', '',
+      '## 來源（只記錄網址、讀取時間與 SHA-256；原始內容不入庫）', evidenceLines(report) || '- （無）', '',
+      'receiptRef 為 `MAG-AUTO-<id>-R1`：Magazine 端兩源驗證，不是 NBA A 端私有收據。'
+    ].join('\n'));
+  } else if (mode === 'blocked') {
+    console.log(blocked.length ? '未通過的比賽：\n' + blocked.map(g => '- ' + safe(g.day) + ' ' + safe(g.gameId + ' ' + g.matchup) + '：`' + safe(g.reason) + '`').join('\n') : '（沒有未通過的比賽）');
+  } else if (mode === 'alert-key') {
+    const key = crypto.createHash('sha256').update(JSON.stringify(blocked.map(g => [g.day, g.gameId, String(g.reason).split(':')[0]]))).digest('hex').slice(0, 16);
+    console.log('<!-- mosport-daily-blocked:' + key + ' -->');
+  } else {
+    throw new Error('Usage: summary|title|commit|pr|blocked|alert-key <report.json>');
+  }
+}
+main();

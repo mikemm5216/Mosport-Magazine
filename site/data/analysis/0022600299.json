@@ -1,0 +1,130 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600299",
+  "away": "IND",
+  "home": "CHI",
+  "tipoffAt": "2026-11-29T01:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": null,
+  "postgame": {
+    "generatedAt": "2026-11-29T08:35:52.243Z",
+    "receiptRef": "MAG-AUTO-0022600299-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600299/box-score",
+        "observedAt": "2026-11-29T06:12:34.255Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261128&limit=200",
+        "observedAt": "2026-11-29T06:12:33.743Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 107,
+        "home": 108,
+        "winner": "CHI"
+      },
+      "decisiveQuarter": {
+        "period": 4,
+        "away": 23,
+        "home": 30,
+        "team": "CHI",
+        "margin": 7
+      },
+      "biggestLead": {
+        "away": 17,
+        "home": 4
+      },
+      "differentials": [
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 22,
+          "home": 17,
+          "leader": "IND",
+          "diff": 5
+        },
+        {
+          "stat": "fastBreakPoints",
+          "away": 11,
+          "home": 7,
+          "leader": "IND",
+          "diff": 4
+        },
+        {
+          "stat": "blocks",
+          "away": 3,
+          "home": 6,
+          "leader": "CHI",
+          "diff": 3
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "NO_PREGAME_PREDICTION",
+      "pick": null,
+      "winner": "CHI",
+      "baseline": null
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: IND 107, CHI 108.",
+        "zh": "終場比分：IND 107，CHI 108。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 4: IND 23, CHI 30.",
+        "zh": "第 4 節：IND 23，CHI 30。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: IND 17, CHI 4.",
+        "zh": "最大領先：IND 17，CHI 4。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: IND 22, CHI 17.",
+        "zh": "利用失誤得分：IND 22，CHI 17。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "fast-break-points",
+        "en": "Fast-break points: IND 11, CHI 7.",
+        "zh": "快攻得分：IND 11，CHI 7。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "blocks",
+        "en": "Blocks: IND 3, CHI 6.",
+        "zh": "阻攻：IND 3，CHI 6。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
+}

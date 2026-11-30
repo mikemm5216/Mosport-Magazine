@@ -1,0 +1,130 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600074",
+  "away": "GSW",
+  "home": "POR",
+  "tipoffAt": "2026-11-28T02:30:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": null,
+  "postgame": {
+    "generatedAt": "2026-11-29T08:35:52.243Z",
+    "receiptRef": "MAG-AUTO-0022600074-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600074/box-score",
+        "observedAt": "2026-11-29T06:12:32.481Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261127&limit=200",
+        "observedAt": "2026-11-29T06:12:29.833Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 94,
+        "home": 116,
+        "winner": "POR"
+      },
+      "decisiveQuarter": {
+        "period": 1,
+        "away": 11,
+        "home": 37,
+        "team": "POR",
+        "margin": 26
+      },
+      "biggestLead": {
+        "away": 0,
+        "home": 36
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 30,
+          "home": 58,
+          "leader": "POR",
+          "diff": 28
+        },
+        {
+          "stat": "rebounds",
+          "away": 46,
+          "home": 54,
+          "leader": "POR",
+          "diff": 8
+        },
+        {
+          "stat": "turnovers",
+          "away": 17,
+          "home": 11,
+          "leader": "GSW",
+          "diff": 6
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "NO_PREGAME_PREDICTION",
+      "pick": null,
+      "winner": "POR",
+      "baseline": null
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: GSW 94, POR 116.",
+        "zh": "終場比分：GSW 94，POR 116。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 1: GSW 11, POR 37.",
+        "zh": "第 1 節：GSW 11，POR 37。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: GSW 0, POR 36.",
+        "zh": "最大領先：GSW 0，POR 36。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: GSW 30, POR 58.",
+        "zh": "禁區得分：GSW 30，POR 58。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: GSW 46, POR 54.",
+        "zh": "籃板：GSW 46，POR 54。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "turnovers",
+        "en": "Turnovers: GSW 17, POR 11.",
+        "zh": "失誤：GSW 17，POR 11。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
+}

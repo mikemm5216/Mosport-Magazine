@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600310",
+  "espnGameId": "401910059",
+  "away": "LAC",
+  "home": "GSW",
+  "awayScore": 103,
+  "homeScore": 105,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/lac-vs-gsw-0022600310",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-11-30T04:18:57.347Z",
+      "url": "https://www.nba.com/game/0022600310/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-11-30T04:18:57.513Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261129&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600310-R1"
+}

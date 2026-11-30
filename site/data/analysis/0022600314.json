@@ -1,0 +1,132 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600314",
+  "away": "OKC",
+  "home": "BKN",
+  "tipoffAt": "2026-12-01T00:30:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-11-30T05:23:31.921Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/okc-vs-bkn-0022600314",
+        "observedAt": "2026-11-30T05:23:31.920Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200",
+        "observedAt": "2026-11-30T05:23:10.809Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/games?date=2026-11-28",
+        "observedAt": "2026-11-28T06:02:58.317Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600300/box-score",
+        "observedAt": "2026-11-29T06:12:34.613Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600298/box-score",
+        "observedAt": "2026-11-29T06:12:34.008Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 10,
+        "losses": 10,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 5,
+        "losses": 14,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Barclays Center",
+        "city": "Brooklyn"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "OKC",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 10,
+          "losses": 10
+        },
+        "home": {
+          "wins": 5,
+          "losses": 14
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "BKN"
+      },
+      "lockedAt": "2026-11-30T05:23:31.921Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/okc-vs-bkn-0022600314",
+        "observedAt": "2026-11-30T05:23:31.920Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "OKC season record: 10 wins, 10 losses.",
+        "zh": "OKC 本季戰績為 10 勝 10 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "OKC plays 2 calendar days after its previous game.",
+        "zh": "OKC 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "BKN season record: 5 wins, 14 losses.",
+        "zh": "BKN 本季戰績為 5 勝 14 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "BKN plays 2 calendar days after its previous game.",
+        "zh": "BKN 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Barclays Center, Brooklyn.",
+        "zh": "場館：Brooklyn，Barclays Center。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}

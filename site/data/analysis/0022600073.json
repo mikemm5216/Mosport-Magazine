@@ -1,0 +1,130 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600073",
+  "away": "NOP",
+  "home": "LAC",
+  "tipoffAt": "2026-11-28T02:30:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": null,
+  "postgame": {
+    "generatedAt": "2026-11-29T08:35:52.243Z",
+    "receiptRef": "MAG-AUTO-0022600073-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600073/box-score",
+        "observedAt": "2026-11-29T06:12:32.971Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261127&limit=200",
+        "observedAt": "2026-11-29T06:12:29.833Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 105,
+        "home": 104,
+        "winner": "NOP"
+      },
+      "decisiveQuarter": {
+        "period": 2,
+        "away": 25,
+        "home": 22,
+        "team": "NOP",
+        "margin": 3
+      },
+      "biggestLead": {
+        "away": 7,
+        "home": 12
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 64,
+          "home": 34,
+          "leader": "NOP",
+          "diff": 30
+        },
+        {
+          "stat": "fastBreakPoints",
+          "away": 18,
+          "home": 10,
+          "leader": "NOP",
+          "diff": 8
+        },
+        {
+          "stat": "rebounds",
+          "away": 53,
+          "home": 46,
+          "leader": "NOP",
+          "diff": 7
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "NO_PREGAME_PREDICTION",
+      "pick": null,
+      "winner": "NOP",
+      "baseline": null
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: NOP 105, LAC 104.",
+        "zh": "終場比分：NOP 105，LAC 104。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 2: NOP 25, LAC 22.",
+        "zh": "第 2 節：NOP 25，LAC 22。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: NOP 7, LAC 12.",
+        "zh": "最大領先：NOP 7，LAC 12。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: NOP 64, LAC 34.",
+        "zh": "禁區得分：NOP 64，LAC 34。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "fast-break-points",
+        "en": "Fast-break points: NOP 18, LAC 10.",
+        "zh": "快攻得分：NOP 18，LAC 10。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: NOP 53, LAC 46.",
+        "zh": "籃板：NOP 53，LAC 46。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
+}

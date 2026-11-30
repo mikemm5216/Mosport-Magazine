@@ -1,0 +1,452 @@
+name: MOSPORT NBA daily verified results
+
+# 本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
+# Founder W1 ALLOW 2026-11-29 10:38 Asia/Taipei (build the automation).
+# Founder L2 2026-11-29 12:23 Asia/Taipei (Mosport-NBA #170): bot PRs that passed every verify
+# gate are squash-merged by this workflow. Other PRs stay under AGENTS.md rule 8.
+#
+# pregame: save official schedule observations and pre-tipoff frozen analysis.
+# results: after the official FINAL, publish only NBA + ESPN two-source agreement as a
+#          result projection + B-side pin + reduced official box.
+# Output: each run that writes something opens ONE new bot branch from main with ONE commit and ONE
+# PR to main, then squash-merges that PR. Runs never continue an existing branch.
+# Jobs: verify (read-only token, no stored git credentials: fetch, gates, write, npm test, build; freezes the
+# verified change and its digest BEFORE npm ci) -> publish (write token, no npm: digest + exact-diff checks,
+# push, PR, squash-merge) -> alert.
+# The publish job writes main only by squash-merging its own PR after verify passed on the exact data
+# (no --admin, no force-push). Vercel production deploys from main after that merge. If the merge
+# fails, the alert job opens or updates the issue and the run is red. Any other gate failure also
+# fails the run and is reported in an issue.
+#
+# ON/OFF SWITCH: the repository variable MOSPORT_DAILY_RESULTS_ENABLED
+# (Settings → Secrets and variables → Actions → Variables):
+#   unset/other  nothing is scheduled; manual runs may only dry-run
+#   pregame      only pregame schedule observations and analysis are written
+#   all          pregame observations and two-source verified finals are written
+
+on:
+  schedule:
+    # pregame (Asia/Taipei 20:07, 23:07, 02:07, 05:07, 07:07): before the earliest ET tip-offs, plus refreshes
+    - cron: '7 12,15,18,21,23 * * *'
+    # results (Asia/Taipei 06:23–16:23 hourly): after games finish
+    - cron: '23 0-8,22,23 * * *'
+  workflow_dispatch:
+    inputs:
+      step:
+        description: pregame or results
+        required: true
+        default: results
+        type: choice
+        options: [pregame, results]
+      date:
+        description: ET league date YYYY-MM-DD (empty = yesterday and today ET)
+        required: false
+        default: ''
+      dry_run:
+        description: Report only; write and publish nothing
+        required: true
+        default: true
+        type: boolean
+permissions: {}   # each job asks for exactly what it needs
+
+concurrency:
+  group: mosport-nba-daily-results
+  cancel-in-progress: false
+
+env:
+  BOT_PREFIX: bot/nba-daily-results/
+  ALERT_TITLE: 'NBA 每日自動結果：需要處理'
+  DATA_PATHS: site/data/analysis site/data/schedules site/data/results site/data/nba-game-boxes.json site/data/nba-standings.json site/js/data/result-pins.js
+
+jobs:
+  # Fetch, verify, write, full tests and public build. Read-only token, no stored git credentials:
+  # nothing in this job (npm packages, browsers, tests) can write to the repository.
+  verify:
+    if: github.event_name == 'workflow_dispatch' || vars.MOSPORT_DAILY_RESULTS_ENABLED == 'pregame' || vars.MOSPORT_DAILY_RESULTS_ENABLED == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read   # list open bot PRs (file names only)
+    outputs:
+      step: ${{ steps.mode.outputs.step }}
+      dry: ${{ steps.mode.outputs.dry }}
+      code: ${{ steps.gate.outputs.code }}
+      publish: ${{ steps.gate.outputs.publish }}
+      digest: ${{ steps.gate.outputs.digest }}
+      report_digest: ${{ steps.gate.outputs.report_digest }}
+      base: ${{ steps.gate.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Select step and mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          IN_STEP: ${{ inputs.step }}
+          IN_DATE: ${{ inputs.date }}
+          IN_DRY: ${{ inputs.dry_run }}
+          ENABLED: ${{ vars.MOSPORT_DAILY_RESULTS_ENABLED }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            if [ "$SCHEDULE" = '7 12,15,18,21,23 * * *' ]; then step=pregame; else step=results; fi
+            dry=false; date=''
+          else
+            step="$IN_STEP"; dry="$IN_DRY"; date="$IN_DATE"
+          fi
+          # Whole-value checks (bash =~ anchors the entire string), so no extra output line can be smuggled in.
+          [[ "$step" =~ ^(pregame|results)$ ]] || { echo "BAD_STEP"; exit 1; }
+          [[ "$dry" =~ ^(true|false)$ ]] || { echo "BAD_DRY_RUN"; exit 1; }
+          if [ -n "$date" ] && ! [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "BAD_DATE"; exit 1; fi
+          # Writing (scheduled or manual) needs the Founder's switch; results need the 'all' level.
+          if [ "$dry" = false ]; then
+            case "$ENABLED:$step" in
+              all:pregame|all:results|pregame:pregame) ;;
+              pregame:results) echo "Finals publishing is not enabled (MOSPORT_DAILY_RESULTS_ENABLED=pregame); dry run only."; dry=true ;;
+              *) echo "DISABLED: set MOSPORT_DAILY_RESULTS_ENABLED to write"; exit 1 ;;
+            esac
+          fi
+          echo "step=$step" >> "$GITHUB_OUTPUT"
+          echo "dry=$dry" >> "$GITHUB_OUTPUT"
+          echo "date=$date" >> "$GITHUB_OUTPUT"
+
+      - name: List data already in open bot PRs (file names only)
+        id: pending
+        if: steps.mode.outputs.dry == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Open bot PRs are read for file NAMES only to avoid overlapping updates. Their contents,
+          # commits and messages are never used; every run publishes from main on a new branch.
+          re='^bot/nba-daily-results/[0-9]{8}T[0-9]{6}$'
+          open=$(gh pr list --base main --state open --limit 200 --json headRefName,isCrossRepository \
+            --jq "map(select(.isCrossRepository == false and (.headRefName | test(\"$re\")))) | map(.headRefName) | .[]")
+          : > "$RUNNER_TEMP/pending.args"
+          standings=false
+          for name in $open; do
+            [[ "$name" =~ $re ]] || { echo "BAD_BOT_BRANCH"; exit 1; }
+            git fetch --no-tags origin "+refs/heads/$name:refs/remotes/origin/$name"
+            files=$(git diff --name-only --no-renames origin/main..."origin/$name")
+            for f in $files; do
+              if [[ "$f" =~ ^site/data/(schedules|analysis)/([0-9]{10})\.json$ ]]; then echo "--pending-schedule ${BASH_REMATCH[2]}" >> "$RUNNER_TEMP/pending.args"; fi
+              if [[ "$f" =~ ^site/data/results/([0-9]{10})\.json$ ]]; then echo "--pending-result ${BASH_REMATCH[1]}" >> "$RUNNER_TEMP/pending.args"; fi
+              if [[ "$f" == site/data/nba-standings.json ]]; then standings=true; fi
+            done
+          done
+          echo "standings=$standings" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch, verify and (unless dry run) write data files
+        id: gate
+        env:
+          ENABLED: ${{ vars.MOSPORT_DAILY_RESULTS_ENABLED }}
+          STEP: ${{ steps.mode.outputs.step }}
+          DRY: ${{ steps.mode.outputs.dry }}
+          DAY: ${{ steps.mode.outputs.date }}
+          PENDING_STANDINGS: ${{ steps.pending.outputs.standings }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          args=(--step "$STEP" --report "$RUNNER_TEMP/out/report.json")
+          [ -n "$DAY" ] && args+=(--date "$DAY")
+          [ "$DRY" = true ] || args+=(--write)
+          [ "$PENDING_STANDINGS" != true ] || args+=(--pending-standings)
+          if [ -f "$RUNNER_TEMP/pending.args" ]; then
+            while read -r flag id; do
+              [[ "$flag" =~ ^--pending-(schedule|result)$ && "$id" =~ ^[0-9]{10}$ ]] || { echo "BAD_PENDING_ARG"; exit 1; }
+              args+=("$flag" "$id")
+            done < "$RUNNER_TEMP/pending.args"
+          fi
+          set +e
+          node scripts/nba-daily-results.js "${args[@]}"
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # Fingerprint the report now (before npm ci), so the alert job only uses an untouched report.
+          if [ -f "$RUNNER_TEMP/out/report.json" ]; then
+            echo "report_digest=$(sha256sum "$RUNNER_TEMP/out/report.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+            node scripts/nba-daily-results-report.js summary "$RUNNER_TEMP/out/report.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # 0 = all clear, 3 = some games blocked (verified games are still written), anything else = hard failure
+          if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
+          if [ "$DRY" = true ]; then exit "$code"; fi   # a dry run with blocked games is red, writes nothing
+          # Only data files may change ('pregame' switch: schedule observations and frozen analysis). Renames show as delete + add.
+          if [ "$ENABLED" = all ]; then
+            allowed='^(site/data/(schedules|analysis)/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/data/nba-standings\.json|site/js/data/result-pins\.js)$'
+          else
+            allowed='^(site/data/(schedules|analysis)/[0-9]{10}\.json|site/js/data/result-pins\.js)$'
+          fi
+          tree=$(git status --porcelain --no-renames --untracked-files=all)
+          bad=$(printf '%s\n' "$tree" | cut -c4- | sed '/^$/d' | { grep -Ev "$allowed" || [ $? = 1 ]; })
+          if [ -n "$bad" ]; then echo "UNEXPECTED_FILES_CHANGED:"; echo "$bad"; exit 1; fi
+          [ -n "$tree" ] || exit 0
+          # Freeze exactly what was verified (before any test or build runs) and check it matches the report.
+          base=$(git rev-parse HEAD)   # the main commit this run verified and tests
+          git add -A -- $DATA_PATHS
+          node scripts/nba-daily-results.js --check-publish "$RUNNER_TEMP/out/report.json" --publish-base "$base"
+          git diff --cached --binary --no-renames "$base" > "$RUNNER_TEMP/out/data.patch"
+          digest=$(cat "$RUNNER_TEMP/out/data.patch" "$RUNNER_TEMP/out/report.json" | sha256sum | cut -d' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      # Installed only AFTER the gate froze the verified change and its digest (the gate needs only Node built-ins),
+      # so no package install script can influence what was verified.
+      - name: Install dependencies for tests
+        if: steps.gate.outputs.publish == 'true'
+        run: |
+          # The frozen data is made read-only for everything that follows (install, tests, build), so nothing
+          # can test against different data by accident; the digest is re-checked after the tests as well.
+          chmod -R a-w $DATA_PATHS
+          npm ci
+
+      - name: Full tests and public build on the written state
+        if: steps.gate.outputs.publish == 'true'
+        run: |
+          npx playwright install --with-deps chromium
+          npm test
+          node scripts/build-public-release.js "$RUNNER_TEMP/dist-public" --reader-v3-home
+          d="$RUNNER_TEMP/dist-public"
+          # Same public-artifact gates as verify-public-vercel.yml (M6). GITHUB_TOKEN
+          # squash-merges do not start that workflow, so this job must be equivalent.
+          test -f "$d/index.html"
+          test -f "$d/public-release-manifest.json"
+          test ! -d "$d/internal"
+          test ! -d "$d/js/fixtures"
+          test ! -d "$d/assets/teams"
+          test ! -f "$d/js/data/owner-edition.js"
+          if grep -Rq 'js/fixtures/' "$d"/*.html; then echo 'UNSAFE_FIXTURE_REFERENCE'; exit 1; fi
+          if grep -Rq 'owner-edition.js' "$d"/*.html; then echo 'UNSAFE_OWNER_REFERENCE'; exit 1; fi
+          if grep -RqE 'internal/' "$d"/*.html; then echo 'UNSAFE_INTERNAL_REFERENCE'; exit 1; fi
+          set +e; grep -RqE 'sourceUrl|(drive|docs)\.google\.com' "$d"; rc=$?; set -e
+          case "$rc" in 1) ;; 0) echo 'UNSAFE_PRIVATE_SOURCE_LINK'; exit 1 ;; *) echo 'ARTIFACT_SCAN_FAILED'; exit 1 ;; esac
+
+      - name: Confirm the tested data is still exactly the frozen change
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.gate.outputs.digest }}
+          BASE: ${{ steps.gate.outputs.base }}
+        run: |
+          # Tests rely on the locked npm dependencies (as in the existing CI). This re-derives the change from the
+          # working tree after the tests and requires it to equal what the gate froze.
+          git add -A -- $DATA_PATHS
+          git diff --cached --binary --no-renames "$BASE" > "$RUNNER_TEMP/after.patch"
+          got=$(cat "$RUNNER_TEMP/after.patch" "$RUNNER_TEMP/out/report.json" | sha256sum | cut -d' ' -f1)
+          [ "$got" = "$DIGEST" ] || { echo "TESTED_DATA_DIFFERS_FROM_FROZEN"; exit 1; }
+
+      - name: Hand the verified change to the publish job
+        if: always() && steps.mode.outputs.dry == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nba-daily-results
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Apply the frozen, verified change to a NEW branch, commit, push, open ONE PR, then squash-merge it.
+  # No npm install and no third-party code runs here; only Node built-ins and main's own scripts.
+  publish:
+    needs: verify
+    if: needs.verify.outputs.dry == 'false' && needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write       # push the new bot branch and squash-merge the PR into main (no force)
+      pull-requests: write  # open and merge its PR
+    outputs:
+      pushed: ${{ steps.publish.outputs.pushed }}
+      pr_failed: ${{ steps.publish.outputs.pr_failed }}
+      merge_failed: ${{ steps.publish.outputs.merge_failed }}
+      branch: ${{ steps.publish.outputs.branch }}
+      pr_url: ${{ steps.publish.outputs.pr_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nba-daily-results
+          path: ${{ runner.temp }}/in
+
+      - name: Commit to a new bot branch, open its PR, and squash-merge
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+          BASE: ${{ needs.verify.outputs.base }}
+        run: |
+          in="$RUNNER_TEMP/in"
+          # The artifact must be byte-identical to what the gate step froze before tests ran.
+          got=$(cat "$in/data.patch" "$in/report.json" | sha256sum | cut -d' ' -f1)
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && "$got" = "$DIGEST" ]] || { echo "ARTIFACT_DIGEST_MISMATCH"; exit 1; }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          branch="${BOT_PREFIX}$(date -u +%Y%m%dT%H%M%S)"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then echo "BOT_BRANCH_EXISTS"; exit 1; fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          # Branch from exactly the main commit the verify job tested. It must still be the tip
+          # of main; otherwise this run would squash verified data onto an untested combination.
+          # Fail before push so the next run can retry from the new main (no leftover open PR).
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "BAD_BASE"; exit 1; }
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          main_sha=$(git rev-parse origin/main)
+          [ "$main_sha" = "$BASE" ] || { echo "MAIN_MOVED_SINCE_VERIFY:$BASE:$main_sha"; exit 1; }
+          git checkout -B "$branch" "$BASE"
+          # Checkers run from a separate pristine checkout of the tested base, never from the patched tree.
+          git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
+          trusted="$RUNNER_TEMP/trusted/scripts"
+          # Before applying: the patch may touch only data paths, as plain files (no mode changes, links, renames).
+          paths=$(git apply --numstat -z "$in/data.patch" | tr '\0' '\n' | awk -F'\t' 'NF==3{print $3} NF!=3 && $0!=""{print "BAD_NUMSTAT"}')
+          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/(schedules|analysis)/[0-9]{10}\.json|site/data/results/[0-9]{10}\.json|site/data/nba-game-boxes\.json|site/data/nba-standings\.json|site/js/data/result-pins\.js)$' || [ $? = 1 ]; })
+          [ -n "$paths" ] && [ -z "$bad" ] || { echo "PATCH_PATHS_NOT_ALLOWED:"; echo "$bad"; exit 1; }
+          summary=$(git apply --summary "$in/data.patch")
+          if grep -Ev '^ create mode 100644 site/data/((schedules|results|analysis)/[0-9]{10}\.json|nba-standings\.json)$' <<< "$summary" | grep -q .; then echo "PATCH_MODE_OR_RENAME:"; echo "$summary"; exit 1; fi
+          # The staged change must be exactly the report's files (additions; the box index and pin file only
+          # gain those games; each new pin binds its staged result).
+          git apply --index "$in/data.patch"
+          node "$trusted/nba-daily-results.js" --check-publish "$in/report.json" --publish-base "$BASE"
+          node "$trusted/nba-daily-results-report.js" commit "$in/report.json" > "$RUNNER_TEMP/commit.txt"
+          grep -q '^- .*sha256 `[0-9a-f]\{64\}`' "$RUNNER_TEMP/commit.txt" || { echo "EVIDENCE_MISSING"; exit 1; }
+          git commit -F "$RUNNER_TEMP/commit.txt"
+          [ "$(git rev-list --count "$BASE"..HEAD)" = 1 ] || { echo "UNEXPECTED_COMMITS"; exit 1; }
+          git push origin "HEAD:refs/heads/$branch"   # new branch; never force
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          # The PR body is built only from this run's own report (never from branch history).
+          node "$trusted/nba-daily-results-report.js" pr "$in/report.json" > "$RUNNER_TEMP/body.md"
+          # GITHUB_TOKEN pushes/PRs do not start pull_request workflows; the full tests ran in the verify job.
+          { echo; echo "本次流程已在驗證工作（同一份資料，摘要 \`$DIGEST\`）跑完整 \`npm test\` 與公開建置；提交 \`$(git rev-parse HEAD)\`（執行紀錄：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}）。"; \
+            echo "同一 publish job 會 squash 合併本 PR。GITHUB_TOKEN 的合併不會觸發其他 Actions（含 \`verify-public-vercel.yml\`）；若要另跑，請在 Actions 手動執行並核對 SHA。"; } >> "$RUNNER_TEMP/body.md"
+          title=$(node "$trusted/nba-daily-results-report.js" title "$in/report.json")
+          if ! pr_url=$(gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"); then
+            echo "pr_failed=true" >> "$GITHUB_OUTPUT"   # reported by the alert job
+          else
+            echo "pr_url=$pr_url" >> "$GITHUB_OUTPUT"
+            # Full tests already ran in verify on this exact data. GITHUB_TOKEN PRs do not start
+            # other workflows (including required checks), so do not use --auto (it would wait
+            # forever). Direct squash-merge does not need allow_auto_merge. No --admin, no force.
+            # Do not pass --yes: gh 2.103 (and current pr merge) rejects that flag.
+            head=$(git rev-parse HEAD)
+            # If merge cannot complete, close the unmerged PR so the next run is not stuck on
+            # PENDING_IN_OPEN_PR and can re-verify from the current main.
+            close_unmerged_pr() {
+              state=$(gh pr view "$pr_url" --json state --jq '.state // empty' || true)
+              if [ "$state" = MERGED ]; then return 0; fi
+              gh pr close "$pr_url" --delete-branch
+            }
+            fail_merge() {
+              echo "$1"
+              echo "merge_failed=true" >> "$GITHUB_OUTPUT"
+              close_unmerged_pr || echo "PR_CLOSE_FAILED"
+              exit 1
+            }
+            # Re-check the tip just before merge. Route fetch/view failures through
+            # fail_merge so errexit cannot skip cleanup of an already-opened PR.
+            git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main || fail_merge "MAIN_FETCH_FAILED_BEFORE_MERGE"
+            main_sha=$(git rev-parse origin/main) || fail_merge "MAIN_REV_PARSE_FAILED_BEFORE_MERGE"
+            if [ "$main_sha" != "$BASE" ]; then
+              fail_merge "MAIN_MOVED_BEFORE_MERGE:$BASE:$main_sha"
+            fi
+            if ! gh pr merge --squash --match-head-commit "$head" "$pr_url"; then
+              fail_merge "PR_MERGE_FAILED"
+            fi
+            merged=$(gh pr view "$pr_url" --json state,mergedAt --jq '(.state // "") + ":" + (.mergedAt // "")') || fail_merge "MERGE_STATUS_LOOKUP_FAILED"
+            [[ "$merged" =~ ^MERGED:.+ ]] || fail_merge "MERGE_NOT_CONFIRMED:$merged"
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Fail loud: blocked games, a failed run, a PR that could not be opened, or a failed auto-merge go to one alert issue.
+  alert:
+    needs: [verify, publish]
+    if: >-
+      always() && needs.verify.result != 'skipped' && needs.verify.outputs.dry != 'true' &&
+      (needs.verify.result == 'failure' || needs.publish.result == 'failure' ||
+       needs.verify.outputs.code == '3' || needs.publish.outputs.pr_failed == 'true' ||
+       needs.publish.outputs.merge_failed == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: nba-daily-results
+          path: ${{ runner.temp }}/in
+
+      - name: Open or update the alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          JOB_FAILED: ${{ needs.verify.result == 'failure' || needs.publish.result == 'failure' }}
+          BLOCKED: ${{ needs.verify.outputs.code == '3' }}
+          PUSHED: ${{ needs.publish.outputs.pushed == 'true' }}
+          PR_FAILED: ${{ needs.publish.outputs.pr_failed == 'true' }}
+          MERGE_FAILED: ${{ needs.publish.outputs.merge_failed == 'true' }}
+          PR_URL: ${{ needs.publish.outputs.pr_url }}
+          BOT_BRANCH: ${{ needs.publish.outputs.branch }}
+          REPORT_DIGEST: ${{ needs.verify.outputs.report_digest }}
+        run: |
+          body="$RUNNER_TEMP/issue.md"
+          report="$RUNNER_TEMP/in/report.json"
+          # Use the report only if it is byte-identical to what the gate fingerprinted; otherwise fixed text only.
+          integrity=ok
+          if [ -f "$report" ]; then
+            got=$(sha256sum "$report" | cut -d' ' -f1)
+            if ! [[ "$REPORT_DIGEST" =~ ^[0-9a-f]{64}$ && "$got" = "$REPORT_DIGEST" ]]; then integrity=bad; report=/nonexistent; fi
+          fi
+          [[ -z "$BOT_BRANCH" || "$BOT_BRANCH" =~ ^bot/nba-daily-results/[0-9]{8}T[0-9]{6}$ ]] || BOT_BRANCH='(invalid)'
+          if [ "$JOB_FAILED" = true ] || [ ! -f "$report" ]; then
+            key="<!-- mosport-daily-failure:$(date -u +%F) -->"   # one comment per UTC day for hard failures
+          else
+            key=$(node scripts/nba-daily-results-report.js alert-key "$report")
+          fi
+          [ "$PR_FAILED" = true ] && key="$key<!-- pr-create-failed:${BOT_BRANCH:-none} -->"
+          [ "$MERGE_FAILED" = true ] && key="$key<!-- pr-merge-failed:${BOT_BRANCH:-none} -->"
+          {
+            echo '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。'
+            echo
+            if [ "$MERGE_FAILED" = true ]; then
+              echo "**自動合併失敗**。資料已通過全部 verify 閘門，PR 已開出，但未進入 main，Vercel 不會部署。"
+              if [ -n "$PR_URL" ]; then echo "PR：$PR_URL"; fi
+              echo "分支：\`${BOT_BRANCH}\`"
+            elif [ "$JOB_FAILED" = true ]; then
+              if [ "$PUSHED" = true ]; then echo "**自動流程失敗**（推送之後的步驟）。已推送到 \`${BOT_BRANCH}\` 的資料只在待審分支／PR，尚未合併到 main。"; \
+              else echo "**自動流程失敗**，本次沒有推送任何資料。"; fi
+            fi
+            if [ "$BLOCKED" = true ]; then echo "部分比賽未通過驗證，這些比賽沒有發布。"; fi
+            if [ "$integrity" = bad ]; then echo "**報告完整性檢查失敗**（artifact 與驗證步驟的指紋不符），未使用其內容；請查看執行紀錄。"; fi
+            if [ "$PR_FAILED" = true ]; then
+              echo "自動流程已推送 \`$BOT_BRANCH\`，但**無法開 PR**（請確認 Settings → Actions → General → Allow GitHub Actions to create and approve pull requests）。"
+              echo "比較：https://github.com/${GITHUB_REPOSITORY}/compare/main...${BOT_BRANCH}"
+            fi
+            echo "執行紀錄：$RUN_URL"
+            echo
+            if [ -f "$report" ]; then node scripts/nba-daily-results-report.js blocked "$report"; fi
+            echo
+            echo "$key"
+          } > "$body"
+          issue=$(gh issue list --state open --search "\"$ALERT_TITLE\" in:title" --json number,title --jq "map(select(.title == \"$ALERT_TITLE\")) | .[0].number // empty")
+          if [ -z "$issue" ]; then
+            gh issue create --title "$ALERT_TITLE" --body-file "$body"
+          else
+            seen=$(gh issue view "$issue" --json body,comments --jq '[.body] + [.comments[].body] | join("\n")')
+            if ! grep -qF "$key" <<< "$seen"; then gh issue comment "$issue" --body-file "$body"; fi
+          fi
+          # Blocked games and failures stay visible as a red run.
+          exit 1

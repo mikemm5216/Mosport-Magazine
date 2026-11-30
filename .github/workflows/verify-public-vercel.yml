@@ -19,16 +19,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
+      - name: Verify frozen pregame analysis pins
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          args=(--check-analysis-pins)
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+            args+=(--pin-base "$BASE_SHA")
+          fi
+          node scripts/nba-daily-results.js "${args[@]}"
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Existing tests and M6 public release gate
         run: npm test
       - name: Build exact public-only Vercel artifact
-        run: node scripts/build-public-release.js dist-public
+        run: node scripts/build-public-release.js dist-public --reader-v3-home
       - name: Verify production artifact contains no private or unlicensed assets
         run: |
           test -f dist-public/index.html

@@ -1,0 +1,85 @@
+{
+  "_fixture": "TEST ONLY. Live-shaped pregame generated with DATA scripts/nba-analysis.js research()+pregameDocument() using the live source kinds (NBA game page, ESPN scoreboard): sources observed, then locked. Fixture records; never copy into site/data/analysis/.",
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600301",
+  "away": "PHI",
+  "home": "HOU",
+  "tipoffAt": "2026-11-29T01:30:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-11-28T22:00:03.010Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phi-vs-hou-0022600301",
+        "observedAt": "2026-11-28T22:00:01.120Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261128&limit=200",
+        "observedAt": "2026-11-28T22:00:02.480Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 16,
+        "losses": 4
+      },
+      "home": {
+        "wins": 14,
+        "losses": 5
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "PHI",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 16,
+          "losses": 4
+        },
+        "home": {
+          "wins": 14,
+          "losses": 5
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "HOU"
+      },
+      "lockedAt": "2026-11-28T22:00:03.010Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phi-vs-hou-0022600301",
+        "observedAt": "2026-11-28T22:00:01.120Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "PHI season record: 16 wins, 4 losses.",
+        "zh": "PHI 本季戰績為 16 勝 4 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "HOU season record: 14 wins, 5 losses.",
+        "zh": "HOU 本季戰績為 14 勝 5 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}
