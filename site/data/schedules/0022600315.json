@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-01T00:30:00Z",
+  "game": {
+    "gameId": "0022600315",
+    "away": "LAL",
+    "home": "HOU",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-01T00:30:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600315-20261130T052332",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/lal-vs-hou-0022600315",
+    "publisher": "NBA",
+    "observedAt": "2026-11-30T05:23:32.636Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "7c9fa9bbef32c848b5b0bc0a477a20a95d8ada8465b00b7f40d3c65e73ca226e",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

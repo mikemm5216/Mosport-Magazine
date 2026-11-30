@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-01T00:00:00Z",
+  "game": {
+    "gameId": "0022600313",
+    "away": "DEN",
+    "home": "DET",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-01T00:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600313-20261130T052331",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/den-vs-det-0022600313",
+    "publisher": "NBA",
+    "observedAt": "2026-11-30T05:23:31.469Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "0ce32de2957dbf3eaa23317303013e5aa8f53bd3c6e9e78541a8393dd8cf0f67",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
