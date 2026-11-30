@@ -14,7 +14,7 @@ test('writes an exclusive private record with a pinned research basis, and refus
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-30T15:20:00.000Z') });
 
-  const { projection } = readGameHandoff('0022600312');
+  const { projection, schedule } = readGameHandoff('0022600312');
   const result = {
     schema: 'mosport-a/world-candidate-result@1', distributionEligibility: 'INTERNAL',
     publiclyEligible: false, publicationEligible: false,
@@ -33,20 +33,52 @@ test('writes an exclusive private record with a pinned research basis, and refus
   const options = { world, output, 'result-digest': resultDigest };
   assert.throws(() => writeReadback({ ...options, 'result-digest': 'b'.repeat(64) }), /Invalid pinned/);
   assert.throws(() => writeReadback({ ...options, output: path.join(__dirname, '../../data/blocked.json') }), /outside the checkout/);
+  assert.throws(() => writeReadback(options), /NBA research file/);
+  const initial = {
+    schema: 'mosport-a/research-pick@1', nbaGameId: result.nbaGameId, espnGameId: result.espnGameId,
+    away: schedule.game.away, home: schedule.game.home, tipoffAt: result.tipoffAt,
+    stage: 'INITIAL', lockedAt: result.inputCutoffAt, dataCutoff: result.inputCutoffAt,
+    personaId: 'season-record', personaVersion: '1', feature: 'SEASON_WIN_RATIO',
+    awayRecord: null, homeRecord: null, pick: null, reason: 'RECORD_MISSING', baselinePick: 'HOME', priorDigest: null
+  };
+  options.initial = path.join(dir, 'initial.json');
+  options['initial-digest'] = sha256(canonical(initial));
+  fs.writeFileSync(options.initial, JSON.stringify(initial));
+  const metric = (id, feature, direction, awayValue, homeValue, pick) => ({
+    id, feature, direction, formulaVersion: 'nba-pregame-compare@1/' + direction,
+    hypothesis: 'Pregame research fixture', awayValue, homeValue, pick
+  });
+  const exploration = {
+    schema: 'mosport-a/exploration@2', nbaGameId: result.nbaGameId, espnGameId: result.espnGameId,
+    tipoffAt: result.tipoffAt, away: initial.away, home: initial.home,
+    initialDigest: options['initial-digest'], filedAt: result.completedAt,
+    source: { url: schedule.source.originalUrl, observedAt: result.inputCutoffAt, sha256: 'd'.repeat(64) },
+    desks: [metric('desk-1', 'chart.assists', 'higher', 13, 12, 'AWAY'),
+      metric('desk-2', 'chart.turnovers', 'lower', 9, 9, null),
+      metric('desk-3', 'chart.pointsSecondChance', 'higher', null, 12, null)]
+  };
+  options.exploration = path.join(dir, 'exploration.json');
+  fs.writeFileSync(options.exploration, JSON.stringify(exploration));
+  options['exploration-digest'] = sha256(canonical(exploration));
+  assert.throws(() => writeReadback({ ...options, 'exploration-digest': 'a'.repeat(64) }), /Invalid pinned NBA exploration/);
   assert.equal(writeReadback(options).state, 'RECORDED');
   const parsed = JSON.parse(fs.readFileSync(output, 'utf8'));
   const { readbackDigest, ...body } = parsed;
   assert.equal(readbackDigest, sha256(canonical(body)));
-  assert.equal(parsed.desks['season-record'].publishedPrediction.agreesWithWorld, null);
-  assert.match(parsed.desks['season-record'].explanation, /higher season win ratio.*no comparable direction/);
-  assert.match(parsed.desks.turnovers.explanation, /Abstain.*turnover evidence/);
-  assert.match(parsed.desks['second-chance'].explanation, /Abstain.*second-chance points evidence/);
-  assert.match(parsed.desks['season-record'].evidence.pregameDigest, /^[a-f0-9]{64}$/);
-  assert.equal(parsed.desks.turnovers.publishedPrediction.stance, 'ABSTAIN');
-  assert.equal(parsed.desks['second-chance'].publishedPrediction.stance, 'ABSTAIN');
+  assert.equal(parsed.schema, 'mosport-b/desk-world-readback@2');
+  assert.equal(parsed.desks['desk-1'].publishedPrediction.pick, schedule.game.away);
+  assert.equal(parsed.desks['desk-1'].publishedPrediction.feature, 'chart.assists');
+  assert.equal(parsed.desks['desk-2'].missingInput, 'TIED_FEATURE');
+  assert.equal(parsed.desks['desk-3'].missingInput, 'MISSING_PREGAME_VALUE');
+  const status = require('node:child_process').execFileSync(process.execPath,
+    [path.join(__dirname, '../../scripts/content-chain-status.js'), '2026-11-30', '--private-readback', output, '--json']);
+  const game = JSON.parse(status).games.find(g => g.nbaGameId === result.nbaGameId);
+  assert.equal(game.researchDesks['desk-1'].independentResearch.feature, 'chart.assists');
+  assert.equal(game.researchDesks['desk-1'].publishedPrediction.state, 'LOCKED');
+  assert.equal(game.researchDesks['desk-3'].publishedPrediction.state, 'ABSTAINED');
   assert.throws(() => writeReadback(options), { code: 'EEXIST' });
   t.mock.timers.setTime(Date.parse('2026-11-30T23:45:00.000Z'));
   const late = path.join(dir, 'late.json');
   assert.equal(writeReadback({ ...options, output: late }).state, 'MATERIALS_ONLY');
-  assert.equal(JSON.parse(fs.readFileSync(late, 'utf8')).desks['season-record'].publishedPrediction, null);
+  assert.equal(JSON.parse(fs.readFileSync(late, 'utf8')).desks['desk-1'].publishedPrediction, null);
 });

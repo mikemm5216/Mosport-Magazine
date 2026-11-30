@@ -6,6 +6,8 @@ const { createHash } = require('node:crypto');
 const { parseArgs } = require('node:util');
 const { canonical, sha256 } = require('../site/js/contracts/contracts.js');
 
+const { deskIds: assignedIds, validateAssignments } = require('./research-desks.js');
+
 const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
 const deskFields = {
   'season-record': 'SEASON_WIN_RATIO', turnovers: 'turnovers', 'second-chance': 'pointsSecondChance'
@@ -73,9 +75,9 @@ function reportPublishedPrediction(record, world, feature, cutoff) {
   return { state, worldResultVersion, worldCompletedAt: world.completedAt, feature, basis, pick, lockedAt, cutoff };
 }
 
-function reportArticles(pregame, entries, world, researchDesks) {
+function reportArticles(pregame, entries, world, researchDesks, articleSlots = slots) {
   const issued = world.state === 'ISSUED';
-  const articles = Object.fromEntries(slots.map((slot, index) => {
+  const articles = Object.fromEntries(articleSlots.map((slot, index) => {
     const article = entries[index];
     const claimsWorld = typeof article?.worldVersion === 'string' && !!article.worldVersion.trim();
     const preparedAt = Date.parse(article?.preparedAt);
@@ -186,14 +188,25 @@ function reportGame(root, date, id, tipoffAt, privateReadback, externalHandoff) 
   const world = privateGame ? reportWorld(privateGame) : storedWorld;
   const editorial = load(root, 'site/data/editorial/' + id + '.json')?.data;
   const editorialPregame = editorial?.nbaGameId === id ? editorial.editorial?.pregame : null;
-  const deskArticles = deskIds.map(desk => editorialPregame?.desks?.find(article => article.id === desk));
-  const independentResearch = reportResearch(root, id, analysis, tipoffAt);
-  const researchDesks = Object.fromEntries(deskIds.map((desk, index) => {
+  const assigned = privateGame?.schema === 'mosport-b/desk-world-readback@2';
+  const ids = assigned ? assignedIds : deskIds;
+  const deskArticles = ids.map(desk => editorialPregame?.desks?.find(article => article.id === desk));
+  const independentResearch = assigned ? {} : reportResearch(root, id, analysis, tipoffAt);
+  const researchDesks = Object.fromEntries(ids.map((desk, index) => {
     const record = privateGame
       ? privateGame.desks[desk]?.publishedPrediction
       : deskArticles[index]?.publishedPrediction;
     const cutoff = privateGame ? new Date(Date.parse(tipoffAt) - 900000).toISOString() : tipoffAt;
-    const prediction = reportPublishedPrediction(record, world, deskFields[desk], cutoff);
+    const evidence = assigned ? privateGame.desks[desk].evidence : null;
+    const feature = assigned ? evidence.feature : deskFields[desk];
+    if (assigned) {
+      const row = privateGame.desks[desk];
+      independentResearch[desk] = researchLock(evidence.formulaVersion, feature, {
+        lockedAt: evidence.researchLockedAt, pick: row.researchPick,
+        abstained: row.researchPick === null, abstainReason: row.missingInput
+      }, cutoff, privateGame.explorationDigest, 'NOT_LOCKED');
+    }
+    const prediction = reportPublishedPrediction(record, world, feature, cutoff);
     if (privateGame && prediction.state === 'LOCKED') {
       if (record.worldResultRef !== 'sha256:' + world.resultVersion ||
           record.worldCompletedAt !== world.completedAt) prediction.state = 'INVALID_WORLD_REF';
@@ -230,7 +243,7 @@ function reportGame(root, date, id, tipoffAt, privateReadback, externalHandoff) 
       packageRevision: metadata(receipt.data.packageRevision)
     } : { evidence: 'TRANSPORT', status: 'NOT_ON_MAIN' },
     world,
-    ...reportArticles(editorialPregame, [editorialPregame?.main, ...deskArticles], world, researchDesks),
+    ...reportArticles(editorialPregame, [editorialPregame?.main, ...deskArticles], world, researchDesks, ['mosport.main', ...ids.map(id => 'desk.' + id)]),
     template: { present: template, origin, counted: false,
       note: template ? 'Research template only' : 'No TEMPLATE_V1 record' },
     researchDesks
@@ -238,8 +251,8 @@ function reportGame(root, date, id, tipoffAt, privateReadback, externalHandoff) 
 }
 
 function markdown(games) {
-  const headers = ['NBA game', 'MEDIA intake', 'A→B transport', 'World', ...slots, 'Article set',
-    'Published together', ...deskIds.map(id => 'Research ' + id), ...deskIds.map(id => 'Published prediction ' + id)];
+  const headers = ['NBA game', 'MEDIA intake', 'A→B transport', 'World', 'MOSPORT main', 'Desk 1 article', 'Desk 2 article', 'Desk 3 article', 'Article set',
+    'Published together', ...assignedIds.map(id => 'Research ' + id), ...assignedIds.map(id => 'Published prediction ' + id)];
   const rows = games.map(game => [
     game.nbaGameId, game.mediaIntake.origin ?? game.mediaIntake.status ?? 'RECORDED',
     game.aHandoff.status ?? 'SAVED', game.world.state, ...Object.values(game.articles),
@@ -271,10 +284,14 @@ function main() {
       privateReadback = JSON.parse(serialized);
       const { readbackDigest, ...body } = privateReadback;
       if (serialized !== canonical(privateReadback) + '\n' || readbackDigest !== sha256(canonical(body)) ||
-          body.schema !== 'mosport-b/desk-world-readback@1' || body.distributionEligibility !== 'INTERNAL' ||
+          !['mosport-b/desk-world-readback@1', 'mosport-b/desk-world-readback@2'].includes(body.schema) || body.distributionEligibility !== 'INTERNAL' ||
           body.publiclyEligible !== false || body.publicationEligible !== false ||
           !/^[a-f0-9]{64}$/.test(body.resultDigest) ||
           body.worldCandidate?.resultVersion !== body.resultDigest) throw new Error();
+      if (body.schema === 'mosport-b/desk-world-readback@2') {
+        if (!/^[a-f0-9]{64}$/.test(body.explorationDigest) || Object.keys(body.desks).length !== 3 ||
+            !validateAssignments(assignedIds.map(id => ({ ...body.desks[id].evidence, id, pick: body.desks[id].researchSide })))) throw new Error();
+      }
     } catch {
       throw new Error('Invalid private desk readback');
     }
