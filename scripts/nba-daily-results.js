@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseArgs } = require('node:util');
-const { NBA: NBA_STANDINGS, FILE: STANDINGS_FILE, validateStandings, refreshStandings, refreshStandingsFromBoxes } = require('./nba-standings.js');
+const { NBA: NBA_STANDINGS, FILE: STANDINGS_FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, checkStandingsBasis } = require('./nba-standings.js');
 
 const root = path.resolve(__dirname, '..');
 let siteRoot = path.join(root, 'site');
@@ -134,6 +134,32 @@ function loadPins() {
   const p = path.join(siteRoot, 'js/data/result-pins.js');
   delete require.cache[require.resolve(p)];
   return require(p);
+}
+
+/* Finals the standings fallback may count (nba-standings.js): each joined to its pinned two-source
+   result, its validated official box and the official season schedule. Regular-season ids listed in
+   the season file only, never the NBA Cup championship (a pending 'Championship' row, id 0062…);
+   status FINAL with distinct scores (a postponed game has no FINAL result); tip-off in the past;
+   both teams' official post-game records present. Anything else is simply not offered, so a final
+   ESPN already counts but this repository cannot back makes the W-L check fail closed. */
+function eligibleFinals(now) {
+  const boxes = readJson('data/nba-game-boxes.json') || {};
+  const season = readJson('data/nba-season-2026-27.json') || { games: [], pending: [] };
+  const listed = new Set([...(season.games || []).map(g => g[0]),
+    ...(season.pending || []).filter(p => p[1] !== 'Championship').map(p => p[0])].filter(id => /^00226\d{5}$/.test(id)));
+  const pins = loadPins();
+  const out = [];
+  for (const [id, box] of Object.entries(boxes)) {
+    if (!box || box.nbaGameId !== id || !listed.has(id) || !Object.hasOwn(pins, id)) continue;
+    const result = readJson('data/results/' + id + '.json'), schedule = readJson('data/schedules/' + id + '.json');
+    if (!result || !schedule || result.status !== 'FINAL' || result.awayScore === result.homeScore) continue;
+    if (C.validateGameResult(result, schedule, pins[id], now).length || C.validateGameBox(box, result, now).length) continue;
+    if (!(Date.parse(schedule.game.tipoff) <= Date.parse(now)) || !box.away.record || !box.home.record) continue;
+    out.push({ id, tipoff: schedule.game.tipoff,
+      away: { team: result.away, score: result.awayScore, record: { wins: box.away.record.wins, losses: box.away.record.losses } },
+      home: { team: result.home, score: result.homeScore, record: { wins: box.home.record.wins, losses: box.home.record.losses } } });
+  }
+  return out;
 }
 
 /* ---------- pregame ---------- */
@@ -786,6 +812,15 @@ async function main() {
     });
     if (report.step === 'results' && res.results.some(id => !analysisFiles[id]))
       throw new Error('PUBLISH_RESULT_WITHOUT_ANALYSIS');
+    // A standings file rebuilt from finals must follow from the base table and the finals staged here.
+    if (report.written.includes(STANDINGS_FILE)) {
+      const staged = JSON.parse(git('show', ':site/' + STANDINGS_FILE));
+      if (staged.basis) {
+        const exists = git('ls-tree', base, '--', 'site/' + STANDINGS_FILE).trim();
+        const now = new Date().toISOString();
+        checkStandingsBasis(staged, exists ? JSON.parse(git('show', base + ':site/' + STANDINGS_FILE)) : null, eligibleFinals(now), teamCodes(), now);
+      }
+    }
     console.log(JSON.stringify({ publishDiffMatchesReport: true, ...res }));
     return;
   }
@@ -839,10 +874,10 @@ async function main() {
     out.standings = await refreshStandings(get, now, teamCodes(), code => ESPN_TO_NBA[code] || code);
     // stats.nba.com does not answer GitHub-hosted runners. Without it, rebuild the official side
     // from the previous official table and the NBA box scores already published (this run's
-    // included), and require ESPN to agree for every team. See nba-standings.js.
+    // included), and require ESPN to agree for every team. See nba-standings.js. L2: Founder decision.
     if (out.standings.reason && /^NBA (?!.*ESPN)/.test(out.standings.reason)) {
-      const fallback = await refreshStandingsFromBoxes(get, now, teamCodes(), code => ESPN_TO_NBA[code] || code,
-        readJson(STANDINGS_FILE), readJson('data/nba-game-boxes.json'));
+      const fallback = await refreshStandingsFromFinals(get, now, teamCodes(), code => ESPN_TO_NBA[code] || code,
+        readJson(STANDINGS_FILE), eligibleFinals(now()));
       out.standings = { ...fallback, primaryReason: out.standings.reason };
     }
     if (values.write) out.written.push(...applyStandings(out.standings, now()));
@@ -869,4 +904,4 @@ if (require.main === module) {
   // One printable-ASCII line only: source text inside an error can never start a runner command (::...).
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + String(err && err.message).replace(/[^\x20-\x7E]/g, '?').replace(/::/g, ': :').slice(0, 500)); process.exitCode = 1; });
 }
-module.exports = { useSiteRoot, pregameDigest, teamCode, ESPN_TO_NBA, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
+module.exports = { eligibleFinals, useSiteRoot, pregameDigest, teamCode, ESPN_TO_NBA, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };

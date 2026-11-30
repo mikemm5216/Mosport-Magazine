@@ -139,64 +139,66 @@ async function refreshStandings(get, now, teams, normalizeTeam, { analysis = fal
 }
 
 /* Fallback when stats.nba.com does not answer (it never answers GitHub-hosted runners:
-   every results run since #57 reported `NBA TIMEOUT`). The official side is rebuilt only from
-   official NBA data this repository already holds: the previous official table, plus each
-   team's post-game record on the NBA box scores published since (nba-game-boxes.json, every
-   one a two-source verified final). ESPN's live table must then agree with it for all 30 teams:
-   wins, losses, streak and games back. Any gap (a final not yet published, a missing record, a
-   non-consecutive record) or any disagreement rejects the whole table, and the previous file
-   stays with its own observedAt, which the reader labels "as of". */
-const SIDES = ['away', 'home'];
-const points = side => Array.isArray(side?.periods) && side.periods.every(nonnegative) ? side.periods.reduce((a, b) => a + b, 0) : null;
+   every results run since #57 reported `NBA TIMEOUT`). L2: Founder decision required.
+
+   The official side is rebuilt only from official data this repository already holds:
+   - conference membership and the starting W-L/streak: the previous official table;
+   - increments: eligible finals, each one joined by the caller (nba-daily-results.js
+     eligibleFinals) to its pinned two-source result, its validated official box and the official
+     season schedule (regular-season id, never the NBA Cup championship, tip-off in the past).
+   Each final either is already inside the previous table for BOTH teams, or advances BOTH teams'
+   official box records by exactly one game, in tip-off order, winner W and loser L by the score.
+   ESPN's live table must then agree for all 30 teams (same conference members, W-L, streak, games
+   back, standings order). A streak the official side cannot establish rejects the table instead of
+   trusting ESPN. Any gap or disagreement rejects the whole table; the previous file stays.
+   Open: inside a group tied on win%, the row order is ESPN's (no official tiebreak source). */
 const streakOf = value => {
   const match = typeof value === 'string' && /^([WL])\s*([1-9]\d*)$/.exec(value);
   return match ? { type: match[1], count: Number(match[2]) } : null;
 };
+const SIDES = ['away', 'home'];
+const REGULAR_SEASON_ID = /^00226\d{5}$/;
+const isRecord = r => r && nonnegative(r.wins) && nonnegative(r.losses);
 
-function officialSince(previous, boxes, teams) {
-  const rows = new Map(CONFERENCES.flatMap(conf => previous.conferences[conf].map(row => [row.team, row])));
-  const games = new Map([...teams].map(team => [team, []]));
-  for (const box of Object.values(boxes || {})) {
-    if (!box || typeof box !== 'object' || !/^\d{10}$/.test(box.nbaGameId || '')) continue;
-    const total = SIDES.map(side => points(box[side]));
-    for (const side of SIDES) {
-      const own = box[side], other = box[side === 'away' ? 'home' : 'away'];
-      if (!own || !teams.has(own.team) || !own.record || !nonnegative(own.record.wins) || !nonnegative(own.record.losses)) continue;
-      const before = rows.get(own.team);
-      if (!before || own.record.wins + own.record.losses <= before.wins + before.losses) continue;
-      const won = total[0] === null || total[1] === null || total[0] === total[1] ? null :
-        (side === 'away' ? total[0] > total[1] : total[1] > total[0]);
-      games.get(own.team).push({ id: box.nbaGameId, record: own.record, won, opponent: other?.team });
-    }
+/** Official W-L and streak after `finals`, starting from the previous official table. */
+function officialAfter(previous, finals, teams) {
+  if (!previous || !previous.conferences) throw new Error('STANDINGS_BASIS_MISSING');
+  const state = new Map();
+  for (const conf of CONFERENCES) for (const row of previous.conferences[conf]) {
+    state.set(row.team, { conf, wins: row.wins, losses: row.losses, streak: row.streak ? { ...row.streak } : null });
   }
-  const official = new Map(), used = new Set();
-  for (const [team, list] of games) {
-    const before = rows.get(team);
-    if (!before) throw new Error('STANDINGS_BASIS_INCOMPLETE');
-    list.sort((a, b) => (a.record.wins + a.record.losses) - (b.record.wins + b.record.losses));
-    let wins = before.wins, losses = before.losses;
-    let streak = before.streak ? { ...before.streak } : null, known = !!before.streak;
-    for (const game of list) {
-      const win = game.record.wins === wins + 1 && game.record.losses === losses;
-      const loss = game.record.wins === wins && game.record.losses === losses + 1;
-      // Consecutive records only, and the record change must agree with the box score.
-      if ((!win && !loss) || game.won !== win) throw new Error('STANDINGS_BASIS_GAP');
-      wins = game.record.wins; losses = game.record.losses;
-      const type = win ? 'W' : 'L';
-      if (streak && streak.type === type) streak.count++;
-      else { if (streak) known = true; streak = { type, count: 1 }; }
-      used.add(game.id);
+  if (state.size !== 30 || ![...teams].every(team => state.has(team))) throw new Error('STANDINGS_BASIS_INCOMPLETE');
+  const seen = new Set(), used = [];
+  const ordered = [...finals].sort((a, b) => Date.parse(a.tipoff) - Date.parse(b.tipoff) || a.id.localeCompare(b.id));
+  for (const game of ordered) {
+    if (!game || !REGULAR_SEASON_ID.test(game.id) || seen.has(game.id) || !Number.isFinite(Date.parse(game.tipoff))) throw new Error('STANDINGS_BASIS_GAME_INVALID');
+    seen.add(game.id);
+    const sides = SIDES.map(side => game[side]);
+    if (!sides.every(t => t && state.has(t.team) && isRecord(t.record) && nonnegative(t.score)) || sides[0].team === sides[1].team ||
+        sides[0].score === sides[1].score) throw new Error('STANDINGS_BASIS_GAME_INVALID');
+    const step = sides.map(t => { const s = state.get(t.team); return t.record.wins + t.record.losses - (s.wins + s.losses); });
+    if (step.every(n => n <= 0)) continue;           // already inside the previous table for both teams
+    if (!step.every(n => n === 1)) throw new Error('STANDINGS_BASIS_GAP');
+    for (const [i, t] of sides.entries()) {
+      const s = state.get(t.team), won = t.score > sides[1 - i].score;
+      if (t.record.wins !== s.wins + (won ? 1 : 0) || t.record.losses !== s.losses + (won ? 0 : 1)) throw new Error('STANDINGS_BASIS_GAP');
+      const type = won ? 'W' : 'L';
+      s.wins = t.record.wins; s.losses = t.record.losses;
+      if (s.streak) s.streak = s.streak.type === type ? { type, count: s.streak.count + 1 } : { type, count: 1 };
+      // Without a previous streak, the streak becomes known only at the first change of result.
+      else if (s.firstType === undefined) s.firstType = type;
+      else if (s.firstType !== type) s.streak = { type, count: 1 };
     }
-    official.set(team, { wins, losses, streak: known ? streak : null });
+    used.push(game.id);
   }
-  return { official, used: [...used].sort() };
+  return { state, used };
 }
 
-function fromOfficialBoxes(espn, previous, boxes, teams, normalizeTeam, now) {
+function fromOfficialFinals(espn, previous, finals, teams, normalizeTeam, now) {
   validateStandings(previous, teams, now);
-  if (!previous.conferences) throw new Error('STANDINGS_BASIS_MISSING');
-  const { official, used } = officialSince(previous, boxes, teams);
+  const { state, used } = officialAfter(previous, finals, teams);
   if (!used.length) throw new Error('STANDINGS_BASIS_UNCHANGED');
+  for (const s of state.values()) if (!s.streak) throw new Error('STANDINGS_STREAK_UNKNOWN');
   const second = JSON.parse(espn.body);
   if (second?.season?.year !== 2027) throw new Error('ESPN_STANDINGS_SEASON_MISMATCH');
   const conferences = {};
@@ -210,26 +212,39 @@ function fromOfficialBoxes(espn, previous, boxes, teams, normalizeTeam, now) {
     }).sort((a, b) => a.seed - b.seed);
     if (rows.length !== 15 || !rows.every((row, i) => row.seed === i + 1 && teams.has(row.team)) ||
         new Set(rows.map(row => row.team)).size !== 15) throw new Error('STANDINGS_INCOMPLETE');
+    // Membership comes from the official table, never from ESPN.
+    if (!rows.every(row => state.get(row.team).conf === name)) throw new Error('STANDINGS_CONFERENCE_MISMATCH');
     const pct = row => row.wins / (row.wins + row.losses || 1);
     const lead = rows[0];
     conferences[name] = rows.map((row, i) => {
-      const truth = official.get(row.team);
-      if (!truth || row.wins !== truth.wins || row.losses !== truth.losses) throw new Error('STANDINGS_RECORD_MISMATCH');
-      if (truth.streak && !isDeepStrictEqual(truth.streak, row.streak)) throw new Error('STANDINGS_STREAK_MISMATCH');
-      // ESPN's order must be a standings order (no projection): win% never rises down the table.
+      const truth = state.get(row.team);
+      if (row.wins !== truth.wins || row.losses !== truth.losses) throw new Error('STANDINGS_RECORD_MISMATCH');
+      if (!isDeepStrictEqual(truth.streak, row.streak)) throw new Error('STANDINGS_STREAK_MISMATCH');
+      // A standings order (no projection): win% never rises down the table.
       if (i > 0 && pct(row) > pct(rows[i - 1])) throw new Error('STANDINGS_ORDER_INVALID');
       const gamesBack = ((lead.wins - row.wins) + (row.losses - lead.losses)) / 2;
-      if (row.gamesBack !== gamesBack || gamesBack < 0) throw new Error('STANDINGS_GAMES_BACK_MISMATCH');
-      const out = { team: row.team, wins: truth.wins, losses: truth.losses, gamesBack };
-      if (truth.streak) out.streak = truth.streak;
-      return out;
+      if (row.gamesBack !== gamesBack) throw new Error('STANDINGS_GAMES_BACK_MISMATCH');
+      return { team: row.team, wins: truth.wins, losses: truth.losses, gamesBack, streak: truth.streak };
     });
   }
-  if (new Set(CONFERENCES.flatMap(c => conferences[c].map(r => r.team))).size !== 30) throw new Error('STANDINGS_INCOMPLETE');
-  return { conferences, basis: { previousObservedAt: previous.observedAt, boxes: used } };
+  return { conferences, basis: { previousObservedAt: previous.observedAt, boxes: used.slice().sort() } };
 }
 
-async function refreshStandingsFromBoxes(get, now, teams, normalizeTeam, previous, boxes) {
+/** Publish-time join: a `basis` file must follow from the base file and the staged eligible finals. */
+function checkStandingsBasis(staged, previous, finals, teams, now) {
+  validateStandings(staged, teams, now);
+  if (!staged.basis) return;
+  if (!previous || staged.basis.previousObservedAt !== previous.observedAt) throw new Error('STANDINGS_BASIS_PREVIOUS_MISMATCH');
+  const { state, used } = officialAfter(previous, finals, teams);
+  if (JSON.stringify(used.slice().sort()) !== JSON.stringify(staged.basis.boxes)) throw new Error('STANDINGS_BASIS_BOXES_MISMATCH');
+  for (const conf of CONFERENCES) for (const row of staged.conferences[conf]) {
+    const truth = state.get(row.team);
+    if (truth.conf !== conf || truth.wins !== row.wins || truth.losses !== row.losses || !isDeepStrictEqual(truth.streak, row.streak || null))
+      throw new Error('STANDINGS_BASIS_ROW_MISMATCH');
+  }
+}
+
+async function refreshStandingsFromFinals(get, now, teams, normalizeTeam, previous, finals) {
   let espn;
   try { espn = await get(ESPN); } catch (error) {
     return { data: { schema: SCHEMA, observedAt: now(), sources: [], conferences: null },
@@ -237,7 +252,7 @@ async function refreshStandingsFromBoxes(get, now, teams, normalizeTeam, previou
   }
   const data = { schema: SCHEMA, observedAt: now(), sources: [{ url: espn.url, observedAt: espn.observedAt }], conferences: null };
   try {
-    const built = fromOfficialBoxes(espn, previous, boxes, teams, normalizeTeam, data.observedAt);
+    const built = fromOfficialFinals(espn, previous, finals, teams, normalizeTeam, data.observedAt);
     data.conferences = built.conferences;
     data.basis = built.basis;
     validateStandings(data, teams, now());
@@ -249,4 +264,4 @@ async function refreshStandingsFromBoxes(get, now, teams, normalizeTeam, previou
   }
 }
 
-module.exports = { NBA, ESPN, FILE, validateStandings, refreshStandings, refreshStandingsFromBoxes, fromOfficialBoxes };
+module.exports = { NBA, ESPN, FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, fromOfficialFinals, checkStandingsBasis, officialAfter };
