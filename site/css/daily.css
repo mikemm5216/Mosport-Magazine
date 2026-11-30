@@ -13,3 +13,9 @@
 .daily .days { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: 0 0 1rem; }
 .daily .days a.is-on { font-weight: 700; }
 .daily .empty { margin: 2rem 0; }
+.daily .daily-settlement { margin-bottom: 1.75rem; }
+.daily .settlement-rule { color: var(--muted, #5b6573); margin: 0 0 .5rem; }
+.daily .settlement-tally { font-weight: 700; margin: 0 0 .65rem; }
+.daily .daily-settlement li { padding: .5rem 0; }
+.daily .settlement-matchup { font-weight: 700; white-space: nowrap; }
+.daily .settlement-result { text-align: end; }

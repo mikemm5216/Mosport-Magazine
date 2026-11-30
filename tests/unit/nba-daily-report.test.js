@@ -122,13 +122,86 @@ test('a MAG-AUTO pin on ET 11-29 produces a fact-only English report', async () 
     assert.match(built.report.copy.instagram, /utm_source=instagram/);
     assert.ok(built.report.copy.threads.length <= 500);
     assert.doesNotMatch(built.report.copy.threads, /win probability|I think|exclusive/i);
+    const dir = path.join(site, 'data/analysis');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, FINAL_GAME[0] + '.json'), JSON.stringify({
+      schema: 'mosport-b/public-analysis@1', nbaGameId: FINAL_GAME[0], away: 'MIA', home: 'CLE',
+      pregame: { researchPrediction: { rule: 'season-record@1', pick: 'MIA', lockedAt: '2026-11-29T13:00:00Z' } },
+      postgame: { predictionCheck: { status: 'HIT', pick: 'MIA', winner: 'MIA' } }
+    }));
+    const settled = await R.buildReport({ date: '2026-11-29', now: NOW });
+    assert.equal(settled.report.settlement.tally.HIT, 1);
+    for (const platform of ['threads', 'instagram', 'x']) {
+      assert.equal(settled.report.copy[platform], built.report.copy[platform]);
+      assert.doesNotMatch(settled.report.copy[platform], /\b(?:HIT|MISS|ABSTAIN|settlement|research prediction)\b/i);
+    }
     const written = await R.writeReport(built.report, { skipCard: true });
     assert.equal(written.wrote, true);
+    assert.equal(R.alreadySame(built.report), true);
+    assert.equal(R.alreadySame(settled.report), false);
     const saved = JSON.parse(fs.readFileSync(path.join(site, 'data/daily/2026-11-29.json'), 'utf8'));
     assert.equal(saved.finals[0].home, 'CLE');
     const idx = JSON.parse(fs.readFileSync(path.join(site, 'data/daily/index.json'), 'utf8'));
     assert.deepEqual(idx.days, ['2026-11-29']);
     assert.equal(idx.latest, '2026-11-29');
+
+    const legacy = { ...saved };
+    delete legacy.settlement;
+    const reportPath = path.join(site, R.reportRel('2026-11-29'));
+    const legacyBytes = JSON.stringify(legacy);
+    fs.writeFileSync(reportPath, legacyBytes);
+    fs.copyFileSync(path.join(root, 'site', R.cardRel('2026-11-29')), path.join(site, R.cardRel('2026-11-29')));
+    assert.equal(R.alreadySame(settled.report), true);
+    const rerun = await R.main(['--date', '2026-11-29', '--now', NOW, '--write']);
+    assert.equal(rerun.summary.reason, 'UNCHANGED');
+    assert.equal(rerun.publish, false);
+    assert.equal(fs.readFileSync(reportPath, 'utf8'), legacyBytes);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
+});
+
+test('settlement copies committed analysis fields, counts outcomes and records missing inputs', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-settlement-'));
+  try {
+    const site = fixtureSite(tmp, []);
+    R.useSiteRoot(site);
+    const dir = path.join(site, 'data/analysis');
+    fs.mkdirSync(dir);
+    const lockedAt = '2026-11-29T13:00:00Z';
+    const fixtures = [
+      ['HIT', 'PHI', 'PHI'],
+      ['MISS', 'MIL', 'PHI'],
+      ['ABSTAIN', null, 'PHI'],
+      ['NO_PREGAME_PREDICTION', null, 'PHI'],
+      ['CHECK_MISSING', 'MIL', null],
+      ['ANALYSIS_MISSING'],
+      ['ANALYSIS_INVALID', 'MIL', 'PHI']
+    ];
+    const finals = fixtures.map(([status, pick, winner], index) => {
+      const game = { nbaGameId: '002269900' + index, away: 'MIL', home: 'PHI' };
+      const prediction = { rule: 'season-record@1', pick, lockedAt, worldProbability: '90%' };
+      if (status === 'ANALYSIS_INVALID') prediction.lockedAt += ' 90％';
+      if (status !== 'ANALYSIS_MISSING') {
+        fs.writeFileSync(path.join(dir, game.nbaGameId + '.json'), JSON.stringify({
+          schema: 'mosport-b/public-analysis@1', ...game,
+          pregame: { researchPrediction: status === 'NO_PREGAME_PREDICTION' ? null : prediction },
+          postgame: { predictionCheck: winner ? { status, pick, winner, baseline: { status: 'HIT' } } : null }
+        }));
+      }
+      return game;
+    });
+    const settlement = R.settlementFor(finals);
+    assert.deepEqual(settlement.tally, { HIT: 1, MISS: 1, ABSTAIN: 1, NO_PREGAME_PREDICTION: 1, MISSING: 3 });
+    assert.deepEqual(settlement.games.map(game => game.status ?? game.missing), fixtures.map(([status]) => status));
+    assert.deepEqual(settlement.games[0], {
+      ...finals[0], rule: 'season-record@1', pick: 'PHI', winner: 'PHI', status: 'HIT', lockedAt
+    });
+    assert.equal(settlement.games[3].rule, null);
+    assert.equal(settlement.games[3].lockedAt, null);
+    assert.equal(settlement.games[4].winner, null);
+    assert.doesNotMatch(JSON.stringify(settlement), /[%％]|probability|baseline/i);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
     R.useSiteRoot(path.join(root, 'site'));

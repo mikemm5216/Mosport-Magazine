@@ -239,6 +239,46 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       await ctx.close();
     }
 
+    // The existing daily fixture is overlaid only in this browser context.
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await ctx.newPage();
+      const report = require('../fixtures/reader-v3/daily.fixture.json');
+      const games = report.finals.map(({ away, home }, index) => index === 0
+        ? { away, home, pick: away, status: 'HIT' }
+        : { away, home, pick: null, status: null, missing: 'CHECK_MISSING' });
+      const tally = { HIT: 1, MISS: 0, ABSTAIN: 0, NO_PREGAME_PREDICTION: 0, MISSING: 1 };
+      let settlement = { games, tally };
+      await page.route('**/data/daily/' + report.leagueDay + '.json', route =>
+        route.fulfill({ json: { ...report, settlement } }));
+      const openDaily = async lang => {
+        await page.goto(fxBase + 'daily.html?date=' + report.leagueDay + '&lang=' + lang);
+        await page.getByRole('heading', { name: 'Official finals', exact: true }).waitFor();
+        return page.locator('.daily-settlement');
+      };
+      let section = await openDaily('en');
+      assert.equal(await section.locator('.settlement-tally').innerText(), '1 hits · 0 misses · 1 unavailable');
+      assert.deepEqual(await section.locator('.settlement-result').allTextContents(),
+        ['Pick MIA · Result Hit', 'Settlement missing']);
+      section = await openDaily('zh');
+      assert.equal(await section.getAttribute('lang'), 'zh-Hant');
+      assert.equal(await section.locator('.settlement-tally').innerText(), '1 命中 · 0 未中 · 1 資料缺漏');
+      assert.deepEqual(await section.locator('.settlement-result').allTextContents(),
+        ['研究預測 MIA · 結果 命中', '缺少結算']);
+      for (const invalid of [
+        undefined, { games: [], tally }, { games: {}, tally }, { games, tally: null },
+        { games, tally: { ...tally, HIT: '<i>1</i>' } },
+        { games: [{ ...games[0], status: '__proto__' }, games[1]], tally },
+        { games: [{ ...games[0], away: '<img src=x>' }, games[1]], tally }
+      ]) {
+        settlement = invalid;
+        section = await openDaily('en');
+        assert.match(await section.innerText(), /Settlement unavailable for this report/);
+        assert.equal(await section.locator('li, i, img').count(), 0);
+      }
+      await ctx.close();
+    }
+
     // Standings arriving late replace only the rail and cover lines; focus stays put.
     {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
