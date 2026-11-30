@@ -49,9 +49,10 @@ time. Fields that are missing stay missing and their element is not rendered.
 
 ## 5. Acceptance (for the implementation tasks, not this document)
 
-1. No zoom toolbar at any width; 1440, 1280 and 390 px render without
-   horizontal page scroll and without scaling the page.
-2. Body copy stays at least 14 px at every width.
+1. No zoom toolbar at any width; no horizontal page scroll at 390–2560 px.
+   At 1024 px and wider the page scales with the window from the 1440 px
+   composition (V3-01); below 1024 px it reflows without scaling.
+2. Body copy stays at least 14 px as seen at every width.
 3. Every number on screen traces to MOSPORT-A data with source and time; no
    DEMO content in production mode.
 4. No per-player stat line, no win percentage (V3-05, V3-06).
