@@ -36,7 +36,7 @@ const ALLOW = [
   'js/pages/home.js', 'js/pages/schedule.js', 'js/pages/match.js', 'js/pages/review.js', 'js/pages/reader-v3.js', 'js/pages/daily.js',
   'js/data/result-pins.js', 'js/data/pipeline.js', 'js/data/pregame-edition.js', 'js/data/public-analysis.js',
   'js/pages/analysis-view.js', 'css/analysis.css',
-  'js/data/research-display.js', 'js/pages/research-board.js', 'css/research-board.css',
+  'js/data/research-display.js', 'js/pages/research-icons.js', 'js/pages/research-board.js', 'css/research-board.css',
   'js/data/providers.js', 'js/app.js', STANDINGS_FILE,
   `data/schedules/${GAME_ID}.json`, `data/results/${GAME_ID}.json`
 ];
@@ -49,9 +49,16 @@ const read = rel => {
   if (!fs.statSync(p).isFile() || fs.lstatSync(p).isSymbolicLink()) throw Error('NOT_REGULAR_SOURCE: '+rel);
   return fs.readFileSync(p);
 };
+/* Founder decision 2026-12-01 (Michael Mo, 「像素人物要進…改規則」): a MOSPORT-owned original character may show a
+   person. It must be a non-art slot, kind mosport-character, OWNED, with a recorded approval; athletes, real people
+   and artwork slots stay refused. */
+function ownCharacter(v, art) {
+  return !art && !!v.content && Array.isArray(v.content.kinds) && v.content.kinds.includes('mosport-character') &&
+    !v.content.kinds.includes('athlete') && v.rights && v.rights.status === 'OWNED' && !!(v.provenance && v.provenance.approvedBy);
+}
 function approved(v, art) {
   return !!v && v.status === 'ACTIVE' && APPROVED_RIGHTS.has(v.rights && v.rights.status) &&
-    !(v.content && (v.content.containsPerson || (art && (v.content.containsLogo || v.content.containsText))));
+    !(v.content && ((v.content.containsPerson && !ownCharacter(v, art)) || (art && (v.content.containsLogo || v.content.containsText))));
 }
 function cleanSlot(slot, art, assets) {
   const selected = (slot.versions || []).find(v => v.id === slot.activeVersion && approved(v, art));
@@ -221,7 +228,7 @@ function cleanRegistry(reg, publication) {
   stripPrivateSourceLinks(cleaned);
   const files = [...assets].sort();
   for (const rel of files) {
-    if (!/^assets\/(art|brand)\/[a-zA-Z0-9._-]+\.(webp|png|svg)$/.test(rel))
+    if (!/^assets\/(art|brand|characters)\/[a-zA-Z0-9._-]+\.(webp|png|svg)$/.test(rel))
       throw Error('ASSET_NOT_ALLOWLISTED: '+rel);
     read(rel); // fail before writing any stage file if a selected asset is absent
   }

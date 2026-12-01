@@ -124,12 +124,27 @@
     text() { this.dataset.fallback = 'text'; this.innerHTML = '<span class="mo-brand-fb" role="img" aria-label="MOSPORT">M</span>'; }
   }
 
+  /* ---------- MOSPORT original character (registry logos: character-<name>) ---------- */
+  class MoCharacter extends HTMLElement {
+    connectedCallback() { this.render(); }
+    render() {
+      var id = 'character-' + (this.getAttribute('name') || '');
+      var res = /^character-[a-z]+$/.test(id) ? R().resolveLogo(REG(), id, opts()) : { state: 'fallback', reason: 'UNKNOWN' };
+      tag(this, id, res);
+      if (res.state !== 'art') { this.innerHTML = ''; return; }
+      this.innerHTML = '<img src="' + esc(res.src) + '" alt="">';
+      var self = this;
+      this.querySelector('img').addEventListener('error', function () { self.dataset.state = 'fallback'; self.dataset.reason = 'LOAD_ERROR'; self.innerHTML = ''; }, { once: true });
+    }
+  }
+
   customElements.define('mo-art', MoArt);
+  customElements.define('mo-character', MoCharacter);
   customElements.define('mo-team-logo', MoTeamLogo);
   customElements.define('mo-brand-logo', MoBrandLogo);
 
   window.MOSPORT_REFRESH_SLOTS = function (root) {
-    (root || document).querySelectorAll('mo-art,mo-team-logo,mo-brand-logo').forEach(function (el) { el.render(); });
+    (root || document).querySelectorAll('mo-art,mo-team-logo,mo-brand-logo,mo-character').forEach(function (el) { el.render(); });
   };
   if (/[?&]slots=1\b/.test(location.search)) document.documentElement.classList.add('show-slots');
 })();

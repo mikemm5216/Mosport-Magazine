@@ -1430,6 +1430,222 @@ window.MOSPORT_ASSET_REGISTRY = {
           }
         }
       ]
+    },
+    "character-reporter": {
+      "label": "MOSPORT original pixel character: Courtside reporter (glasses, press pass, microphone)",
+      "placement": "pregame research board: channel standing and row byline",
+      "deliver": {
+        "width": 220,
+        "height": 200,
+        "formats": [
+          "svg"
+        ],
+        "expectedFile": "assets/characters/reporter.svg"
+      },
+      "fit": "contain",
+      "fallback": {
+        "kind": "text",
+        "value": ""
+      },
+      "activeVersion": "pixel-v3",
+      "versions": [
+        {
+          "id": "pixel-v3",
+          "status": "ACTIVE",
+          "file": "assets/characters/reporter.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "267eeabe046de76b2982c705379c7a33881a705d63c640687c5df6d3b3703a08",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
+            "generator": "Claude (pixel grid drawn in code)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T15:25:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T15:20:00+08:00"
+          }
+        }
+      ]
+    },
+    "character-fan": {
+      "label": "MOSPORT original pixel character: Die-hard fan (headband, scarf, foam hand)",
+      "placement": "pregame research board: channel standing and row byline",
+      "deliver": {
+        "width": 220,
+        "height": 200,
+        "formats": [
+          "svg"
+        ],
+        "expectedFile": "assets/characters/fan.svg"
+      },
+      "fit": "contain",
+      "fallback": {
+        "kind": "text",
+        "value": ""
+      },
+      "activeVersion": "pixel-v3",
+      "versions": [
+        {
+          "id": "pixel-v3",
+          "status": "ACTIVE",
+          "file": "assets/characters/fan.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "5bb4cd0082f1ae455d6ea18b5b66f423b82ab4a00d61089eee4850db66803466",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
+            "generator": "Claude (pixel grid drawn in code)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T15:25:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T15:20:00+08:00"
+          }
+        }
+      ]
+    },
+    "character-streetballer": {
+      "label": "MOSPORT original pixel character: Streetball passer-by (tank top, cap, spinning ball)",
+      "placement": "pregame research board: channel standing and row byline",
+      "deliver": {
+        "width": 220,
+        "height": 200,
+        "formats": [
+          "svg"
+        ],
+        "expectedFile": "assets/characters/streetballer.svg"
+      },
+      "fit": "contain",
+      "fallback": {
+        "kind": "text",
+        "value": ""
+      },
+      "activeVersion": "pixel-v3",
+      "versions": [
+        {
+          "id": "pixel-v3",
+          "status": "ACTIVE",
+          "file": "assets/characters/streetballer.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "655aa8cc4797b3316d023bd1efebaa0dcac6ef3f7998cb74647c7c1e908fdb9e",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
+            "generator": "Claude (pixel grid drawn in code)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T15:25:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T15:20:00+08:00"
+          }
+        }
+      ]
+    },
+    "character-anchor": {
+      "label": "MOSPORT original pixel character: Mosport anchor (headset)",
+      "placement": "pregame research board: channel standing and row byline",
+      "deliver": {
+        "width": 220,
+        "height": 200,
+        "formats": [
+          "svg"
+        ],
+        "expectedFile": "assets/characters/anchor.svg"
+      },
+      "fit": "contain",
+      "fallback": {
+        "kind": "text",
+        "value": ""
+      },
+      "activeVersion": "pixel-v3",
+      "versions": [
+        {
+          "id": "pixel-v3",
+          "status": "ACTIVE",
+          "file": "assets/characters/anchor.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "12c3d15eab2a8cf5bcab07e44005b8e6ef28b53515d93c6ecf512c8991d89997",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
+            "generator": "Claude (pixel grid drawn in code)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T15:25:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T15:20:00+08:00"
+          }
+        }
+      ]
     }
   },
   "teamLogos": {

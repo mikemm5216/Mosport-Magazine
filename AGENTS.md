@@ -25,6 +25,11 @@ media/editorial workflow. It is a separate product line from MOSPORT-A
 5. **No athlete likeness.** No player photos, portraits, silhouettes or
    recognisable star imitations. Team logos only through `<mo-team-logo>` with a
    provenance record; production shows only rights-cleared files.
+   MOSPORT-owned original characters are a separate, permitted asset class
+   (Founder decision 2026-12-01): fictional, not modelled on any real person or
+   athlete, registered under `logos` as `character-<name>` with kind
+   `mosport-character`, `OWNED` rights and a recorded approval, and shown only
+   through `<mo-character>`. Artwork slots still never contain a person.
 6. **No unapproved paid services.** New metered API, MCP, search, CI or deployment
    commitments require an explicit Founder L2 decision; a task ALLOW is not a
    budget or deployment authorisation.

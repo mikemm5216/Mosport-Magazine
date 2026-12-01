@@ -134,11 +134,11 @@ test('board: rows follow the feature id, a feature without an approved card is o
   for (const lang of ['zh', 'en']) {
     const { B, c } = board(lang);
     const raw = sample();
-    raw.desks[2] = { ...raw.desks[1], seat: 3, featureId: 'chart.assists', awayValue: 25.1, homeValue: 27.3, direction: 'higher', formulaVersion: 'nba-pregame-compare@1/higher', pick: 'HOME' };
+    raw.desks[2] = { ...raw.desks[1], seat: 3, featureId: 'chart.threePointersMade', awayValue: 25.1, homeValue: 27.3, direction: 'higher', formulaVersion: 'nba-pregame-compare@1/higher', pick: 'HOME' };
     const v = RD.view(raw, RD.digest(raw), { now: NOW });
     const plan = B.plan(v);
     assert.deepEqual(plan.rows.map(r => r.featureId), ['SEASON_WIN_RATIO', 'chart.turnovers']);
-    assert.deepEqual(plan.omitted, [{ featureId: 'chart.assists', reason: 'NO_APPROVED_CARD' }]);
+    assert.deepEqual(plan.omitted, [{ featureId: 'chart.threePointersMade', reason: 'NO_APPROVED_CARD' }]);
     const html = B.render(c, v);
     assert.equal((html.match(/class="rb-row/g) || []).length, 2);
     assert.ok(!FORBIDDEN.test(html.replace(/<[^>]+>/g, ' ')), lang);
@@ -156,7 +156,7 @@ test('board: the official line appears only with A’s official block, and nothi
   raw.mosport = { pick: 'HOME', featureId: 'chart.turnovers', awayValue: 13.4, homeValue: 16.9, unit: 'per-game', displayPrecision: 1, sources: src() };
   const html = B.render(c, RD.view(raw, RD.digest(raw), { now: NOW }));
   assert.ok(html.includes('Mosport 選騎士。') && html.includes('rb-who-official'));
-  const unknown = sample(); unknown.desks = [{ ...unknown.desks[1], featureId: 'chart.assists' }];
+  const unknown = sample(); unknown.desks = [{ ...unknown.desks[1], featureId: 'chart.threePointersMade' }];
   assert.equal(B.render(c, RD.view(unknown, RD.digest(unknown), { now: NOW })), '');
   assert.equal(B.render(c, null), '');
 });
@@ -166,4 +166,35 @@ test('board: the visitor switches to its secondary colour when both primaries re
   const t = code => globalThis.MOSPORT_TEAMS.get(code).colors;
   assert.deepEqual(B.palette('IND', 'CLE'), { home: t('CLE')[0], away: t('IND')[0] });
   assert.deepEqual(B.palette('WAS', 'WAS'), { home: t('WAS')[0], away: t('WAS')[1] });
+});
+
+test('characters: only an owned, approved MOSPORT original character may show a person; art slots and athletes stay refused', () => {
+  const { cleanRegistry } = require('../../scripts/build-public-release.js');
+  const reg = JSON.parse(fs.readFileSync(path.join(SITE, 'data/asset-registry.json'), 'utf8'));
+  const publication = JSON.parse(fs.readFileSync(path.join(SITE, 'data/team-logo-publication.json'), 'utf8'));
+  const ids = ['reporter', 'fan', 'streetballer', 'anchor'].map(n => 'character-' + n);
+  const ok = cleanRegistry(reg, publication);
+  for (const id of ids) assert.equal(ok.cleaned.logos[id].versions.length, 1, id);
+  assert.ok(ids.every(id => ok.files.includes(reg.logos[id].versions[0].file)));
+  const kept = mutate => { const r = JSON.parse(JSON.stringify(reg)); mutate(r.logos['character-fan'].versions[0]); return cleanRegistry(r, publication).cleaned.logos['character-fan'].versions.length; };
+  assert.equal(kept(v => { v.provenance.approvedBy = null; }), 0);
+  assert.equal(kept(v => { v.rights.status = 'UNVERIFIED'; }), 0);
+  assert.equal(kept(v => { v.content.kinds = ['brand-mark']; }), 0);
+  assert.equal(kept(v => { v.content.kinds.push('athlete'); }), 0);
+  const art = JSON.parse(JSON.stringify(reg)), slot = Object.keys(art.slots)[0];
+  art.slots[slot].versions = [{ ...reg.logos['character-fan'].versions[0], id: 'x' }]; art.slots[slot].activeVersion = 'x';
+  assert.equal(cleanRegistry(art, publication).cleaned.slots[slot].versions.length, 0);
+});
+
+test('board: every feature and channel points at an icon that exists; channels stand once per side', () => {
+  const { B, c } = board('zh');
+  const I = require('../../site/js/pages/research-icons.js');
+  for (const f of Object.values(B.FEATURES)) assert.ok(I.has(f.icon) && B.CHANNELS[f.channel], f.icon);
+  for (const ch of Object.values(B.CHANNELS)) assert.ok(I.has(ch.icon));
+  const raw = sample();
+  raw.desks[2] = { ...raw.desks[1], seat: 3, featureId: 'chart.steals', awayValue: 8.1, homeValue: 7.2, direction: 'higher', formulaVersion: 'nba-pregame-compare@1/higher', pick: 'AWAY' };
+  const html = B.render(c, RD.view(raw, RD.digest(raw), { now: NOW }));
+  assert.equal((html.match(/class="rb-row/g) || []).length, 3);
+  assert.equal((html.match(/<b class="rb-who/g) || []).length, 2, 'the ball channel stands once although it has two rows');
+  assert.ok(html.includes('<mo-character name="reporter">') && html.includes('<mo-character name="fan">'));
 });
