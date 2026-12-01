@@ -125,3 +125,5 @@ html[data-fit] .pa-dl {grid-template-columns:repeat(auto-fit,minmax(min(100%,cal
 .rv-check {font-size:calc(14px * var(--fit-up,1));color:var(--ink2)}
 .rv-go {font-weight:650;color:var(--blue)}
 html[data-fit] .rv-list {grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(280px * var(--fit-k,1))),1fr))}
+
+.pa-emoji {font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;font-style:normal}

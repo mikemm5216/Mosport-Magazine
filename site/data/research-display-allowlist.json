@@ -1,0 +1,5 @@
+{
+  "schema": "mosport-b/research-display-allowlist@1",
+  "note": "The only place a research-display file from A (data/a-handoff/<ET date>/<nbaGameId>/research-display.json) can be made public. One entry per game: the canonical sha256 taken from A's separately reviewed delivery record, A's commit, and the review reference. A hash carried in the handoff directory itself is not a qualification.",
+  "entries": []
+}

@@ -179,3 +179,33 @@ LaLiga 20, Serie A 20, Bundesliga 18, Ligue 1 18, Primeira Liga 18, Eredivisie 1
 These cover 132 unique clubs, plus 5 retained historical clubs outside the seven
 snapshots. The UI league selector uses the stored team-id membership lists, not
 old EPL/UCL folder names. No UEFA participation is inferred from these lists.
+
+## MOSPORT original characters
+
+Founder decision, 2026-12-01 (Michael Mo): MOSPORT's own pixel characters may be
+registered and shown, and may also appear inside artwork (cover, hero, cards).
+This is the one exception to the art rules above: an art version may contain a
+person only when it is such a character (kind `mosport-character`, `OWNED`,
+approved). Players, real people, silhouettes, star imitations, logos and text
+inside artwork are still refused.
+
+A character is a `logos` entry named `character-<name>`:
+
+- file under `site/assets/characters/`, SVG, 22 × 20 pixel grid (delivered 220 × 200);
+- `content.kinds` includes `mosport-character`, never `athlete`; `containsPerson: true`,
+  no text and no logo inside the image;
+- `rights.status` is `OWNED`, and `provenance.approvedBy` names the approver;
+- fictional and original: not modelled on any real person, player or star.
+
+The public build keeps a person-bearing version only when all of the above hold
+(`ownCharacter` in `scripts/build-public-release.js` and `site/js/assets/registry.js`). Pages show a character only
+through `<mo-character name="…">`, which renders nothing when the registry does not
+resolve it.
+
+Current set (v3, sports edition): `reporter`, `fan`, `streetballer`, `anchor`.
+
+## Research icons
+
+The 12 × 12 pixel icons on the pregame research board (`site/js/pages/research-icons.js`)
+are drawn in code as coloured runs, like the existing inline card icons. They carry
+no text, logo or person and have no file, so they are not registry slots.

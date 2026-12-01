@@ -66,6 +66,12 @@ test('M6 production build publishes only allowlisted files, exact source and tru
   // sourceUrl contains founder-linked Drive provenance; never include in public output.
   assert.doesNotMatch(JSON.stringify(registry), /"sourceUrl"\s*:/);
   assert.doesNotMatch(fs.readFileSync(path.join(dest,'data/asset-registry.js'),'utf8'), /"sourceUrl"\s*:/);
+  // Same closed check as verify-public-vercel.yml: the identifier sourceUrl and Google Drive/Docs
+  // hosts must not appear anywhere in the public artifact.
+  const privateLink = /sourceUrl|(drive|docs)\.google\.com/;
+  for (const file of shipped) {
+    assert.doesNotMatch(fs.readFileSync(path.join(dest, file)).toString('latin1'), privateLink, 'UNSAFE_PRIVATE_SOURCE_LINK in ' + file);
+  }
 
   for(const group of [registry.slots, registry.logos])for(const slot of Object.values(group)) {
     assert.ok(slot.versions.length<=1);

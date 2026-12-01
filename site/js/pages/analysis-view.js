@@ -272,7 +272,28 @@
       }, function () {});
     return null;
   }
+  /* A's locked research rows for one game (js/data/research-display.js): fetched only when the build listed
+     a digest, and shown only when the file still matches it. The board itself is js/pages/research-board.js. */
+  var rbCache = {};
+  function loadResearch(id, onDone) {
+    var f = flags(id), R = root.MOSPORT_RESEARCH_DISPLAY;
+    if (!f || !f.research || !R || typeof fetch !== 'function') return null;
+    if (rbCache[id]) return rbCache[id].view;
+    rbCache[id] = { view: null };
+    fetch('data/research/' + id + '.json', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (raw) {
+        // researchPreview is set only by the local preview build (A's PREVIEW_ONLY state); the public build never sets it.
+        var view = raw && raw.nbaGameId === id && R.view(raw, f.research, { now: new Date().toISOString(), preview: f.researchPreview === true });
+        if (view) { rbCache[id].view = view; onDone(); }
+      }, function () {});
+    return null;
+  }
   var DESK = { 'season-record': ['Record Desk', '戰績觀察室'], turnovers: ['Turnover Desk', '球權保管室'], 'second-chance': ['Second-Chance Desk', '二波編輯台'] };
+  /* System emoji in front of each column's kicker (Founder, 2026-12-01: emoji in the articles, own-drawn icons on
+     the board). Decorative and outside the approved text, whose digests are unchanged. */
+  var ED_EMOJI = { main: '\uD83C\uDFC0', 'season-record': '\uD83D\uDCCA', turnovers: '\u274C', 'second-chance': '\uD83D\uDD01' };
+  function emoji(key) { return '<span class="pa-emoji" aria-hidden="true">' + ED_EMOJI[key] + '</span> '; }
   function edArticle(c, a, opts) {
     var copy = a[c.lang === 'zh' ? 'zh' : 'en'];
     return '<article class="pa-card pa-ed' + (opts.desk ? ' pa-ed-desk' : '') + '" id="' + opts.id + '"><p class="pa-kicker">' + opts.kicker + '</p>' +
@@ -288,19 +309,19 @@
       '本場 MOSPORT 原稿，經 Founder 核准（' + date + '）原文公開。') + '</p>';
   }
   function deskKicker(c, id, post) {
-    return tr(c, 'MOSPORT Research Column · ' + DESK[id][0] + (post ? ' · Postgame review' : ''), 'MOSPORT 研究專欄 · ' + DESK[id][1] + (post ? ' · 賽後檢討' : ''));
+    return emoji(id) + tr(c, 'MOSPORT Research Column · ' + DESK[id][0] + (post ? ' · Postgame review' : ''), 'MOSPORT 研究專欄 · ' + DESK[id][1] + (post ? ' · 賽後檢討' : ''));
   }
   function editorialPregame(c, ed) {
     if (!ed || !ed.pregame) return '';
     return '<section class="pa-ed-group" id="editorial-pregame" aria-label="' + tr(c, 'Pregame columns', '賽前專欄') + '">' +
-      edArticle(c, ed.pregame.main, { id: 'pregame-column', kicker: tr(c, 'MOSPORT Pregame Column', 'MOSPORT 賽前專欄') }) +
+      edArticle(c, ed.pregame.main, { id: 'pregame-column', kicker: emoji('main') + tr(c, 'MOSPORT Pregame Column', 'MOSPORT 賽前專欄') }) +
       ed.pregame.desks.map(function (d) { return edArticle(c, d, { id: 'desk-' + d.id, desk: true, kicker: deskKicker(c, d.id, false) }); }).join('') +
       edNote(c, ed.approvalAt) + '</section>';
   }
   function editorialPostgame(c, ed) {
     if (!ed || !ed.postgame) return '';
     return '<section class="pa-ed-group" id="editorial-postgame" aria-label="' + tr(c, 'Postgame reviews', '賽後檢討') + '">' +
-      edArticle(c, ed.postgame.overall, { id: 'postgame-review', dek: true, kicker: tr(c, 'MOSPORT Postgame Review', 'MOSPORT 賽後總評') }) +
+      edArticle(c, ed.postgame.overall, { id: 'postgame-review', dek: true, kicker: emoji('main') + tr(c, 'MOSPORT Postgame Review', 'MOSPORT 賽後總評') }) +
       ed.postgame.desks.map(function (d) { return edArticle(c, d, { id: 'desk-review-' + d.id, desk: true, dek: true, kicker: deskKicker(c, d.id, true) }); }).join('') +
       edNote(c, ed.approvalAt) + '</section>';
   }
@@ -344,5 +365,5 @@
 
   root.MOSPORT_ANALYSIS_VIEW = { reviewList: reviewList, loadState: loadState, mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
     postgameEntry: postgameEntry, postgameReview: postgameReview, listCard: listCard, cardIcon: cardIcon, load: load, flags: flags,
-    loadEditorial: loadEditorial, editorialPregame: editorialPregame, editorialPostgame: editorialPostgame };
+    loadEditorial: loadEditorial, loadResearch: loadResearch, editorialPregame: editorialPregame, editorialPostgame: editorialPostgame };
 })(typeof window !== 'undefined' ? window : globalThis);

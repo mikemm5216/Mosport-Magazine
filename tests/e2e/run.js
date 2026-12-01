@@ -143,7 +143,10 @@ const visibleText = (page, sel) => page.evaluate((s) => [...document.querySelect
       const vs = [];
       const add = (s) => (s.versions || []).forEach((v) => vs.push(v));
       Object.values(G.slots).forEach(add); Object.values(G.logos).forEach(add); Object.values(G.teamLogos.entries || {}).forEach(add);
-      const ok = vs.filter((v) => !v.content.containsPerson && (v.content.kinds || []).indexOf('athlete') === -1);
+      // Founder decision 2026-12-01: an owned, approved MOSPORT original character may show a person. Every other
+      // person and every athlete still fails this check.
+      const character = (v) => (v.content.kinds || []).indexOf('mosport-character') !== -1 && v.rights && v.rights.status === 'OWNED' && !!(v.provenance && v.provenance.approvedBy);
+      const ok = vs.filter((v) => (!v.content.containsPerson || character(v)) && (v.content.kinds || []).indexOf('athlete') === -1);
       const allowed = new Set([].concat(...ok.map((v) => [v.file, v.darkFile].filter(Boolean))).map((f) => new URL(f, location.href).href));
       const imgs = [...document.images].map((i) => i.src);
       return { imgs, bad: imgs.filter((x) => !allowed.has(x) || !x.startsWith('file:')), athlete: vs.length - ok.length };
