@@ -6,15 +6,24 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { canonical, sha256 } = require('../../site/js/contracts/contracts.js');
-const { readGameHandoff } = require('../../scripts/a-handoff-readback.js');
 const { writeReadback } = require('../../scripts/desk-world-readback.js');
+const schedule = require('../fixtures/a-handoff/schedule-0022600312.json');
+const research = require('../fixtures/a-handoff/research-0022600312.json');
+const projection = require('../fixtures/a-handoff/projection-0022600312.json');
 
 test('writes an exclusive private record with a pinned research basis, and refuses invalid pins and paths', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-world-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-30T15:20:00.000Z') });
 
-  const { projection, schedule } = readGameHandoff('0022600312');
+  /* Isolate writeReadback from live site/data. The daily verify writes an
+     official 0312 final, and this test's mocked clock is before tipoff, so
+     result chronology would fail against the live tree. */
+  const dataDir = path.join(dir, 'site-data');
+  fs.mkdirSync(path.join(dataDir, 'schedules'), { recursive: true });
+  fs.mkdirSync(path.join(dataDir, 'analysis'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'schedules', '0022600312.json'), JSON.stringify(schedule));
+  fs.writeFileSync(path.join(dataDir, 'analysis', '0022600312.json'), JSON.stringify(research));
   const result = {
     schema: 'mosport-a/world-candidate-result@1', distributionEligibility: 'INTERNAL',
     publiclyEligible: false, publicationEligible: false,
@@ -30,7 +39,7 @@ test('writes an exclusive private record with a pinned research basis, and refus
   const world = path.join(dir, 'world.json');
   const output = path.join(dir, 'desks.json');
   fs.writeFileSync(world, canonical({ ...result, resultDigest }) + '\n');
-  const options = { world, output, 'result-digest': resultDigest };
+  const options = { world, output, 'result-digest': resultDigest, 'data-dir': dataDir };
   assert.throws(() => writeReadback({ ...options, 'result-digest': 'b'.repeat(64) }), /Invalid pinned/);
   assert.throws(() => writeReadback({ ...options, output: path.join(__dirname, '../../data/blocked.json') }), /outside the checkout/);
   assert.throws(() => writeReadback(options), /NBA research file/);

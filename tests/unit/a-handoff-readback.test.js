@@ -5,8 +5,10 @@ const assert = require('node:assert/strict');
 const { readback } = require('../../scripts/a-handoff-readback.js');
 const { canonical, sha256 } = require('../../site/js/contracts/contracts.js');
 const fixture = require('../fixtures/a-handoff/synthetic.json');
-const schedule = require('../../site/data/schedules/0022600312.json');
-const research = require('../../site/data/analysis/0022600312.json');
+/* Frozen pregame copies. The daily verify writes live 0312 results and a postgame
+   append, then runs this suite; these tests must not read site/data for 0312. */
+const schedule = require('../fixtures/a-handoff/schedule-0022600312.json');
+const research = require('../fixtures/a-handoff/research-0022600312.json');
 
 function run(mutate = () => {}, rehash = true) {
   const data = structuredClone({ ...fixture, schedule, research, id: schedule.game.gameId });

@@ -95,7 +95,7 @@ function writeReadback(values) {
       projection: { espnGameId: world.espnGameId, tipoffAt: g.tipoff, home: g.home, away: g.away }
     };
   } else {
-    binding = readGameHandoff(world.nbaGameId, values['handoff-dir']);
+    binding = readGameHandoff(world.nbaGameId, values['handoff-dir'], values['data-dir']);
   }
   const { report, projection, schedule } = binding;
   const tip = parseInstant(world.tipoffAt);
@@ -164,7 +164,7 @@ module.exports = { writeReadback };
 
 if (require.main === module) {
   try {
-    const optionNames = ['world', 'result-digest', 'output', 'initial', 'initial-digest', 'exploration', 'exploration-digest', 'handoff-dir'];
+    const optionNames = ['world', 'result-digest', 'output', 'initial', 'initial-digest', 'exploration', 'exploration-digest', 'handoff-dir', 'data-dir'];
     const options = Object.fromEntries(optionNames.map(name => [name, { type: 'string' }]));
     const { values } = parseArgs({ options });
     console.log(JSON.stringify(writeReadback(values)));
