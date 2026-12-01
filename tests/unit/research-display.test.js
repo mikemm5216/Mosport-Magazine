@@ -248,7 +248,7 @@ test('characters: only an owned, approved MOSPORT original character may show a 
   const { cleanRegistry } = require('../../scripts/build-public-release.js');
   const reg = JSON.parse(fs.readFileSync(path.join(SITE, 'data/asset-registry.json'), 'utf8'));
   const publication = JSON.parse(fs.readFileSync(path.join(SITE, 'data/team-logo-publication.json'), 'utf8'));
-  const ids = ['reporter', 'fan', 'streetballer', 'anchor'].map(n => 'character-' + n);
+  const ids = ['reporter', 'fan', 'streetballer', 'anchor', 'offense', 'defense'].map(n => 'character-' + n);
   const ok = cleanRegistry(reg, publication);
   for (const id of ids) assert.equal(ok.cleaned.logos[id].versions.length, 1, id);
   assert.ok(ids.every(id => ok.files.includes(reg.logos[id].versions[0].file)));
@@ -280,7 +280,7 @@ test('board: every feature and channel points at an icon that exists; the record
   const raw = sample();
   const html = B.render(c, RD.view(raw, RD.digest(raw), { now: NOW }));
   assert.equal((html.match(/<b class="rb-who/g) || []).length, 1);
-  assert.ok(html.includes('<mo-character name="reporter">'));
+  assert.ok(/<mo-character name="reporter" jersey="#[0-9A-F]{6}" trim="#[0-9A-F]{6}">/i.test(html));
 });
 
 test('preview build: refused on Vercel or CI, so a PREVIEW_ONLY file cannot reach a deployment', () => {
@@ -293,4 +293,35 @@ test('preview build: refused on Vercel or CI, so a PREVIEW_ONLY file cannot reac
     finally { if (before === undefined) delete process.env[key]; else process.env[key] = before; }
   }
   assert.ok(!fs.existsSync(out));
+});
+
+test('characters v5: the recolourable data draws exactly the registered file in MOSPORT colours, and recolours only jersey and trim', () => {
+  const CH = require('../../site/js/pages/mosport-characters.js');
+  const reg = JSON.parse(fs.readFileSync(path.join(SITE, 'data/asset-registry.json'), 'utf8'));
+  const rects = s => s.match(/<rect [^>]+\/>/g);
+  assert.deepEqual(CH.names.sort(), ['anchor', 'defense', 'fan', 'offense', 'reporter', 'streetballer']);
+  for (const name of CH.names) {
+    const entry = reg.logos['character-' + name];
+    assert.equal(entry.activeVersion, CH.VERSION, name);
+    const file = fs.readFileSync(path.join(SITE, entry.versions[0].file), 'utf8');
+    assert.deepEqual(rects(CH.svg(name, '#0B1A3D', '#F28A2E')), rects(file), name + ' data equals the registered file');
+    const team = rects(CH.svg(name, '#860038', '#FDBB30'));
+    assert.equal(team.length, rects(file).length);
+    const changed = team.filter((r, i) => r !== rects(file)[i]).length;
+    assert.ok(changed > 0 && changed < team.length / 2, name + ' recolours part of the figure, not all of it');
+    assert.doesNotMatch(CH.svg(name, 'red; x', '<b>'), /red; x|<b>/, 'colours are validated');
+  }
+  assert.equal(CH.svg('lebron', '#000000', '#FFFFFF'), '');
+});
+
+test('board: each character wears the colours of the team it picks', () => {
+  const { B, c } = board('zh');
+  const raw = sample();
+  const v = RD.view(raw, RD.digest(raw), { now: NOW });
+  const html = B.render(c, v);
+  const pal = B.palette(v.away, v.home);
+  for (const r of v.rows) {
+    const code = r.pick === 'HOME' ? v.home : v.away, k = B.kit(code, pal[r.pick === 'HOME' ? 'home' : 'away']);
+    assert.ok(html.includes('jersey="' + k.jersey + '" trim="' + k.trim + '"'), r.featureId);
+  }
 });

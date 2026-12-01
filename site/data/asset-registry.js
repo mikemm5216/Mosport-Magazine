@@ -1433,7 +1433,7 @@ window.MOSPORT_ASSET_REGISTRY = {
     },
     "character-reporter": {
       "label": "MOSPORT original pixel character: Courtside reporter (glasses, press pass, microphone)",
-      "placement": "pregame research board: channel standing and row byline",
+      "placement": "pregame research board (standing area and row byline), daily social cards",
       "deliver": {
         "width": 220,
         "height": 200,
@@ -1447,16 +1447,16 @@ window.MOSPORT_ASSET_REGISTRY = {
         "kind": "text",
         "value": ""
       },
-      "activeVersion": "pixel-v3",
+      "activeVersion": "pixel-v5",
       "versions": [
         {
-          "id": "pixel-v3",
+          "id": "pixel-v5",
           "status": "ACTIVE",
           "file": "assets/characters/reporter.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
-          "sha256": "267eeabe046de76b2982c705379c7a33881a705d63c640687c5df6d3b3703a08",
+          "sha256": "184d3f467cc44adea6b96e662b8eb94fbcd06639ddeba7c9bb15645ff5ca60be",
           "darkFile": null,
           "crops": {},
           "content": {
@@ -1471,23 +1471,23 @@ window.MOSPORT_ASSET_REGISTRY = {
             "status": "OWNED",
             "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
             "owner": "MOSPORT",
-            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
-            "generator": "Claude (pixel grid drawn in code)",
+            "source": "Founder-approved character sheet v5, 2026-12-01 (style reference: Draft Battle; no element copied)",
+            "generator": "Claude (scripts/draw-characters.py)",
             "generatorPrompt": null,
             "attribution": null
           },
           "provenance": {
             "addedBy": "MOSPORT-B engineering (Claude)",
-            "addedAt": "2026-12-01T15:25:00+08:00",
+            "addedAt": "2026-12-01T22:40:00+08:00",
             "approvedBy": "Michael Mo (Founder)",
-            "approvedAt": "2026-12-01T15:20:00+08:00"
+            "approvedAt": "2026-12-01T22:22:00+08:00"
           }
         }
       ]
     },
     "character-fan": {
-      "label": "MOSPORT original pixel character: Die-hard fan (headband, scarf, foam hand)",
-      "placement": "pregame research board: channel standing and row byline",
+      "label": "MOSPORT original pixel character: Die-hard fan (headband, striped scarf, foam hand)",
+      "placement": "pregame research board (standing area and row byline), daily social cards",
       "deliver": {
         "width": 220,
         "height": 200,
@@ -1501,16 +1501,16 @@ window.MOSPORT_ASSET_REGISTRY = {
         "kind": "text",
         "value": ""
       },
-      "activeVersion": "pixel-v3",
+      "activeVersion": "pixel-v5",
       "versions": [
         {
-          "id": "pixel-v3",
+          "id": "pixel-v5",
           "status": "ACTIVE",
           "file": "assets/characters/fan.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
-          "sha256": "5bb4cd0082f1ae455d6ea18b5b66f423b82ab4a00d61089eee4850db66803466",
+          "sha256": "cd588911225fb590304e37b8729b4e6d7a4052618a2b198e346f581a388cc6c9",
           "darkFile": null,
           "crops": {},
           "content": {
@@ -1525,23 +1525,23 @@ window.MOSPORT_ASSET_REGISTRY = {
             "status": "OWNED",
             "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
             "owner": "MOSPORT",
-            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
-            "generator": "Claude (pixel grid drawn in code)",
+            "source": "Founder-approved character sheet v5, 2026-12-01 (style reference: Draft Battle; no element copied)",
+            "generator": "Claude (scripts/draw-characters.py)",
             "generatorPrompt": null,
             "attribution": null
           },
           "provenance": {
             "addedBy": "MOSPORT-B engineering (Claude)",
-            "addedAt": "2026-12-01T15:25:00+08:00",
+            "addedAt": "2026-12-01T22:40:00+08:00",
             "approvedBy": "Michael Mo (Founder)",
-            "approvedAt": "2026-12-01T15:20:00+08:00"
+            "approvedAt": "2026-12-01T22:22:00+08:00"
           }
         }
       ]
     },
     "character-streetballer": {
-      "label": "MOSPORT original pixel character: Streetball passer-by (tank top, cap, spinning ball)",
-      "placement": "pregame research board: channel standing and row byline",
+      "label": "MOSPORT original pixel character: Streetball passer-by (tank top, side cap, spinning ball)",
+      "placement": "pregame research board (standing area and row byline), daily social cards",
       "deliver": {
         "width": 220,
         "height": 200,
@@ -1555,16 +1555,16 @@ window.MOSPORT_ASSET_REGISTRY = {
         "kind": "text",
         "value": ""
       },
-      "activeVersion": "pixel-v3",
+      "activeVersion": "pixel-v5",
       "versions": [
         {
-          "id": "pixel-v3",
+          "id": "pixel-v5",
           "status": "ACTIVE",
           "file": "assets/characters/streetballer.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
-          "sha256": "655aa8cc4797b3316d023bd1efebaa0dcac6ef3f7998cb74647c7c1e908fdb9e",
+          "sha256": "fedeb8d8bd14ff0f0333dda9cc6052513dcc3c00470e8b90c6f914149666ba92",
           "darkFile": null,
           "crops": {},
           "content": {
@@ -1579,23 +1579,23 @@ window.MOSPORT_ASSET_REGISTRY = {
             "status": "OWNED",
             "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
             "owner": "MOSPORT",
-            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
-            "generator": "Claude (pixel grid drawn in code)",
+            "source": "Founder-approved character sheet v5, 2026-12-01 (style reference: Draft Battle; no element copied)",
+            "generator": "Claude (scripts/draw-characters.py)",
             "generatorPrompt": null,
             "attribution": null
           },
           "provenance": {
             "addedBy": "MOSPORT-B engineering (Claude)",
-            "addedAt": "2026-12-01T15:25:00+08:00",
+            "addedAt": "2026-12-01T22:40:00+08:00",
             "approvedBy": "Michael Mo (Founder)",
-            "approvedAt": "2026-12-01T15:20:00+08:00"
+            "approvedAt": "2026-12-01T22:22:00+08:00"
           }
         }
       ]
     },
     "character-anchor": {
-      "label": "MOSPORT original pixel character: Mosport anchor (headset)",
-      "placement": "pregame research board: channel standing and row byline",
+      "label": "MOSPORT original pixel character: Mosport anchor (headset, tie, cue card)",
+      "placement": "pregame research board (standing area and row byline), daily social cards",
       "deliver": {
         "width": 220,
         "height": 200,
@@ -1609,16 +1609,16 @@ window.MOSPORT_ASSET_REGISTRY = {
         "kind": "text",
         "value": ""
       },
-      "activeVersion": "pixel-v3",
+      "activeVersion": "pixel-v5",
       "versions": [
         {
-          "id": "pixel-v3",
+          "id": "pixel-v5",
           "status": "ACTIVE",
           "file": "assets/characters/anchor.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
-          "sha256": "12c3d15eab2a8cf5bcab07e44005b8e6ef28b53515d93c6ecf512c8991d89997",
+          "sha256": "0992737dae6027d52955ba414516cabe9629043daa153ccc4a8a34aa467649e9",
           "darkFile": null,
           "crops": {},
           "content": {
@@ -1633,16 +1633,124 @@ window.MOSPORT_ASSET_REGISTRY = {
             "status": "OWNED",
             "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
             "owner": "MOSPORT",
-            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
-            "generator": "Claude (pixel grid drawn in code)",
+            "source": "Founder-approved character sheet v5, 2026-12-01 (style reference: Draft Battle; no element copied)",
+            "generator": "Claude (scripts/draw-characters.py)",
             "generatorPrompt": null,
             "attribution": null
           },
           "provenance": {
             "addedBy": "MOSPORT-B engineering (Claude)",
-            "addedAt": "2026-12-01T15:25:00+08:00",
+            "addedAt": "2026-12-01T22:40:00+08:00",
             "approvedBy": "Michael Mo (Founder)",
-            "approvedAt": "2026-12-01T15:20:00+08:00"
+            "approvedAt": "2026-12-01T22:22:00+08:00"
+          }
+        }
+      ]
+    },
+    "character-offense": {
+      "label": "MOSPORT original pixel character: Offense channel (high-top, arms crossed, ball at the feet)",
+      "placement": "pregame research board (standing area and row byline), daily social cards",
+      "deliver": {
+        "width": 220,
+        "height": 200,
+        "formats": [
+          "svg"
+        ],
+        "expectedFile": "assets/characters/offense.svg"
+      },
+      "fit": "contain",
+      "fallback": {
+        "kind": "text",
+        "value": ""
+      },
+      "activeVersion": "pixel-v5",
+      "versions": [
+        {
+          "id": "pixel-v5",
+          "status": "ACTIVE",
+          "file": "assets/characters/offense.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "f36376b65986491e03d78e666dd6a1059d34dc8e2e44b5408073a5432c63102a",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved character sheet v5, 2026-12-01 (style reference: Draft Battle; no element copied)",
+            "generator": "Claude (scripts/draw-characters.py)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T22:40:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T22:22:00+08:00"
+          }
+        }
+      ]
+    },
+    "character-defense": {
+      "label": "MOSPORT original pixel character: Defense channel (defensive stance, one hand high, one low)",
+      "placement": "pregame research board (standing area and row byline), daily social cards",
+      "deliver": {
+        "width": 220,
+        "height": 200,
+        "formats": [
+          "svg"
+        ],
+        "expectedFile": "assets/characters/defense.svg"
+      },
+      "fit": "contain",
+      "fallback": {
+        "kind": "text",
+        "value": ""
+      },
+      "activeVersion": "pixel-v5",
+      "versions": [
+        {
+          "id": "pixel-v5",
+          "status": "ACTIVE",
+          "file": "assets/characters/defense.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "f37e554f8ccff450056ae209b6bcd46215f11609a2193d05d81cf3ca3b901312",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved character sheet v5, 2026-12-01 (style reference: Draft Battle; no element copied)",
+            "generator": "Claude (scripts/draw-characters.py)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T22:40:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T22:22:00+08:00"
           }
         }
       ]

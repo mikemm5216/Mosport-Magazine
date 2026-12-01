@@ -132,6 +132,15 @@
       var res = /^character-[a-z]+$/.test(id) ? R().resolveLogo(REG(), id, opts()) : { state: 'fallback', reason: 'UNKNOWN' };
       tag(this, id, res);
       if (res.state !== 'art') { this.innerHTML = ''; return; }
+      /* jersey / trim (hex): redraw the same approved pixels in a team's colours. Only when the drawn data is the
+         registry's active version; otherwise the registered file in MOSPORT colours. */
+      var C = window.MOSPORT_CHARACTERS, entry = REG().logos && REG().logos[id];
+      var jersey = this.getAttribute('jersey'), trim = this.getAttribute('trim');
+      if ((jersey || trim) && C && entry && entry.activeVersion === C.VERSION && C.names.indexOf(id.slice(10)) !== -1) {
+        this.dataset.recolor = 'team';
+        this.innerHTML = C.svg(id.slice(10), jersey, trim);
+        return;
+      }
       this.innerHTML = '<img src="' + esc(res.src) + '" alt="">';
       var self = this;
       this.querySelector('img').addEventListener('error', function () { self.dataset.state = 'fallback'; self.dataset.reason = 'LOAD_ERROR'; self.innerHTML = ''; }, { once: true });

@@ -39,7 +39,7 @@ const ALLOW = [
   'js/pages/home.js', 'js/pages/schedule.js', 'js/pages/match.js', 'js/pages/review.js', 'js/pages/reader-v3.js', 'js/pages/daily.js',
   'js/data/result-pins.js', 'js/data/pipeline.js', 'js/data/pregame-edition.js', 'js/data/public-analysis.js',
   'js/pages/analysis-view.js', 'css/analysis.css',
-  'js/data/research-display.js', 'js/pages/research-icons.js', 'js/pages/research-board.js', 'css/research-board.css',
+  'js/data/research-display.js', 'js/pages/research-icons.js', 'js/pages/mosport-characters.js', 'js/pages/research-board.js', 'css/research-board.css',
   'js/data/providers.js', 'js/app.js', STANDINGS_FILE,
   `data/schedules/${GAME_ID}.json`, `data/results/${GAME_ID}.json`
 ];
