@@ -29,7 +29,9 @@ media/editorial workflow. It is a separate product line from MOSPORT-A
    (Founder decision 2026-12-01): fictional, not modelled on any real person or
    athlete, registered under `logos` as `character-<name>` with kind
    `mosport-character`, `OWNED` rights and a recorded approval, and shown only
-   through `<mo-character>`. Artwork slots still never contain a person.
+   through `<mo-character>`. Such a character may also appear inside artwork
+   slots (Founder decision 2026-12-01); any other person, a logo or text inside
+   artwork is still refused.
 6. **No unapproved paid services.** New metered API, MCP, search, CI or deployment
    commitments require an explicit Founder L2 decision; a task ALLOW is not a
    budget or deployment authorisation.

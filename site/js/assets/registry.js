@@ -18,18 +18,25 @@
   var RIGHTS = ['OWNED', 'LICENSED', 'EMBED_PERMITTED', 'UNVERIFIED', 'BLOCKED'];
   var STATUS = ['ACTIVE', 'PLACEHOLDER', 'CANDIDATE', 'RETIRED'];
 
+  function ownCharacter(v) {
+    var c = v && v.content;
+    return !!c && Array.isArray(c.kinds) && c.kinds.indexOf('mosport-character') !== -1 && c.kinds.indexOf('athlete') === -1 &&
+      !!v.rights && v.rights.status === 'OWNED' && !!(v.provenance && v.provenance.approvedBy);
+  }
   function validate(reg) {
     var errs = [];
     var e = function (m) { errs.push(m); };
     if (!reg || reg.schemaVersion !== 1) e('schemaVersion must be 1');
     if (!reg.renderPolicy || !reg.renderPolicy.prototype || !reg.renderPolicy.production) e('renderPolicy.prototype and .production required');
+    /* Founder decision 2026-12-01: a MOSPORT-owned, approved original character may appear anywhere, artwork
+       included. Any other person, every athlete, and a logo or text inside artwork stay refused. */
     var checkVersion = function (where, v, slot, isArt) {
       ['id', 'status', 'file', 'format', 'width', 'height', 'sha256', 'rights', 'provenance', 'content'].forEach(function (k) { if (v[k] === undefined) e(where + ': missing ' + k); });
       if (STATUS.indexOf(v.status) === -1) e(where + ': bad status ' + v.status);
       if (!v.rights || RIGHTS.indexOf(v.rights.status) === -1) e(where + ': bad rights.status');
       if (slot.deliver && slot.deliver.formats && slot.deliver.formats.indexOf(v.format) === -1) e(where + ': format ' + v.format + ' not allowed');
       if (v.sha256 && !/^[0-9a-f]{64}$/.test(v.sha256)) e(where + ': sha256 must be 64 hex chars');
-      if (isArt && v.content && (v.content.containsPerson || v.content.containsLogo || v.content.containsText)) e(where + ': artwork must not contain a person, a logo or text');
+      if (isArt && v.content && ((v.content.containsPerson && !ownCharacter(v)) || v.content.containsLogo || v.content.containsText)) e(where + ': artwork must not contain a person (other than an approved MOSPORT character), a logo or text');
       if (v.content && v.content.kinds && v.content.kinds.indexOf('athlete') !== -1) e(where + ': kind athlete is not allowed');
     };
     var checkSlot = function (id, s, isArt) {
@@ -80,7 +87,7 @@
     }
     if (s.deliver && s.deliver.formats && s.deliver.formats.indexOf(v.format) === -1) return no('FORMAT_NOT_ALLOWED');
     if (v.content && v.content.kinds && v.content.kinds.indexOf('athlete') !== -1) return no('ATHLETE_NOT_ALLOWED');
-    if (isArt && v.content && (v.content.containsPerson || v.content.containsLogo || v.content.containsText)) return no('ART_CONTENT_NOT_ALLOWED');
+    if (isArt && v.content && ((v.content.containsPerson && !ownCharacter(v)) || v.content.containsLogo || v.content.containsText)) return no('ART_CONTENT_NOT_ALLOWED');
     var crop = (v.crops || {})[opts.variant || 'desktop'] || {};
     var focal = crop.focal || s.defaultFocal || { x: 0.5, y: 0.5 };
     return Object.assign(base, {

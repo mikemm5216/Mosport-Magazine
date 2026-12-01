@@ -49,16 +49,16 @@ const read = rel => {
   if (!fs.statSync(p).isFile() || fs.lstatSync(p).isSymbolicLink()) throw Error('NOT_REGULAR_SOURCE: '+rel);
   return fs.readFileSync(p);
 };
-/* Founder decision 2026-12-01 (Michael Mo, 「像素人物要進…改規則」): a MOSPORT-owned original character may show a
-   person. It must be a non-art slot, kind mosport-character, OWNED, with a recorded approval; athletes, real people
-   and artwork slots stay refused. */
-function ownCharacter(v, art) {
-  return !art && !!v.content && Array.isArray(v.content.kinds) && v.content.kinds.includes('mosport-character') &&
+/* Founder decisions 2026-12-01 (Michael Mo, 「像素人物要進…改規則」, then 「美術底圖應該也要開放」): a MOSPORT-owned
+   original character may show a person in any slot, artwork included. It must be kind mosport-character, OWNED,
+   with a recorded approval. Any other person, every athlete, and a logo or text inside artwork stay refused. */
+function ownCharacter(v) {
+  return !!v.content && Array.isArray(v.content.kinds) && v.content.kinds.includes('mosport-character') &&
     !v.content.kinds.includes('athlete') && v.rights && v.rights.status === 'OWNED' && !!(v.provenance && v.provenance.approvedBy);
 }
 function approved(v, art) {
   return !!v && v.status === 'ACTIVE' && APPROVED_RIGHTS.has(v.rights && v.rights.status) &&
-    !(v.content && ((v.content.containsPerson && !ownCharacter(v, art)) || (art && (v.content.containsLogo || v.content.containsText))));
+    !(v.content && ((v.content.containsPerson && !ownCharacter(v)) || (art && (v.content.containsLogo || v.content.containsText))));
 }
 function cleanSlot(slot, art, assets) {
   const selected = (slot.versions || []).find(v => v.id === slot.activeVersion && approved(v, art));

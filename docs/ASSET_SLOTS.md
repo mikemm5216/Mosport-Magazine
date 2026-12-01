@@ -183,8 +183,11 @@ old EPL/UCL folder names. No UEFA participation is inferred from these lists.
 ## MOSPORT original characters
 
 Founder decision, 2026-12-01 (Michael Mo): MOSPORT's own pixel characters may be
-registered and shown. They are **not** artwork and do not change the art rules
-above: an art version containing a person is still refused.
+registered and shown, and may also appear inside artwork (cover, hero, cards).
+This is the one exception to the art rules above: an art version may contain a
+person only when it is such a character (kind `mosport-character`, `OWNED`,
+approved). Players, real people, silhouettes, star imitations, logos and text
+inside artwork are still refused.
 
 A character is a `logos` entry named `character-<name>`:
 
@@ -195,7 +198,7 @@ A character is a `logos` entry named `character-<name>`:
 - fictional and original: not modelled on any real person, player or star.
 
 The public build keeps a person-bearing version only when all of the above hold
-(`ownCharacter` in `scripts/build-public-release.js`). Pages show a character only
+(`ownCharacter` in `scripts/build-public-release.js` and `site/js/assets/registry.js`). Pages show a character only
 through `<mo-character name="…">`, which renders nothing when the registry does not
 resolve it.
 

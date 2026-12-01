@@ -168,7 +168,7 @@ test('board: the visitor switches to its secondary colour when both primaries re
   assert.deepEqual(B.palette('WAS', 'WAS'), { home: t('WAS')[0], away: t('WAS')[1] });
 });
 
-test('characters: only an owned, approved MOSPORT original character may show a person; art slots and athletes stay refused', () => {
+test('characters: only an owned, approved MOSPORT original character may show a person, in any slot; athletes and other people stay refused', () => {
   const { cleanRegistry } = require('../../scripts/build-public-release.js');
   const reg = JSON.parse(fs.readFileSync(path.join(SITE, 'data/asset-registry.json'), 'utf8'));
   const publication = JSON.parse(fs.readFileSync(path.join(SITE, 'data/team-logo-publication.json'), 'utf8'));
@@ -182,8 +182,18 @@ test('characters: only an owned, approved MOSPORT original character may show a 
   assert.equal(kept(v => { v.content.kinds = ['brand-mark']; }), 0);
   assert.equal(kept(v => { v.content.kinds.push('athlete'); }), 0);
   const art = JSON.parse(JSON.stringify(reg)), slot = Object.keys(art.slots)[0];
-  art.slots[slot].versions = [{ ...reg.logos['character-fan'].versions[0], id: 'x' }]; art.slots[slot].activeVersion = 'x';
-  assert.equal(cleanRegistry(art, publication).cleaned.slots[slot].versions.length, 0);
+  art.slots[slot].versions = [{ ...JSON.parse(JSON.stringify(reg.logos['character-fan'].versions[0])), id: 'x' }]; art.slots[slot].activeVersion = 'x';
+  assert.equal(cleanRegistry(art, publication).cleaned.slots[slot].versions.length, 1, 'an approved character may sit in artwork');
+  art.slots[slot].versions[0].content.kinds = ['equipment'];
+  assert.equal(cleanRegistry(art, publication).cleaned.slots[slot].versions.length, 0, 'any other person in artwork is refused');
+  art.slots[slot].versions[0].content = { kinds: ['mosport-character'], containsPerson: true, containsLogo: true, containsText: false };
+  assert.equal(cleanRegistry(art, publication).cleaned.slots[slot].versions.length, 0, 'a logo inside artwork is still refused');
+  const R = require('../../site/js/assets/registry.js');
+  const live = JSON.parse(JSON.stringify(reg)), version = { ...JSON.parse(JSON.stringify(reg.logos['character-fan'].versions[0])), id: 'x', format: reg.slots[slot].deliver.formats[0] };
+  live.slots[slot].versions = [version]; live.slots[slot].activeVersion = 'x';
+  assert.notEqual(R.resolveArt(live, slot, { mode: 'prototype' }).reason, 'ART_CONTENT_NOT_ALLOWED');
+  version.rights = { ...version.rights, status: 'UNVERIFIED' };
+  assert.equal(R.resolveArt(live, slot, { mode: 'prototype' }).reason, 'ART_CONTENT_NOT_ALLOWED');
 });
 
 test('board: every feature and channel points at an icon that exists; channels stand once per side', () => {
