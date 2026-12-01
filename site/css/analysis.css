@@ -113,3 +113,15 @@ html[lang="zh-Hant"] .page-review .sheet-head h1 {font:900 42px/1.1 var(--f-cjk-
 .pa-ed-note {margin-top:-4px}
 @media(max-width:620px){.pa-ed h2{font-size:23px}}
 html[data-fit] .pa-dl {grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(220px * var(--fit-k,1))),1fr))}
+/* Review index (review.html without ?game=). */
+.rv-index {display:grid;gap:6px;margin-top:8px}
+.rv-day {font:700 16px var(--f-cond);letter-spacing:.4px;color:var(--ink2);margin:14px 0 2px}
+.rv-list {list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.rv-item {display:grid;gap:6px;color:var(--ink);text-decoration:none;height:100%}
+.rv-item:hover .rv-go {text-decoration:underline}
+.rv-teams {display:flex;align-items:center;gap:8px;min-width:0}
+.rv-teams b {font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-final {font-variant-numeric:tabular-nums}
+.rv-check {font-size:calc(14px * var(--fit-up,1));color:var(--ink2)}
+.rv-go {font-weight:650;color:var(--blue)}
+html[data-fit] .rv-list {grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(280px * var(--fit-k,1))),1fr))}

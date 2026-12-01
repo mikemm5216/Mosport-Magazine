@@ -220,15 +220,28 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       await page.locator('.match-box').waitFor();
       assert.equal(await page.locator('.match-box tbody tr').count(), 5 + F.countRows(gameBoxes['0022600071']).length);
 
-      // Daily: Reader V3 nav, Daily active, no old topbar, no verification wording, English body under 繁中.
+      // Daily: Reader V3 layout (nav, score strip, footer), Daily active, no old topbar, no verification
+      // wording, reader language for the page chrome, the shipped report with every one of its finals.
       for (const base of [plainBase, fxBase]) {
+        const dailyIndex = await (await fetch(base + 'data/daily/index.json')).json();
+        const latest = dailyIndex.latest && await (await fetch(base + 'data/daily/' + dailyIndex.latest + '.json')).json();
         await page.goto(base + 'daily.html?lang=zh&theme=' + theme);
         await page.locator('header.nav').waitFor();
         await page.locator('#daily-root h1').waitFor();
         assert.equal(await page.locator('.topbar').count(), 0);
-        assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), ['今日', '賽程', '日報', '檢討']);
-        assert.equal(await page.locator('header.nav nav a[aria-current="page"]').innerText(), '日報');
-        assert.equal(await page.locator('#daily-root').getAttribute('lang'), 'en');
+        assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), dailyIndex.days.length ? ['今日', '賽程', '日報', '檢討'] : ['今日', '賽程', '檢討']);
+        // With no report Daily leaves its own nav (nothing is marked current); otherwise Daily is current.
+        if (dailyIndex.days.length) assert.equal(await page.locator('header.nav nav a[aria-current="page"]').innerText(), '日報');
+        else assert.equal(await page.locator('header.nav nav a[aria-current="page"]').count(), 0);
+        assert.equal(await page.locator('footer .foot-inner').count(), 1);
+        if (latest) {
+          assert.match(await page.locator('#daily-root h1').innerText(), /^日報 · \d{1,2}月\d{1,2}日$/);
+          assert.equal(await page.locator('.rail .chip').count(), latest.finals.length);
+          assert.deepEqual(await page.locator('.daily ul').first().locator('.score').allTextContents(), latest.finals.map(g => g.awayScore + '–' + g.homeScore));
+          assert.equal(await page.locator('.daily mo-team-logo, .rail mo-team-logo').count(), 0);
+          for (const href of await page.locator('.rail .chip').evaluateAll(as => as.map(a => a.getAttribute('href'))))
+            assert.match(href, /^reader-v3\.html\?.*game=\d{10}/);
+        }
         assert.equal(await page.evaluate(() => document.documentElement.lang), 'zh-Hant');
         assert.equal(await page.getByText(/verif|confirmed|Almanac|Soccer|zoom/i).count(), 0);
         assert.doesNotMatch(await page.locator('meta[name="description"]').getAttribute('content'), /verif/i);

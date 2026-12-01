@@ -162,7 +162,7 @@ test('browser: 0274 originals render escaped on the match and review pages, Engl
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
     assert.equal(await page.locator('#pregame-column h2').innerText(), 'When Milwaukee misses, has Philadelphia really made a stop?');
     assert.equal(await page.locator('#editorial-pregame .pa-ed').count(), 4);
-    assert.match(await page.locator('#editorial-pregame .pa-ed-note').innerText(), /2026-11-29/);
+    assert.match(await page.locator('#editorial-pregame .pa-ed-note').innerText(), /29 Nov/);
     assert.match(await page.locator('#desk-season-record').innerText(), /<img src=x onerror="window.__ed=1"><script>window.__ed=2<\/script>/);
     assert.equal(await page.evaluate(() => window.__ed), undefined);
     assert.equal(await page.locator('#editorial-pregame img, #editorial-pregame script').count(), 0);

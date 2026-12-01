@@ -103,7 +103,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
       await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600274', { waitUntil: 'networkidle' });
       await page.locator('#research-prediction').waitFor();
       assert.equal(await page.locator('a[href*="github.com/mikemm5216/Mosport-NBA"]').count(), 0);
-      assert.match(await page.locator('#research-prediction .pa-meta').first().innerText(), /NBA internal record · \d{2}\/\d{2}, \d{2}:\d{2} Taipei/);
+      assert.match(await page.locator('#research-prediction .pa-meta').first().innerText(), /NBA internal record · \d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{2}:\d{2} Taipei/);
       assert.match(await page.locator('#analysis-pregame .pa-sources').innerText(), /^NBA internal record · /);
       assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(), ['Record']);
       assert.ok(await noOverflow(page));

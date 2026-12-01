@@ -52,6 +52,9 @@ const ROUTES = [
   ['game', 'reader-v3.html?game=' + GAME],
   ['daily', 'daily.html'],
   ['review', 'review.html?game=' + GAME],
+  // #76: the Review index and the Schedule view (date picker first, no cover).
+  ['review-index', 'review.html'],
+  ['schedule-view', 'reader-v3.html?view=schedule'],
   ['match', 'match.html?game=' + GAME],
   ['schedule', 'schedule.html']
 ];
@@ -89,6 +92,24 @@ const measure = (page, z) => page.evaluate((z) => {
   const body = getComputedStyle(document.body);
   // Reading copy sized in px (vw-sized display type follows the window, not the zoom).
   const ref = ['.cl-deck', '.card-meta span', '.daily .src'].map((q) => document.querySelector(q)).find(Boolean);
+  // #76 page headlines (px/rem sized, so they must follow the browser zoom).
+  const head = ['.daily h1', '.page-review .sheet-head h1', '.schedule-view .board-head h2'].map((q) => document.querySelector(q)).find(Boolean);
+  // #76 score strip: where the fade and the › button sit against the strip's visible right edge.
+  let strip = null;
+  // Overflow is measured from the strip itself; the fade and button are then required, never assumed.
+  const rail = document.querySelector('.rail'); const inner = rail && rail.querySelector('.rail-inner'); const more = rail && rail.querySelector('.rail-more');
+  if (inner) {
+    const ir = inner.getBoundingClientRect(); const rr = rail.getBoundingClientRect();
+    const chips = Array.from(inner.children).map((c) => c.getBoundingClientRect()).filter((c) => c.left < ir.right);
+    const edge = Math.min(ir.right, Math.max(...chips.map((c) => c.right)));
+    const px = rr.width / rail.clientWidth; // screen px per CSS px of the band
+    const after = getComputedStyle(rail, '::after');
+    const fadeRight = after.content === 'none' ? null : rr.right - parseFloat(after.right) * px;
+    const fadeLeft = fadeRight === null ? null : fadeRight - parseFloat(after.width) * px;
+    const b = !more || more.hidden ? null : more.getBoundingClientRect();
+    strip = { over: inner.scrollWidth - inner.clientWidth > 4, hint: rail.classList.contains('has-more'), edge, innerLeft: ir.left,
+      fadeLeft, fadeRight, button: b && { left: b.left, right: b.right } };
+  }
   // Display type (masthead, slogan, featured score, game score, Daily/Review/match
   // headlines and match score), in screen px. It must never shrink on a Ctrl+ step,
   // including the step where fit hands off to reflow, and must stay inside the window.
@@ -102,6 +123,7 @@ const measure = (page, z) => page.evaluate((z) => {
     if (r.right > innerWidth + 1 || r.left < -1 || e.scrollWidth > e.clientWidth + 1) dispOut += q + ' ' + [Math.round(r.left), Math.round(r.right), e.scrollWidth, e.clientWidth].join('/') + '; ';
   }
   return {
+    headText: head ? parseFloat(getComputedStyle(head).fontSize) * s * z : 0, strip,
     active: 'fit' in html.dataset, scale: s, cssZoom: html.style.zoom, innerWidth, box: parseFloat(getComputedStyle(html).width),
     overflow: html.scrollWidth - html.clientWidth, maxRight, side: !!(side && side.getBoundingClientRect().width),
     boardTracks: tracks(board), cardTracks: tracks(cards), geom, minText, minSel, shrink, shrinkSel, bodyText: parseFloat(body.fontSize) * s * z,
@@ -132,6 +154,13 @@ let BASE = '';
   const browser = await chromium.launch(launch);
   let checks = 0;
   const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
+  // #76: an overflowing strip must show its fade and › button, both ending at the last visible chip edge.
+  const stripOk = (id, st) => {
+    if (!st || !st.over) return;
+    ok(st.hint && st.button && st.fadeRight !== null, id + ' score strip overflow hint ' + JSON.stringify(st));
+    ok(st.button.right <= st.edge + 1 && st.button.right >= st.edge - 60 && st.button.left >= st.innerLeft, id + ' › button sits at the strip edge ' + JSON.stringify(st));
+    ok(Math.abs(st.fadeRight - st.edge) <= 1 && st.fadeLeft >= st.innerLeft - 1, id + ' fade sits at the strip edge ' + JSON.stringify(st));
+  };
   const table = [];
   try {
     // Reference: the 1440 composition at 100 %.
@@ -142,6 +171,7 @@ let BASE = '';
 
     for (const W of WIDTHS) {
       let prev = null;
+      const prevHead = {};
       const prevDisp = {};
       for (const z of ZOOMS) {
         const want = fit.plan(Math.round(W / z), z);
@@ -155,6 +185,14 @@ let BASE = '';
           ok(m.overflow <= 1 && m.maxRight <= m.innerWidth + 1, id + ' horizontal overflow ' + m.overflow + ' / ' + m.maxRight);
           ok(m.shrink >= -0.01, id + ' text shrunk below min(design, 14 px): ' + m.shrink.toFixed(2) + ' ' + m.shrinkSel);
           if (!LEGACY.has(name)) ok(m.minText >= 14 - 0.01, id + ' smallest text ' + m.minText.toFixed(2) + ' ' + m.minSel);
+          // #76: an overflowing score strip shows its fade and › button ON the strip: both end at the
+          // last visible chip edge (never out in the empty band beside a capped, centred strip).
+          stripOk(id, m.strip);
+          // #76 headlines grow with every browser-zoom step at this window width.
+          if (m.headText) {
+            if (prevHead[name]) ok(m.headText > prevHead[name] + 0.01, id + ' headline grows with zoom ' + JSON.stringify([prevHead[name], m.headText]));
+            prevHead[name] = m.headText;
+          }
           ok(m.dispOut === '', id + ' display type outside its box: ' + m.dispOut);
           // Display type never shrinks on any Ctrl+ step: strictly grows while fit stays
           // active, and never drops where fit hands off to reflow (or within reflow).
@@ -221,6 +259,25 @@ let BASE = '';
       ok(await page.evaluate(() => document.documentElement.dataset.fit === '1.333'), 'after print restores the scale');
       await ctx.close();
     }
+
+    // #76: after live resizes the strip's fade and › follow the new fit (no stale geometry).
+    // Whether the strip overflows depends on how many games it currently lists (main has a
+    // shorter live slate at 1920 than when this check was written). Geometry is required
+    // whenever it does overflow; at least one width must overflow so the hint is checked.
+    let overflowed = 0;
+    for (const [name, route] of [['home', ''], ['schedule-view', 'reader-v3.html?view=schedule'], ['daily', 'daily.html']]) {
+      const { ctx, page } = await openAt(browser, 1024, 1, route, { liveOuter: true });
+      for (const w of [1920, 2560, 1024]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        await page.waitForTimeout(80);
+        const m = await measure(page, 1);
+        ok(m.strip, name + ' live ' + w + ' has a score strip ' + JSON.stringify(m.strip));
+        if (m.strip.over) overflowed++;
+        stripOk(name + ' live resize to ' + w, m.strip);
+      }
+      await ctx.close();
+    }
+    ok(overflowed > 0, 'live resize saw overflow on at least one page/width so hint geometry was checked');
 
     if (process.argv.includes('--table')) {
       console.log('| window px | zoom | CSS px | fit | fit×zoom | box | board | cards | body px | deck px | min px | overflow | masthead | slogan | featured score |');
