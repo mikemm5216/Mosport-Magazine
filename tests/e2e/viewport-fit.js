@@ -15,7 +15,9 @@
  * (board + 300 px side rail, same card column count as 1440/100 %); the
  * smallest rendered text is >= 14 screen px (legacy match/schedule: never
  * below min(design size, 14 px)); text grows strictly with each
- * zoom step; below 1024 CSS px the page reflows unscaled and matches the
+ * zoom step; display type (masthead, slogan, scores, headlines) grows strictly
+ * while fit stays active and never shrinks on any step, including the fit →
+ * reflow handoff, and stays inside the window; below 1024 CSS px the page reflows unscaled and matches the
  * script-blocked layout. Also: live resize, print, legacy routes.
  *
  * `node tests/e2e/viewport-fit.js --table` prints the matrix.
@@ -108,12 +110,24 @@ const measure = (page, z) => page.evaluate((z) => {
     strip = { over: inner.scrollWidth - inner.clientWidth > 4, hint: rail.classList.contains('has-more'), edge, innerLeft: ir.left,
       fadeLeft, fadeRight, button: b && { left: b.left, right: b.right } };
   }
+  // Display type (masthead, slogan, featured score, game score, Daily/Review/match
+  // headlines and match score), in screen px. It must never shrink on a Ctrl+ step,
+  // including the step where fit hands off to reflow, and must stay inside the window.
+  const DISP = ['.mast h1', '.slogan', '.lead .duo-mid strong', '.match-hero .duo-mid strong', '.daily h1', '.page-review .sheet-head h1', '.m-mid h1', '.m-mid .m-score'];
+  const disp = {}; let dispOut = '';
+  for (const q of DISP) {
+    const e = document.querySelector(q);
+    if (!e || !e.getBoundingClientRect().width) continue;
+    disp[q] = parseFloat(getComputedStyle(e).fontSize) * s * z;
+    const r = e.getBoundingClientRect();
+    if (r.right > innerWidth + 1 || r.left < -1 || e.scrollWidth > e.clientWidth + 1) dispOut += q + ' ' + [Math.round(r.left), Math.round(r.right), e.scrollWidth, e.clientWidth].join('/') + '; ';
+  }
   return {
     headText: head ? parseFloat(getComputedStyle(head).fontSize) * s * z : 0, strip,
     active: 'fit' in html.dataset, scale: s, cssZoom: html.style.zoom, innerWidth, box: parseFloat(getComputedStyle(html).width),
     overflow: html.scrollWidth - html.clientWidth, maxRight, side: !!(side && side.getBoundingClientRect().width),
     boardTracks: tracks(board), cardTracks: tracks(cards), geom, minText, minSel, shrink, shrinkSel, bodyText: parseFloat(body.fontSize) * s * z,
-    refText: ref ? parseFloat(getComputedStyle(ref).fontSize) * s * z : 0
+    refText: ref ? parseFloat(getComputedStyle(ref).fontSize) * s * z : 0, disp, dispOut
   };
 }, z);
 
@@ -158,6 +172,7 @@ let BASE = '';
     for (const W of WIDTHS) {
       let prev = null;
       const prevHead = {};
+      const prevDisp = {};
       for (const z of ZOOMS) {
         const want = fit.plan(Math.round(W / z), z);
         const row = { W, z, css: Math.round(W / z) };
@@ -178,8 +193,23 @@ let BASE = '';
             if (prevHead[name]) ok(m.headText > prevHead[name] + 0.01, id + ' headline grows with zoom ' + JSON.stringify([prevHead[name], m.headText]));
             prevHead[name] = m.headText;
           }
+          ok(m.dispOut === '', id + ' display type outside its box: ' + m.dispOut);
+          // Display type never shrinks on any Ctrl+ step: strictly grows while fit stays
+          // active, and never drops where fit hands off to reflow (or within reflow).
+          const pd = prevDisp[name];
+          if (pd) {
+            for (const [q, v] of Object.entries(m.disp)) {
+              if (!(q in pd.disp)) continue;
+              const strict = pd.active && m.active;
+              ok(strict ? v > pd.disp[q] + 0.01 : v >= pd.disp[q] - 0.01, id + ' display type ' + q + (strict ? ' grows' : ' never shrinks') + ' from @' + Math.round(pd.z * 100) + '% ' + JSON.stringify([+pd.disp[q].toFixed(2), +v.toFixed(2), pd.active ? 'fit' : 'reflow', m.active ? 'fit' : 'reflow']));
+            }
+          }
+          prevDisp[name] = { disp: m.disp, active: m.active, z };
+          if (name === 'home') row.disp = Object.fromEntries(Object.entries(m.disp).map(([q, v]) => [q, +v.toFixed(2)]));
+          // Spec, independent of plan(): fit is active exactly when the CSS window is >= 1024 px.
+          ok(m.active === (m.innerWidth >= fit.MIN_WIDTH), id + ' fit active iff CSS width >= 1024: ' + m.innerWidth + ' ' + m.active);
           if (m.active) {
-            ok(m.box >= fit.MIN_BOX - 1, id + ' layout box ' + m.box);
+            ok(m.box >= fit.MIN_WIDTH - 1, id + ' layout box ' + m.box);
             if (name === 'home') {
               ok(m.boardTracks === 2 && m.side && m.cardTracks === R.cardTracks, id + ' keeps the 1440 composition ' + JSON.stringify(m));
               // A box of 1440 or more renders the exact 1440 geometry, centred (no unbounded growth).
@@ -244,9 +274,9 @@ let BASE = '';
     }
 
     if (process.argv.includes('--table')) {
-      console.log('| window px | zoom | CSS px | fit | fit×zoom | box | board | cards | body px | deck px | min px | overflow |');
-      console.log('|---|---|---|---|---|---|---|---|---|---|---|---|');
-      for (const r of table) console.log(`| ${r.W} | ${Math.round(r.z * 100)}% | ${r.css} | ${r.active ? r.fit : 'reflow'} | ${r.total} | ${r.box} | ${r.board} | ${r.cards} | ${r.body} | ${r.ref} | ${r.min} | ${r.overflow} |`);
+      console.log('| window px | zoom | CSS px | fit | fit×zoom | box | board | cards | body px | deck px | min px | overflow | masthead | slogan | featured score |');
+      console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+      for (const r of table) console.log(`| ${r.W} | ${Math.round(r.z * 100)}% | ${r.css} | ${r.active ? r.fit : 'reflow'} | ${r.total} | ${r.box} | ${r.board} | ${r.cards} | ${r.body} | ${r.ref} | ${r.min} | ${r.overflow} | ${(r.disp || {})['.mast h1']} | ${(r.disp || {})['.slogan']} | ${(r.disp || {})['.lead .duo-mid strong']} |`);
     }
     console.log(`viewport-fit: ${checks} checks passed`);
   } finally {
