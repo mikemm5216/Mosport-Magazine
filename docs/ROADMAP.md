@@ -1,25 +1,22 @@
-# MOSPORT Magazine Roadmap：持續資料、模板、結算與社群
+# MOSPORT Magazine 執行計畫
 
 本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
 
-## 12/2 自動化驗收（12/1 22:25 台北盤點）
+## Claude 的 B 線交付
 
-台北 12/2 對應美東聯盟日 12/1。0319–0326 共八場，08:00 首場、12:00 最後一場。控制工作由 ChatGPT／Codex 接手，A 線負責封存、World、選邊和檢討，Magazine 讀取 A 的版本並呈現，DOT 做獨立 QA。每小時主管查核與產品執行各有自己的紀錄。[主控交接](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7311724654) · [八場賽程](https://github.com/mikemm5216/Mosport-Magazine/tree/274b1648/site/data/schedules)
+跨 A／B 的 Roadmap 由 Michael 指定的 ChatGPT／Codex 主控撰寫、排序與驗收。共同里程碑、當日場次及 A 端依賴以 [NBA 主計畫](https://github.com/mikemm5216/Mosport-NBA/blob/main/docs/operations/ROADMAP-PR-PLAN.md) 為準。[12/2 主計畫修訂](https://github.com/mikemm5216/Mosport-NBA/pull/193)
 
-| 台北時間 | 現況與當日驗收 |
-|---|---|
-| 06:45–10:45 預定封存 | 既有備援執行器已獲條件授權，當日觸發待查。22:25 查核時首個時段尚未到，A 正式封存 0/8，本批 B 備援交接 0/8。按場保存觸發來源、開始時間、A 封存時間／版本與摘要、B 呼叫及退出結果、同版讀回時間。0319 人工私人預覽另計。[啟動條件](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7305311764) · [A→B 查核](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7311891909) |
-| 06:55 焦點鎖定提案／約 07:00 賽前篇 | B 已凍結八份舊制 `TEMPLATE_V1`。焦點三場、正式選邊與三席內容要等 A 合格交付；要趕上 07:00，優先驗證 06:55 前已有三場合格交付；不足時記明缺件與時間，保留歷史檔的來源。#201 有跨場共用摘要及補位排序兩項阻擋；#104 首頁仍待整合與驗收。[A 編輯契約](https://github.com/mikemm5216/Mosport-NBA/issues/200) · [#201 審查](https://github.com/mikemm5216/Mosport-NBA/pull/201#issuecomment-7312595503) · [B 首頁](https://github.com/mikemm5216/Mosport-Magazine/pull/104) |
-| 各場終場後／16:30 日報主排程 | 用同一 game ID 核對官方 FINAL，再回接該場凍結的 A 賽前版本，取得 A 賽後稿並核對 B。日報列出當次已核定場數／當日總場數，缺場要追到補齊。上一批最終有七場官方結果、A 賽後稿 0/7，已存日報只有六場。賽果及日報兩個 GitHub repo 開關皆為 `all`；排程有延遲先例。[結果收據](https://github.com/mikemm5216/Mosport-Magazine/pull/100) · [日報快照](https://github.com/mikemm5216/Mosport-Magazine/blob/274b1648/site/data/daily/2026-11-30.json) |
-| 社群 | 目前 repo 沒有設定 `MOSPORT_SOCIAL_ENABLED`。現行 workflow 需要值為 `on` 才會進入排程發文工作。社群獨立驗收，網站與日報的成功分開計數。[現行排程](https://github.com/mikemm5216/Mosport-Magazine/blob/274b1648/.github/workflows/nba-daily-report.yml) |
+| 階段 | Claude 負責的 Magazine 工作 | 交回主控與 DOT 的證據 |
+|---|---|---|
+| 賽前 | 讀回 A 封存的同場版本。首頁與賽前篇沿用 A 選定的三場及已核准稿件，保留每席的來源。 | 每場 B 讀回的時間、版本與摘要，以及焦點場實際呈現頁面。缺哪場或哪席就列明。 |
+| 終場 | 用官方結果接回同一場 A 賽前原稿，收到 A 檢討後刊出合格內容。 | 列出已核對終場數、實際刊出焦點檢討數，並附原鎖定稿和頁面。 |
+| 日報與社群 | 核對日報是否收齊該日賽事，晚到的終場另行補齊。社群依各帳號既有授權與開關處理。 | 日報提供聯盟日、實收場數和更新版本。已發社群附實際貼文連結。 |
 
-每場 DATA 封存、MEDIA 收件；三席各自讀同一版 World、搭配可更換的 feature 鎖定判讀，MOSPORT 主文與三席文同次刊出。保存每篇稿的 World 版本、feature、鎖定時間與發布證據。上一批已有六場共 24 篇上線，逐篇對應的來源及鎖時仍有缺口。正式交接的 World 尚為 `NOT_ISSUED`，D 版研究公開名單目前為空。既有獨立研究票按原來源保存。[四篇合刊決定](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7281502573) · [逐篇版本缺口](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7291673236) · [公開名單](https://github.com/mikemm5216/Mosport-Magazine/blob/274b1648/site/data/research-display-allowlist.json)
-
-交付順序維持「先跑通一場 → 下一場無人交接 → 同場賽後結算 → 社群」。12/2 先逐場回報八場的進度；即使八場都完成，連續三個有比賽日的可靠性驗收仍須累積。既有程式與公式負責逐場執行，模型用於開發、審查與需要推理的編輯工作。
+12/1 22:25 台北盤點時，12/2 八場有 B 賽程和凍結模板，賽果與日報開關已啟用，社群自動發文尚未啟用。B 端舊研究模板與 A 端正式選邊各自保留來源。B 線執行交接沿用 [Magazine #50](https://github.com/mikemm5216/Mosport-Magazine/issues/50)，首頁整合在 [#104](https://github.com/mikemm5216/Mosport-Magazine/pull/104) 追蹤。
 
 ## 11/30 交接原文（歷史紀錄）
 
-以下保留當日工作包、角色分配與 PR 狀態，供回溯 11/30 的決策。12/2 的執行依上節。
+以下保留當日工作包、角色分配與 PR 狀態，供回溯 11/30 的決策。當期 B 線交付依上節。
 
 更新：2026-11-30（Asia/Taipei）。本次為 Founder 指示的 Roadmap 與交接紀錄更新；狀態是**持續運行接線待驗收**，不宣稱本文件已啟動任何 worker、排程或部署。
 
