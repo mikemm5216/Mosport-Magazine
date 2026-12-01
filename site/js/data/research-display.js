@@ -41,7 +41,7 @@
   function count(v) { return Number.isInteger(v) && v >= 0 && v <= 82; }
 
   /* A source is shown only when its URL is one this game's official pages can produce, on the host its kind names. */
-  function sourceUrl(url, id, kind) {
+  function officialPageUrl(url, id, kind) {
     if (typeof url !== 'string' || url.length > 300) return false;
     var u;
     try { u = new URL(url); } catch (e) { return false; }
@@ -51,7 +51,7 @@
   }
   function sources(list, id, lockedAt, allowEmpty) {
     return Array.isArray(list) && (allowEmpty || list.length > 0) && list.length <= 6 && list.every(function (s) {
-      return exact(s, ['kind', 'url', 'observedAt']) && own(KINDS, s.kind) && sourceUrl(s.url, id, s.kind) &&
+      return exact(s, ['kind', 'url', 'observedAt']) && own(KINDS, s.kind) && officialPageUrl(s.url, id, s.kind) &&
         Number.isFinite(at(s.observedAt)) && at(s.observedAt) <= lockedAt;
     });
   }
