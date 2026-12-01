@@ -172,7 +172,8 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
 
       // 4. Review lists every published postgame review of a released game, each opening its page.
       const released = new Set([...cfg.editions, ...cfg.seasonEditions].filter(e => Date.parse(e.availableAt) <= CLOCK.getTime()).map(e => e.id));
-      const reviewIds = Object.keys(cfg.publicAnalysis).filter(id => cfg.publicAnalysis[id].postgame && released.has(id));
+      const tipoffById = Object.fromEntries([...cfg.editions, ...cfg.seasonEditions].map(e => [e.id, e.tipoff]));
+      const reviewIds = Object.keys(cfg.publicAnalysis).filter(id => cfg.publicAnalysis[id].postgame && released.has(id) && Date.parse(tipoffById[id]) <= CLOCK.getTime());
       assert.ok(reviewIds.length > 0);
       await page.goto(base + 'review.html?lang=en&theme=' + theme);
       await page.locator('.rv-index').waitFor();

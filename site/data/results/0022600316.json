@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600316",
+  "espnGameId": "401910065",
+  "away": "BOS",
+  "home": "DAL",
+  "awayScore": 125,
+  "homeScore": 101,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/bos-vs-dal-0022600316",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-01T04:27:45.751Z",
+      "url": "https://www.nba.com/game/0022600316/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-01T04:27:45.851Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600316-R1"
+}

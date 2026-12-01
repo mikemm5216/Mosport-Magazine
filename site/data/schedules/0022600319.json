@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-02T00:00:00Z",
+  "game": {
+    "gameId": "0022600319",
+    "away": "IND",
+    "home": "CLE",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-02T00:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600319-20261201T052816",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/ind-vs-cle-0022600319",
+    "publisher": "NBA",
+    "observedAt": "2026-12-01T05:28:16.596Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "18fffff4e69fdabff41e6c79283a3cdab2fe3cce83ab71411bb17cc3227e6fe9",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
