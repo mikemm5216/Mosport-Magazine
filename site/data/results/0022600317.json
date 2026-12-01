@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600317",
+  "espnGameId": "401910066",
+  "away": "SAS",
+  "home": "MIL",
+  "awayScore": 125,
+  "homeScore": 132,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/sas-vs-mil-0022600317",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-01T03:28:00.500Z",
+      "url": "https://www.nba.com/game/0022600317/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-01T03:28:00.056Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600317-R1"
+}

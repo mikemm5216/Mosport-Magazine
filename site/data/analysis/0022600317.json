@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-01T03:28:00.504Z",
+    "receiptRef": "MAG-AUTO-0022600317-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600317/box-score",
+        "observedAt": "2026-12-01T03:28:00.500Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200",
+        "observedAt": "2026-12-01T03:28:00.056Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 125,
+        "home": 132,
+        "winner": "MIL"
+      },
+      "decisiveQuarter": {
+        "period": 1,
+        "away": 29,
+        "home": 43,
+        "team": "MIL",
+        "margin": 14
+      },
+      "biggestLead": {
+        "away": 3,
+        "home": 26
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 34,
+          "home": 52,
+          "leader": "MIL",
+          "diff": 18
+        },
+        {
+          "stat": "rebounds",
+          "away": 48,
+          "home": 60,
+          "leader": "MIL",
+          "diff": 12
+        },
+        {
+          "stat": "assists",
+          "away": 32,
+          "home": 38,
+          "leader": "MIL",
+          "diff": 6
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "SAS",
+      "winner": "MIL",
+      "baseline": {
+        "pick": "MIL",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: SAS 125, MIL 132.",
+        "zh": "終場比分：SAS 125，MIL 132。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 1: SAS 29, MIL 43.",
+        "zh": "第 1 節：SAS 29，MIL 43。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: SAS 3, MIL 26.",
+        "zh": "最大領先：SAS 3，MIL 26。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: SAS 34, MIL 52.",
+        "zh": "禁區得分：SAS 34，MIL 52。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: SAS 48, MIL 60.",
+        "zh": "籃板：SAS 48，MIL 60。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: SAS 32, MIL 38.",
+        "zh": "助攻：SAS 32，MIL 38。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }
