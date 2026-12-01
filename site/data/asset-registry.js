@@ -1754,6 +1754,60 @@ window.MOSPORT_ASSET_REGISTRY = {
           }
         }
       ]
+    },
+    "character-player": {
+      "label": "MOSPORT original pixel character: Generic player avatar (same figure for every player; real jersey number printed by the page)",
+      "placement": "player pages (generic avatar with the real jersey number)",
+      "deliver": {
+        "width": 220,
+        "height": 200,
+        "formats": [
+          "svg"
+        ],
+        "expectedFile": "assets/characters/player.svg"
+      },
+      "fit": "contain",
+      "fallback": {
+        "kind": "text",
+        "value": ""
+      },
+      "activeVersion": "pixel-v5",
+      "versions": [
+        {
+          "id": "pixel-v5",
+          "status": "ACTIVE",
+          "file": "assets/characters/player.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "442095cf5515a6bbeded635dd7fb6e77a3fc2c6563516e9c2a0db869b155a9a2",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved character sheet v5, 2026-12-01 (style reference: Draft Battle; no element copied)",
+            "generator": "Claude (scripts/draw-characters.py)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T22:40:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T22:22:00+08:00"
+          }
+        }
+      ]
     }
   },
   "teamLogos": {

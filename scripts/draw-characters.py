@@ -257,6 +257,19 @@ def defense():
     return c.finish()
 
 
+def player():
+    """Generic player avatar for player pages: plain standing pose, no chest mark (the page prints the player's real
+    jersey number there, Founder exception 2026-12-01). Not modelled on any player: same face, hair and body for all."""
+    c = C(); s = SKIN['mid']; hair = '#2B1E1A'
+    face(c, s, mouth='smile')
+    c.ell(24, 8, 11.5, 6, hair, y1=10); c.rect(13, 9, 14, 12, hair); c.rect(34, 9, 35, 12, hair)
+    torso(c, s)
+    c.rect(23, 30, 25, 34, J)                                  # no chest mark: the number goes here
+    arm(c, s, 'L'); arm(c, s, 'R')
+    shorts_legs(c, s, J)
+    return c.finish()
+
+
 CHARACTERS = {
     'reporter': (reporter, 'Courtside reporter (glasses, press pass, microphone)'),
     'fan': (fan, 'Die-hard fan (headband, striped scarf, foam hand)'),
@@ -264,7 +277,9 @@ CHARACTERS = {
     'anchor': (anchor, 'Mosport anchor (headset, tie, cue card)'),
     'offense': (offense, 'Offense channel (high-top, arms crossed, ball at the feet)'),
     'defense': (defense, 'Defense channel (defensive stance, one hand high, one low)'),
+    'player': (player, 'Generic player avatar (same figure for every player; real jersey number printed by the page)'),
 }
+NUMBER_AT = {'player': (24, 30)}                               # centre-x, top-y of the jersey number
 
 
 def runs(grid):
@@ -300,6 +315,7 @@ JS = '''/* MOSPORT original characters %(version)s, drawn by scripts/draw-charac
   'use strict';
   var VERSION = '%(version)s', VIEW = '%(view)s', SHADOW = %(shadow)s;
   var DATA = %(data)s;
+  var NUMBER_AT = %(number_at)s;
   var HEX = /^#[0-9A-F]{6}$/i;
   function tone(c, f) {
     var v = [1, 3, 5].map(function (i) { return parseInt(c.slice(i, i + 2), 16); });
@@ -311,15 +327,31 @@ JS = '''/* MOSPORT original characters %(version)s, drawn by scripts/draw-charac
     for (var i = 1; i < parts.length; i++) c = tone(c, parseFloat(parts[i]));
     return c;
   }
-  /** Inline SVG for a character in the given jersey / trim colours (hex), or '' for an unknown name. */
-  function svg(name, jersey, trim) {
+  /* 4x6 pixel digits for a jersey number (Founder exception 2026-12-01: player avatars only, number only). */
+  var DIGITS = ['.##.#..##..##..##..#.##.', '.#..##...#...#...#..###.', '.##.#..#..#..#..#...####', '###....#.##....#...####.',
+    '#..##..#####...#...#...#', '#####...###....#...####.', '.##.#...###.#..##..#.##.', '####...#..#..#...#...#..',
+    '.##.#..#.##.#..##..#.##.', '.##.#..##..#.###...#.##.'];
+  function number(name, n, t) {
+    var at = NUMBER_AT[name];
+    if (!at || !/^[0-9]{1,2}$/.test(n || '')) return '';
+    var w = n.length * 5 - 1, x0 = at[0] - Math.floor(w / 2), out = '';
+    n.split('').forEach(function (ch, i) {
+      var g = DIGITS[+ch];
+      for (var k = 0; k < 24; k++) if (g[k] === '#') out += '<rect x="' + (x0 + i * 5 + k %% 4) + '" y="' + (at[1] + Math.floor(k / 4)) + '" width="1" height="1" fill="' + t + '"/>';
+    });
+    return out;
+  }
+  /** Inline SVG for a character in the given jersey / trim colours (hex), or '' for an unknown name.
+      num: a real jersey number ('0'-'99', '00'), drawn only on the generic player avatar. */
+  function svg(name, jersey, trim, num) {
     var d = Object.prototype.hasOwnProperty.call(DATA, name) ? DATA[name] : null;
     if (!d) return '';
     var j = HEX.test(jersey || '') ? jersey : '%(j)s', t = HEX.test(trim || '') ? trim : '%(t)s';
     var pal = d.p.map(function (k) { return resolve(k, j, t); });
     return '<svg viewBox="' + VIEW + '" shape-rendering="crispEdges" aria-hidden="true">' +
       SHADOW.map(function (r) { return '<rect x="' + r[1] + '" y="' + r[0] + '" width="' + r[2] + '" height="1" fill="rgba(27,20,38,.22)"/>'; }).join('') +
-      d.r.map(function (r) { return '<rect x="' + r[1] + '" y="' + r[0] + '" width="' + r[2] + '" height="1" fill="' + pal[r[3]] + '"/>'; }).join('') + '</svg>';
+      d.r.map(function (r) { return '<rect x="' + r[1] + '" y="' + r[0] + '" width="' + r[2] + '" height="1" fill="' + pal[r[3]] + '"/>'; }).join('') +
+      number(name, num, t) + '</svg>';
   }
   var api = { VERSION: VERSION, names: Object.keys(DATA), svg: svg, resolve: resolve, tone: tone };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -336,20 +368,20 @@ def main():
         data[name] = {'p': pal, 'r': [[y, x, w, pal.index(c)] for y, x, w, c in rs]}
         doc = svg(rs, *MOSPORT)
         path = os.path.join(ROOT, 'site/assets/characters', name + '.svg')
-        open(path, 'w').write(doc)
+        with open(path, 'w') as fh: fh.write(doc)
         files[name] = (hashlib.sha256(doc.encode()).hexdigest(), len(doc))
     js = JS % {'version': VERSION, 'view': ' '.join(map(str, VIEW)), 'shadow': json.dumps([list(r) for r in shadow_runs()]),
-               'data': json.dumps(data, separators=(',', ':')), 'j': MOSPORT[0], 't': MOSPORT[1]}
-    open(os.path.join(ROOT, 'site/js/pages/mosport-characters.js'), 'w').write(js)
+               'data': json.dumps(data, separators=(',', ':')), 'number_at': json.dumps(NUMBER_AT), 'j': MOSPORT[0], 't': MOSPORT[1]}
+    with open(os.path.join(ROOT, 'site/js/pages/mosport-characters.js'), 'w') as fh: fh.write(js)
     reg_path = os.path.join(ROOT, 'site/data/asset-registry.json')
-    reg = json.load(open(reg_path))
+    with open(reg_path) as fh: reg = json.load(fh)
     for name, (h, _) in files.items():
         key = 'character-' + name
         old = reg['logos'].get(key)
         prev = []  # the v3 files are replaced in place; their history stays in git
         reg['logos'][key] = {
             'label': 'MOSPORT original pixel character: ' + CHARACTERS[name][1],
-            'placement': 'pregame research board (standing area and row byline), daily social cards',
+            'placement': 'player pages (generic avatar with the real jersey number)' if name == 'player' else 'pregame research board (standing area and row byline), daily social cards',
             'deliver': {'width': 220, 'height': 200, 'formats': ['svg'], 'expectedFile': 'assets/characters/%s.svg' % name},
             'fit': 'contain', 'fallback': {'kind': 'text', 'value': ''}, 'activeVersion': VERSION,
             'versions': [{'id': VERSION, 'status': 'ACTIVE', 'file': 'assets/characters/%s.svg' % name, 'format': 'svg', 'width': 220, 'height': 200,
@@ -360,7 +392,7 @@ def main():
                                      'generator': 'Claude (scripts/draw-characters.py)', 'generatorPrompt': None, 'attribution': None},
                           'provenance': {'addedBy': 'MOSPORT-B engineering (Claude)', 'addedAt': '2026-12-01T22:40:00+08:00',
                                          'approvedBy': 'Michael Mo (Founder)', 'approvedAt': '2026-12-01T22:22:00+08:00'}}] + prev}
-    json.dump(reg, open(reg_path, 'w'), ensure_ascii=False, indent=2); open(reg_path, 'a').write('\n')
+    with open(reg_path, 'w') as fh: json.dump(reg, fh, ensure_ascii=False, indent=2); fh.write('\n')
     print({k: v[1] for k, v in files.items()})
 
 

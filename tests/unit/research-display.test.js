@@ -248,7 +248,7 @@ test('characters: only an owned, approved MOSPORT original character may show a 
   const { cleanRegistry } = require('../../scripts/build-public-release.js');
   const reg = JSON.parse(fs.readFileSync(path.join(SITE, 'data/asset-registry.json'), 'utf8'));
   const publication = JSON.parse(fs.readFileSync(path.join(SITE, 'data/team-logo-publication.json'), 'utf8'));
-  const ids = ['reporter', 'fan', 'streetballer', 'anchor', 'offense', 'defense'].map(n => 'character-' + n);
+  const ids = ['reporter', 'fan', 'streetballer', 'anchor', 'offense', 'defense', 'player'].map(n => 'character-' + n);
   const ok = cleanRegistry(reg, publication);
   for (const id of ids) assert.equal(ok.cleaned.logos[id].versions.length, 1, id);
   assert.ok(ids.every(id => ok.files.includes(reg.logos[id].versions[0].file)));
@@ -299,7 +299,7 @@ test('characters v5: the recolourable data draws exactly the registered file in 
   const CH = require('../../site/js/pages/mosport-characters.js');
   const reg = JSON.parse(fs.readFileSync(path.join(SITE, 'data/asset-registry.json'), 'utf8'));
   const rects = s => s.match(/<rect [^>]+\/>/g);
-  assert.deepEqual(CH.names.sort(), ['anchor', 'defense', 'fan', 'offense', 'reporter', 'streetballer']);
+  assert.deepEqual(CH.names.slice().sort(), ['anchor', 'defense', 'fan', 'offense', 'player', 'reporter', 'streetballer']);
   for (const name of CH.names) {
     const entry = reg.logos['character-' + name];
     assert.equal(entry.activeVersion, CH.VERSION, name);
@@ -324,4 +324,14 @@ test('board: each character wears the colours of the team it picks', () => {
     const code = r.pick === 'HOME' ? v.home : v.away, k = B.kit(code, pal[r.pick === 'HOME' ? 'home' : 'away']);
     assert.ok(html.includes('jersey="' + k.jersey + '" trim="' + k.trim + '"'), r.featureId);
   }
+});
+
+test('jersey number (Founder exception 2026-12-01): only on the generic player avatar, digits only', () => {
+  const CH = require('../../site/js/pages/mosport-characters.js');
+  const base = CH.svg('player', '#002D62', '#FDBB30');
+  const n23 = CH.svg('player', '#002D62', '#FDBB30', '23');
+  assert.ok(n23.length > base.length && n23.startsWith(base.slice(0, -6)), 'the number is drawn on top of the same figure');
+  assert.notEqual(CH.svg('player', '#002D62', '#FDBB30', '00'), base);
+  for (const bad of ['100', '-1', '2a', '<b>', ' 7']) assert.equal(CH.svg('player', '#002D62', '#FDBB30', bad), base, bad);
+  for (const name of CH.names.filter(n => n !== 'player')) assert.equal(CH.svg(name, '#002D62', '#FDBB30', '23'), CH.svg(name, '#002D62', '#FDBB30'), name);
 });
