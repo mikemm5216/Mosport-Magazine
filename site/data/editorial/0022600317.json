@@ -1,0 +1,104 @@
+{
+  "schema": "mosport-b/public-editorial@1",
+  "nbaGameId": "0022600317",
+  "editorial": {
+    "pregame": {
+      "main": {
+        "zh": {
+          "title": "公鹿主場，能讓馬刺打得不順嗎？",
+          "body": [
+            "台北時間 2026-12-01 09:00，馬刺在 Fiserv Forum 作客公鹿。馬刺 17 勝 4 敗，公鹿 3 勝 18 敗。",
+            "World 偏向馬刺。戰績席選馬刺，球權席選馬刺，二波席選馬刺。",
+            "先看公鹿能否逼出失誤，再看馬刺搶回投失的球後能不能立刻出手。",
+            "NBA 賽事頁於台北時間 2026-12-01 02:37:28.085 擷取。",
+            "開賽時間與場地見 ESPN 當日賽程，台北時間 2026-12-01 02:37:28.246 擷取。",
+            "三席皆為賽前研究，僅供觀賽參考，請勿作為投注建議。"
+          ]
+        },
+        "en": {
+          "title": "Can Milwaukee disrupt San Antonio at home?",
+          "body": [
+            "The Spurs visit the Bucks at Fiserv Forum on 2026-12-01 09:00 Taipei time. The Spurs are 17–4 and the Bucks are 3–18.",
+            "World leans toward the Spurs. The record desk picks the Spurs, the turnover desk the Spurs, and the second-chance desk the Spurs.",
+            "Watch whether Milwaukee can force turnovers and whether San Antonio can shoot quickly off recovered misses.",
+            "NBA game page captured at 2026-12-01 02:37:28.085 Taipei time.",
+            "Tipoff and venue come from the ESPN scoreboard captured at 2026-12-01 02:37:28.246 Taipei time.",
+            "These are pregame research picks for following the game. They are not betting advice."
+          ]
+        }
+      },
+      "desks": [
+        {
+          "id": "season-record",
+          "zh": {
+            "title": "馬刺的賽季勝場比例較高",
+            "body": [
+              "馬刺 17 勝 4 敗，公鹿 3 勝 18 敗。",
+              "本席選馬刺，與 World 同向。",
+              "留意馬刺在客場比分拉近時的半場進攻。",
+              "台北時間 2026-12-01 02:37:32.426 鎖定研究紀錄，02:37:33.005 鎖定本席立場。",
+              "NBA 賽事頁於台北時間 2026-12-01 02:37:28.085 擷取。"
+            ]
+          },
+          "en": {
+            "title": "The Spurs have won a larger share of their games",
+            "body": [
+              "The Spurs are 17–4 and the Bucks are 3–18.",
+              "The desk picks the Spurs, in line with World.",
+              "Watch the Spurs’ half-court offense if the score tightens on the road.",
+              "The research record locked at 2026-12-01 02:37:32.426 and the desk pick at 02:37:33.005 Taipei time.",
+              "NBA game page captured at 2026-12-01 02:37:28.085 Taipei time."
+            ]
+          }
+        },
+        {
+          "id": "turnovers",
+          "zh": {
+            "title": "馬刺場均失誤較少",
+            "body": [
+              "賽季場均失誤，馬刺 13.2 次，公鹿 16.3 次。",
+              "本席選馬刺，與 World 同向。",
+              "看公鹿施壓第一傳時，馬刺能不能找到第二個接應點。",
+              "台北時間 2026-12-01 02:37:32.426 鎖定研究紀錄，02:37:33.005 鎖定本席立場。",
+              "NBA 賽事頁於台北時間 2026-12-01 02:37:28.085 擷取。"
+            ]
+          },
+          "en": {
+            "title": "The Spurs average fewer turnovers",
+            "body": [
+              "Season turnovers per game are 13.2 for the Spurs and 16.3 for the Bucks.",
+              "The desk picks the Spurs, in line with World.",
+              "Watch whether San Antonio finds a second outlet when Milwaukee pressures the first pass.",
+              "The research record locked at 2026-12-01 02:37:32.426 and the desk pick at 02:37:33.005 Taipei time.",
+              "NBA game page captured at 2026-12-01 02:37:28.085 Taipei time."
+            ]
+          }
+        },
+        {
+          "id": "second-chance",
+          "zh": {
+            "title": "馬刺場均二次進攻得分較高",
+            "body": [
+              "賽季場均二次進攻得分，馬刺 18.2 分，公鹿 16 分。",
+              "本席選馬刺，與 World 同向。",
+              "看公鹿第一波守成後能否收下籃板，把回合結束。",
+              "台北時間 2026-12-01 02:37:32.426 鎖定研究紀錄，02:37:33.005 鎖定本席立場。",
+              "NBA 賽事頁於台北時間 2026-12-01 02:37:28.085 擷取。"
+            ]
+          },
+          "en": {
+            "title": "The Spurs average more second-chance points",
+            "body": [
+              "Season second-chance points per game are 18.2 for the Spurs and 16 for the Bucks.",
+              "The desk picks the Spurs, in line with World.",
+              "Watch whether Milwaukee can secure the rebound and finish the possession after the first stop.",
+              "The research record locked at 2026-12-01 02:37:32.426 and the desk pick at 02:37:33.005 Taipei time.",
+              "NBA game page captured at 2026-12-01 02:37:28.085 Taipei time."
+            ]
+          }
+        }
+      ]
+    },
+    "postgame": null
+  }
+}

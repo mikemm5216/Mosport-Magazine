@@ -13,7 +13,9 @@ const { build, editorialGate } = require('../../scripts/build-public-release.js'
 
 const SITE = path.join(__dirname, '../../site');
 const ALLOW = path.join(SITE, 'data/editorial-allowlist.json');
-const ED = () => JSON.parse(fs.readFileSync(path.join(SITE, 'data/editorial/0022600274.json'), 'utf8'));
+const EXAMPLE_ID = '0022600274';
+const readEditorial = id => JSON.parse(fs.readFileSync(path.join(SITE, 'data/editorial', id + '.json'), 'utf8'));
+const ED = () => readEditorial(EXAMPLE_ID);
 const NOW = '2026-11-29T12:00:00Z';
 const catalog = require('../../site/data/nba-season-2026-27.json');
 const games = new Map(catalog.games.map(([id, away, home, tipoff]) => [id, { id, away, home, tipoff }]));
@@ -28,12 +30,12 @@ function tmp(files, fn) {
     return fn(d);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
-const allowWith = mutate => { const a = JSON.parse(fs.readFileSync(ALLOW, 'utf8')); mutate(a); return a; };
+const readAllow = () => JSON.parse(fs.readFileSync(ALLOW, 'utf8'));
+const exampleEntry = allow => allow.entries.find(entry => entry.nbaGameId === EXAMPLE_ID);
+const allowWith = mutate => { const a = readAllow(); mutate(exampleEntry(a)); return a; };
 
-test('allowlist: exactly one entry (0274) with the approval record; every article digest matches the shipped text', () => {
-  const allow = JSON.parse(fs.readFileSync(ALLOW, 'utf8'));
-  assert.equal(allow.entries.length, 1);
-  const [e] = allow.entries;
+test('0274 preserves its approval record and original articles', () => {
+  const e = exampleEntry(readAllow());
   assert.equal(e.nbaGameId, '0022600274');
   assert.deepEqual(e.approval, { by: 'Michael Mo (Founder)', at: '2026-11-29T08:28:00Z', decision: '0274 私人稿公開當範例',
     ref: 'https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563' });
@@ -52,10 +54,34 @@ test('allowlist: exactly one entry (0274) with the approval record; every articl
   assert.equal(raw.editorial.postgame.overall.preparedAt, '2026-11-22T09:34:50.634Z');
 });
 
-test('gate: the 0274 file publishes; another game, a changed character, a missing article or a percent chance are withheld', () => {
-  const ok = editorialGate(games, NOW, path.join(SITE, 'data/editorial'), ALLOW);
-  assert.deepEqual([...ok.files.keys()], ['data/editorial/0022600274.json']);
-  assert.deepEqual(ok.withheld, {});
+test('public release includes every allowlisted editorial and verifies every article digest', () => tmp({}, d => {
+  const out = path.join(d, 'public');
+  const rec = build(out, { readerV3Home: true });
+  const entries = readAllow().entries;
+  assert.deepEqual(rec.publicAnalysis.editorial, { published: entries.length, withheld: {} });
+  assert.deepEqual(fs.readdirSync(path.join(out, 'data/editorial')).sort(), entries.map(e => e.nbaGameId + '.json').sort());
+  const cfg = fs.readFileSync(path.join(out, 'js/production-config.js'), 'utf8');
+  const index = JSON.parse(cfg.slice(cfg.indexOf('publicAnalysis: ') + 16, cfg.lastIndexOf(' };')));
+  for (const { nbaGameId: id, approval, articles } of entries) {
+    const published = JSON.parse(fs.readFileSync(path.join(out, 'data/editorial', id + '.json'), 'utf8'));
+    assert.deepEqual(published, readEditorial(id), id);
+    assert.deepEqual(Object.fromEntries(PA.editorialArticles(published).map(([key, article]) => [key, digest(article)])), articles, id);
+    assert.deepEqual(index[id].editorial, articles, id);
+    assert.equal(index[id].editorialApprovalAt, new Date(approval.at).toISOString(), id);
+  }
+  assert.deepEqual(Object.keys(index).filter(id => index[id].editorial).sort(), entries.map(e => e.nbaGameId).sort());
+}));
+
+test('editorial approval dates use Taipei calendar days', () => {
+  require('../../site/js/pages/analysis-view.js');
+  const c = { lang: 'en', esc: value => value, T: key => key };
+  const render = globalThis.MOSPORT_ANALYSIS_VIEW.editorialPregame;
+  const ed = ED().editorial;
+  assert.match(render(c, { ...ed, approvalAt: '2026-11-29T08:28:00Z' }), /Founder’s approval \(2026-11-29\)/);
+  assert.match(render({ ...c, lang: 'zh' }, { ...ed, approvalAt: '2026-11-30T18:08:00Z' }), /Founder 核准（2026-12-01）/);
+});
+
+test('gate: another game, a changed character, a missing article or a percent chance are withheld', () => {
   // Same content filed under another (released) game: not allowlisted.
   const other = { ...ED(), nbaGameId: '0022600301' };
   tmp({ '0022600301.json': other }, d => assert.equal(editorialGate(games, NOW, d, ALLOW).withheld['0022600301.json'], 'EDITORIAL_NOT_ALLOWLISTED'));
@@ -69,7 +95,7 @@ test('gate: the 0274 file publishes; another game, a changed character, a missin
   tmp({ '0022600274.json': raw }, d => assert.equal(editorialGate(games, NOW, d, ALLOW).withheld['0022600274.json'], 'EDITORIAL_ARTICLE_SET_MISMATCH'));
   // A percent chance is refused even when the allowlist digest is updated to match it.
   raw = ED(); raw.editorial.postgame.overall.en.body.push('Philadelphia was at 80 per cent to win.');
-  const allow = allowWith(a => { a.entries[0].articles['postgame.overall'] = digest(raw.editorial.postgame.overall); });
+  const allow = allowWith(e => { e.articles['postgame.overall'] = digest(raw.editorial.postgame.overall); });
   tmp({ 'ed/0022600274.json': raw, 'allow.json': allow }, d => assert.equal(editorialGate(games, NOW, path.join(d, 'ed'), path.join(d, 'allow.json')).withheld['0022600274.json'], 'EDITORIAL_POSTGAME'));
   for (const s of ['80%', '８０％', 'a 60 percent... no: odds of 3-1', 'win probability 0.8', 'chance to win', '獲勝機率八成', '勝算很高', '賠率'])
     assert.ok(PA.EDITORIAL_FORBIDDEN.test(s.normalize('NFKC')), s);
@@ -81,9 +107,9 @@ test('gate: the 0274 file publishes; another game, a changed character, a missin
   raw = ED(); raw.editorial.pregame.main.approvedBy = 'x';
   assert.equal(PA.validateEditorial(raw, { now: NOW })[0].code, 'EDITORIAL_PREGAME');
   // The browser view also re-checks every digest.
-  assert.ok(PA.editorialView(ED(), allowWith(() => {}).entries[0].articles, { now: NOW }));
+  assert.ok(PA.editorialView(ED(), exampleEntry(readAllow()).articles, { now: NOW }));
   raw = ED(); raw.editorial.postgame.desks[1].zh.body[0] += '。';
-  assert.equal(PA.editorialView(raw, allowWith(() => {}).entries[0].articles, { now: NOW }), null);
+  assert.equal(PA.editorialView(raw, exampleEntry(readAllow()).articles, { now: NOW }), null);
 });
 
 test('an EDITORIAL analysis file (the old path) and any non-allowlisted editorial never reach the artifact', () => tmp({
@@ -95,7 +121,7 @@ test('an EDITORIAL analysis file (the old path) and any non-allowlisted editoria
   assert.ok(rec.files['data/editorial/0022600274.json'] && !rec.files['data/editorial/0022600301.json']);
   const cfg = fs.readFileSync(path.join(out, 'js/production-config.js'), 'utf8');
   const index = JSON.parse(cfg.slice(cfg.indexOf('publicAnalysis: ') + 16, cfg.lastIndexOf(' };')));
-  assert.deepEqual(index['0022600274'].editorial, JSON.parse(fs.readFileSync(ALLOW, 'utf8')).entries[0].articles);
+  assert.deepEqual(index['0022600274'].editorial, exampleEntry(readAllow()).articles);
   assert.equal(index['0022600301'].editorial, undefined);
   // The editorial switch is the analysis switch.
   const off = build(path.join(d, 'off'), { editorialDir: path.join(d, 'ed'), publicAnalysis: false });
@@ -107,7 +133,7 @@ test('browser: 0274 originals render escaped on the match and review pages, Engl
   const raw = ED();
   const HOSTILE = '<img src=x onerror="window.__ed=1"><script>window.__ed=2</script>';
   raw.editorial.pregame.desks[0].en.body[0] = HOSTILE + ' ' + raw.editorial.pregame.desks[0].en.body[0];
-  const allow = allowWith(a => { a.entries[0].articles['pregame.desks.season-record'] = digest(raw.editorial.pregame.desks[0]); });
+  const allow = allowWith(e => { e.articles['pregame.desks.season-record'] = digest(raw.editorial.pregame.desks[0]); });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-editorial-ui-'));
   fs.mkdirSync(path.join(dir, 'ed'));
   fs.writeFileSync(path.join(dir, 'ed/0022600274.json'), JSON.stringify(raw));
@@ -136,6 +162,7 @@ test('browser: 0274 originals render escaped on the match and review pages, Engl
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
     assert.equal(await page.locator('#pregame-column h2').innerText(), 'When Milwaukee misses, has Philadelphia really made a stop?');
     assert.equal(await page.locator('#editorial-pregame .pa-ed').count(), 4);
+    assert.match(await page.locator('#editorial-pregame .pa-ed-note').innerText(), /29 Nov/);
     assert.match(await page.locator('#desk-season-record').innerText(), /<img src=x onerror="window.__ed=1"><script>window.__ed=2<\/script>/);
     assert.equal(await page.evaluate(() => window.__ed), undefined);
     assert.equal(await page.locator('#editorial-pregame img, #editorial-pregame script').count(), 0);

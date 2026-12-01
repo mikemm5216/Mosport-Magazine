@@ -261,17 +261,23 @@ let BASE = '';
     }
 
     // #76: after live resizes the strip's fade and › follow the new fit (no stale geometry).
+    // Whether the strip overflows depends on how many games it currently lists (main has a
+    // shorter live slate at 1920 than when this check was written). Geometry is required
+    // whenever it does overflow; at least one width must overflow so the hint is checked.
+    let overflowed = 0;
     for (const [name, route] of [['home', ''], ['schedule-view', 'reader-v3.html?view=schedule'], ['daily', 'daily.html']]) {
       const { ctx, page } = await openAt(browser, 1024, 1, route, { liveOuter: true });
       for (const w of [1920, 2560, 1024]) {
         await page.setViewportSize({ width: w, height: 900 });
         await page.waitForTimeout(80);
         const m = await measure(page, 1);
-        ok(m.strip && m.strip.over, name + ' live ' + w + ' strip overflows ' + JSON.stringify(m.strip));
+        ok(m.strip, name + ' live ' + w + ' has a score strip ' + JSON.stringify(m.strip));
+        if (m.strip.over) overflowed++;
         stripOk(name + ' live resize to ' + w, m.strip);
       }
       await ctx.close();
     }
+    ok(overflowed > 0, 'live resize saw overflow on at least one page/width so hint geometry was checked');
 
     if (process.argv.includes('--table')) {
       console.log('| window px | zoom | CSS px | fit | fit×zoom | box | board | cards | body px | deck px | min px | overflow | masthead | slogan | featured score |');
