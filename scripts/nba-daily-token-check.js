@@ -41,7 +41,10 @@ async function run(opts = {}) {
         expiresAt: typeof exp === 'number' ? new Date(exp).toISOString() : null,
         expiresKnown: typeof exp === 'number'
       };
-      if (exp === 'INVALID') {
+      if (exp === 'NEVER') {
+        rec.expiresKnown = true;
+        rec.note = expiresName + ' is NEVER (non-expiring token); no expiry alert.';
+      } else if (exp === 'INVALID') {
         rec.state = 'EXPIRY_SECRET_INVALID';
         out.failures.push(name + ':EXPIRY_SECRET_INVALID');
       } else if (typeof exp === 'number') {
@@ -54,7 +57,7 @@ async function run(opts = {}) {
           out.warnings.push(name + ':EXPIRING_IN_' + rec.daysLeft + '_DAYS');
         }
       } else {
-        rec.note = 'Set ' + expiresName + ' (ISO 8601) so expiry can be checked. Long-lived tokens last 60 days.';
+        rec.note = 'Set ' + expiresName + ' (ISO 8601, or NEVER for a non-expiring token) so expiry can be checked.';
       }
       out[name] = rec;
     } catch (err) {
@@ -69,7 +72,7 @@ async function run(opts = {}) {
   await one('threads', sec.threadsReady, sec.threads.token,
     THREADS_BASE + '/me?fields=id,username', 'THREADS_TOKEN_EXPIRES_AT');
   await one('instagram', sec.igReady, sec.ig.token,
-    IG_BASE + '/me?fields=id,user_id,username', 'IG_TOKEN_EXPIRES_AT');
+    IG_BASE + '/' + encodeURIComponent(sec.ig.userId) + '?fields=id,username', 'IG_TOKEN_EXPIRES_AT');
   out.reason = out.failures.length ? 'FAIL' : (out.warnings.length ? 'WARN' : 'OK');
   return out;
 }

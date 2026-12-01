@@ -12,7 +12,10 @@ const { authorizationHeader } = require('./x-oauth1.js');
 const { weightedLength, fitsX } = require('./x-text.js');
 
 const THREADS_BASE = 'https://graph.threads.net/v1.0';
-const IG_BASE = 'https://graph.instagram.com/v27.0';
+// Instagram API with Facebook Login (Unified login): the Mosport Daily app issues a
+// non-expiring System User token (EAA…), which is served by graph.facebook.com, not
+// graph.instagram.com. IG_USER_ID is the Instagram professional account ID (1784…).
+const IG_BASE = 'https://graph.facebook.com/v27.0';
 const MARKER_RE = /MOSPORT daily report · (\d{4}-\d{2}-\d{2})/;
 const THREADS_QUOTA = 250;
 const IG_QUOTA = 50;
@@ -22,6 +25,7 @@ const WARN_MS = 7 * DAY_MS;
 function expiryOf(envName, env) {
   const raw = env[envName];
   if (!raw) return null;
+  if (String(raw).trim().toUpperCase() === 'NEVER') return 'NEVER';
   const time = Date.parse(raw);
   return Number.isFinite(time) ? time : 'INVALID';
 }
@@ -38,8 +42,10 @@ function expirySummary(env, now = Date.now()) {
   ]) {
     const expires = expiryOf(name, env);
     const status = expires === null ? 'MISSING' : expires === 'INVALID' ? 'INVALID' :
+      expires === 'NEVER' ? 'OK' :
       expires <= now ? 'EXPIRED' : expires - now < WARN_MS ? 'EXPIRING' : 'OK';
-    const validity = typeof expires === 'number' ? new Date(expires).toISOString() : 'Unknown';
+    const validity = expires === 'NEVER' ? 'Never (non-expiring token)' :
+      typeof expires === 'number' ? new Date(expires).toISOString() : 'Unknown';
     rows.push('| ' + platform + ' | ' + status + ' | ' + validity + ' |');
   }
   return rows.join('\n');
