@@ -272,6 +272,22 @@
       }, function () {});
     return null;
   }
+  /* A's locked research rows for one game (js/data/research-display.js): fetched only when the build listed
+     a digest, and shown only when the file still matches it. The board itself is js/pages/research-board.js. */
+  var rbCache = {};
+  function loadResearch(id, onDone) {
+    var f = flags(id), R = root.MOSPORT_RESEARCH_DISPLAY;
+    if (!f || !f.research || !R || typeof fetch !== 'function') return null;
+    if (rbCache[id]) return rbCache[id].view;
+    rbCache[id] = { view: null };
+    fetch('data/research/' + id + '.json', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (raw) {
+        var view = raw && raw.nbaGameId === id && R.view(raw, f.research, { now: new Date().toISOString() });
+        if (view) { rbCache[id].view = view; onDone(); }
+      }, function () {});
+    return null;
+  }
   var DESK = { 'season-record': ['Record Desk', '戰績觀察室'], turnovers: ['Turnover Desk', '球權保管室'], 'second-chance': ['Second-Chance Desk', '二波編輯台'] };
   function edArticle(c, a, opts) {
     var copy = a[c.lang === 'zh' ? 'zh' : 'en'];
@@ -341,5 +357,5 @@
 
   root.MOSPORT_ANALYSIS_VIEW = { reviewList: reviewList, loadState: loadState, mirrorRows: mirrorRows, mirrorTable: mirrorTable, teamsHead: teamsHead, pregame: pregame,
     postgameEntry: postgameEntry, postgameReview: postgameReview, listCard: listCard, cardIcon: cardIcon, load: load, flags: flags,
-    loadEditorial: loadEditorial, editorialPregame: editorialPregame, editorialPostgame: editorialPostgame };
+    loadEditorial: loadEditorial, loadResearch: loadResearch, editorialPregame: editorialPregame, editorialPostgame: editorialPostgame };
 })(typeof window !== 'undefined' ? window : globalThis);

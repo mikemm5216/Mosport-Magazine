@@ -19,6 +19,8 @@ const ANALYSIS_DIR = path.join(sourceRoot, 'data/analysis');
 /* Founder-approved originals (EDITORIAL). Only games and article digests listed in the allowlist publish. */
 const EDITORIAL_DIR = path.join(sourceRoot, 'data/editorial');
 const EDITORIAL_ALLOWLIST = path.join(sourceRoot, 'data/editorial-allowlist.json');
+const RESEARCH_HANDOFF_DIR = path.join(root, 'data/a-handoff');
+const RESEARCH_ALLOWLIST = path.join(sourceRoot, 'data/research-display-allowlist.json');
 /* Every saved per-game schedule observation beyond the first release game, in id order.
    Each one still passes the same schedule, result-pin and box gates below; a new game is
    published by its reviewed data files and pin alone, without editing this script. */
@@ -34,6 +36,7 @@ const ALLOW = [
   'js/pages/home.js', 'js/pages/schedule.js', 'js/pages/match.js', 'js/pages/review.js', 'js/pages/reader-v3.js', 'js/pages/daily.js',
   'js/data/result-pins.js', 'js/data/pipeline.js', 'js/data/pregame-edition.js', 'js/data/public-analysis.js',
   'js/pages/analysis-view.js', 'css/analysis.css',
+  'js/data/research-display.js', 'js/pages/research-board.js', 'css/research-board.css',
   'js/data/providers.js', 'js/app.js', STANDINGS_FILE,
   `data/schedules/${GAME_ID}.json`, `data/results/${GAME_ID}.json`
 ];
@@ -632,7 +635,50 @@ function editorialGate(games, now, dir, allowlistPath) {
   }
   return { files, digests, titles, withheld };
 }
-function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, editorialDir = EDITORIAL_DIR, editorialAllowlist = EDITORIAL_ALLOWLIST, log = null } = {}) {
+/* A's research display (mosport-a/research-display@1, Mosport-NBA #198): a file ships only when the allowlist
+   (site/data/research-display-allowlist.json) names its game with the canonical sha256 from A's separately
+   reviewed delivery record, the file is canonical JSON whose digest equals that pin, its game, teams and tip-off
+   equal the released schedule (no alias is converted here), js/data/research-display.js accepts it, and the
+   whitelisted re-emit is canonically identical. The public-analysis@1 files, their pregame pins, the daily writer
+   and the postgame append are not read or changed by this gate. Nothing is computed or back-filled. */
+const RESEARCH_REASONS = new Set(['NO_CLOCK', 'RESEARCH_SHAPE', 'GAME_ID', 'RESEARCH_TEAMS', 'RESEARCH_TIME', 'RESEARCH_FILED_LATE',
+  'RESEARCH_FROM_THE_FUTURE', 'RESEARCH_NOT_ELIGIBLE', 'RESEARCH_GAME_MISMATCH', 'RESEARCH_DESK', 'RESEARCH_OFFICIAL']);
+function researchGate(games, now, handoffDir, allowlistPath) {
+  const RD = require(path.join(sourceRoot, 'js/data/research-display.js'));
+  const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
+  const files = new Map(), digests = {}, withheld = {};
+  if (!fs.existsSync(allowlistPath)) return { files, digests, withheld };
+  const allow = JSON.parse(fs.readFileSync(allowlistPath, 'utf8'));
+  if (!allow || allow.schema !== 'mosport-b/research-display-allowlist@1' || !Array.isArray(allow.entries)) throw Error('RESEARCH_ALLOWLIST_INVALID');
+  const seen = new Set();
+  for (const e of allow.entries) {
+    if (!e || Object.keys(e).sort().join('|') !== 'aCommit|approval|date|nbaGameId|sha256' ||
+        !/^\d{10}$/.test(e.nbaGameId) || seen.has(e.nbaGameId) || !/^\d{4}-\d{2}-\d{2}$/.test(e.date) ||
+        !/^[0-9a-f]{64}$/.test(e.sha256) || !/^[0-9a-f]{40}$/.test(e.aCommit) || !e.approval || !e.approval.by ||
+        !Number.isFinite(Date.parse(e.approval.at)) || !/^https:\/\/github\.com\/mikemm5216\//.test(e.approval.ref || '')) throw Error('RESEARCH_ALLOWLIST_ENTRY_INVALID');
+    seen.add(e.nbaGameId);
+    const id = e.nbaGameId, name = id + '.json', p = path.join(handoffDir, e.date, id, 'research-display.json');
+    let stat;
+    try { stat = fs.lstatSync(p); } catch { withheld[name] = 'RESEARCH_FILE_MISSING'; continue; }
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024) { withheld[name] = 'NOT_REGULAR_FILE'; continue; }
+    const bytes = fs.readFileSync(p);
+    let raw;
+    try { raw = JSON.parse(bytes); } catch { withheld[name] = 'JSON'; continue; }
+    // A writes canonical JSON followed by a newline (same rule as a-handoff-readback loadTransfer).
+    if (!bytes.equals(Buffer.from(C.canonical(raw) + '\n'))) { withheld[name] = 'RESEARCH_NOT_CANONICAL'; continue; }
+    if (C.sha256(C.canonical(raw)) !== e.sha256) { withheld[name] = 'RESEARCH_DIGEST_MISMATCH'; continue; }
+    const game = games.get(id);
+    if (!raw || raw.nbaGameId !== id || !game) { withheld[name] = 'GAME_MISMATCH'; continue; }
+    const problems = RD.validate(raw, { now, game: { id: game.id, away: game.away, home: game.home, tipoff: game.tipoff } });
+    if (problems.length) { withheld[name] = RESEARCH_REASONS.has(problems[0].code) ? problems[0].code : 'RESEARCH_NOT_PUBLISHABLE'; continue; }
+    const rebuilt = RD.rebuild(raw);
+    if (C.canonical(rebuilt) !== C.canonical(raw)) { withheld[name] = 'RESEARCH_NOT_REBUILDABLE'; continue; }
+    files.set('data/research/' + name, Buffer.from(JSON.stringify(rebuilt, null, 2) + '\n'));
+    digests[id] = e.sha256;
+  }
+  return { files, digests, withheld };
+}
+function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, editorialDir = EDITORIAL_DIR, editorialAllowlist = EDITORIAL_ALLOWLIST, researchDir = RESEARCH_HANDOFF_DIR, researchAllowlist = RESEARCH_ALLOWLIST, log = null } = {}) {
   const destination = path.resolve(outDir);
   if (destination === sourceRoot || destination === root || destination.startsWith(sourceRoot+path.sep))
     throw Error('UNSAFE_OUTPUT');
@@ -656,6 +702,10 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const editorial = publicAnalysis ? editorialGate(releasedGames, new Date().toISOString(), editorialDir, editorialAllowlist) : { files: new Map(), digests: {}, withheld: {} };
   for (const [id, articles] of Object.entries(editorial.digests))
     analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), editorial: articles, editorialTitle: editorial.titles[id] };
+  // Same switch again for A's research display; the index carries one digest per game for the browser to re-check.
+  const research = publicAnalysis ? researchGate(releasedGames, new Date().toISOString(), researchDir, researchAllowlist) : { files: new Map(), digests: {}, withheld: {} };
+  for (const [id, digest] of Object.entries(research.digests))
+    analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), research: digest };
   const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output
@@ -691,6 +741,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
     for (const [rel, bytes] of teamMarkFiles) put(rel, bytes);
     for (const [rel, bytes] of analysis.files) put(rel, bytes);
     for (const [rel, bytes] of editorial.files) put(rel, bytes);
+    for (const [rel, bytes] of research.files) put(rel, bytes);
     put('data/asset-registry.json', Buffer.from(JSON.stringify(cleaned, null, 2)+'\n'));
     put('data/asset-registry.js', Buffer.from('/* M6 public-only registry (source: reviewed asset-registry.json) */\nwindow.MOSPORT_ASSET_REGISTRY = '+JSON.stringify(cleaned, null, 2)+';\n'));
     put('js/production-config.js', Buffer.from('/* Static public build; no private owner manifest and no DEMO providers. */\nwindow.MOSPORT_CONFIG = { mode: "production", defaultLanguage: "en", assetRegistryUrl: null, editions: ' + JSON.stringify(editions) +
@@ -707,7 +758,8 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
       teamLogos: 'editorial-team-identification',
       teamLogoCount: teamMarkFiles.size,
       publicAnalysis: analysis.index ? { published: analysis.files.size, withheld: analysis.withheld,
-        editorial: { published: editorial.files.size, withheld: editorial.withheld } } : 'DISABLED',
+        editorial: { published: editorial.files.size, withheld: editorial.withheld },
+        research: { published: research.files.size, withheld: research.withheld } } : 'DISABLED',
       files: Object.fromEntries(Object.entries(inventory).sort(([a],[b]) => a.localeCompare(b)))
     };
     put('public-release-manifest.json', Buffer.from(JSON.stringify(release,null,2)+'\n'));
@@ -728,4 +780,4 @@ if (require.main === module) {
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }
 }
-module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };
+module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, researchGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };

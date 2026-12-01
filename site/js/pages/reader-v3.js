@@ -486,7 +486,11 @@
     const sameFinal = vm?.postgame && c.isFinal(g) && vm.postgame.final.away === g.score.away && vm.postgame.final.home === g.score.home;
     // Founder-approved originals (allowlisted, digest-checked) sit above the template facts and research card.
     const ed = A.loadEditorial(g.gameId, () => root.MOSPORT_APP?.render());
-    const analysis = (vm && sameFinal ? A.postgameEntry(c,vm) : '') + A.editorialPregame(c,ed) + (vm ? A.pregame(c,vm) : '');
+    // A's locked research rows (digest-checked) as the pregame research board; identity is re-checked against this game,
+    // and a game whose schedule is stale (postponed, changed) hides the board.
+    const rv = A.loadResearch(g.gameId, () => root.MOSPORT_APP?.render());
+    const board = rv && !entry.stale && rv.away === g.away && rv.home === g.home && root.MOSPORT_RESEARCH_BOARD ? root.MOSPORT_RESEARCH_BOARD.render(c,rv) : '';
+    const analysis = (vm && sameFinal ? A.postgameEntry(c,vm) : '') + board + A.editorialPregame(c,ed) + (vm ? A.pregame(c,vm) : '');
     const primary = analysis + teamStats(c,g);
     return nav(c,true) + rail(c,games,g.gameId) + '<main>' + hero + '<div class="match-content' + (primary ? '' : ' only-side') + '">' +
       (primary ? '<div class="match-primary">' + primary + '</div>' : '') + side +
