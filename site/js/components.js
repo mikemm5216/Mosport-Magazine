@@ -139,7 +139,7 @@
       var jersey = this.getAttribute('jersey'), trim = this.getAttribute('trim');
       if ((jersey || trim) && C && entry && entry.activeVersion === C.VERSION && C.names.indexOf(id.slice(10)) !== -1) {
         this.dataset.recolor = 'team';
-        this.innerHTML = C.svg(id.slice(10), jersey, trim, this.getAttribute('number'));
+        this.innerHTML = C.svg(id.slice(10), jersey, trim, this.getAttribute('number'), this.getAttribute('player-id'));
         return;
       }
       this.innerHTML = '<img src="' + esc(res.src) + '" alt="">';

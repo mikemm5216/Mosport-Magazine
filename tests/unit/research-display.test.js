@@ -335,3 +335,14 @@ test('jersey number (Founder exception 2026-12-01): only on the generic player a
   for (const bad of ['100', '-1', '2a', '<b>', ' 7']) assert.equal(CH.svg('player', '#002D62', '#FDBB30', bad), base, bad);
   for (const name of CH.names.filter(n => n !== 'player')) assert.equal(CH.svg(name, '#002D62', '#FDBB30', '23'), CH.svg(name, '#002D62', '#FDBB30'), name);
 });
+
+test('player avatar look (Founder 2026-12-01 22:53): fixed by player ID, varied across IDs, default without an ID', () => {
+  const CH = require('../../site/js/pages/mosport-characters.js');
+  assert.deepEqual(CH.look('1630178'), CH.look('1630178'));
+  assert.equal(CH.svg('player', '#002D62', '#FDBB30', '7', 'a1'), CH.svg('player', '#002D62', '#FDBB30', '7', 'a1'));
+  assert.deepEqual(CH.look(), { pose: 0, hair: 0, hairColour: 0, skin: 0 });
+  assert.deepEqual(CH.look('<script>'), CH.look());
+  const looks = new Set(Array.from({ length: 300 }, (_, i) => JSON.stringify(CH.look('p' + i))));
+  assert.ok(looks.size > 150, 'many different looks: ' + looks.size);
+  for (const k of ['pose', 'hair', 'hairColour', 'skin']) assert.ok(new Set(Array.from({ length: 300 }, (_, i) => CH.look('p' + i)[k])).size > 2, k);
+});

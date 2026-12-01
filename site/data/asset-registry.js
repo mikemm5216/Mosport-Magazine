@@ -1756,7 +1756,7 @@ window.MOSPORT_ASSET_REGISTRY = {
       ]
     },
     "character-player": {
-      "label": "MOSPORT original pixel character: Generic player avatar (same figure for every player; real jersey number printed by the page)",
+      "label": "MOSPORT original pixel character: Generic player avatar (pose, hair and skin picked from fixed sets by player ID; real jersey number printed by the page)",
       "placement": "player pages (generic avatar with the real jersey number)",
       "deliver": {
         "width": 220,
@@ -1780,7 +1780,7 @@ window.MOSPORT_ASSET_REGISTRY = {
           "format": "svg",
           "width": 220,
           "height": 200,
-          "sha256": "442095cf5515a6bbeded635dd7fb6e77a3fc2c6563516e9c2a0db869b155a9a2",
+          "sha256": "78535aaff1a11b754691dff4b67c2c02031ec67f79c19546b3b551883bd59f96",
           "darkFile": null,
           "crops": {},
           "content": {

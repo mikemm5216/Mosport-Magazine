@@ -35,9 +35,9 @@ def tone(c, f):
     return tone_hex(c, f) if c.startswith('#') else '%s*%s' % (c, ('%g' % f))
 
 
-def resolve(token, j, t):
+def resolve(token, j, t, sk='#D9A06E', hr='#1E1410'):
     parts = token.split('*')
-    base = {'J': j, 'T': t}.get(parts[0], parts[0])
+    base = {'J': j, 'T': t, 'S': sk, 'H': hr}.get(parts[0], parts[0])
     for f in parts[1:]: base = tone_hex(base, float(f))
     return base
 
@@ -257,17 +257,74 @@ def defense():
     return c.finish()
 
 
+# ---------------- generic player avatar (Founder 2026-12-01 22:53: hair and skin vary, players have poses) ----------------
+# Hair style, hair colour, skin tone and pose are picked from these fixed generic sets by a hash of the player's ID on the
+# page (js/pages/mosport-characters.js). Nothing is chosen to match a real player.
+PLAYER_SKINS = ['#F6D3AE', '#E3B48A', '#C68A5E', '#93603E']
+PLAYER_HAIR_COLOURS = ['#1E1410', '#3B2A22', '#6B4226', '#C9A04A']
+S, HR = 'S', 'H'
+
+
+def p_stand():
+    c = C(); face(c, S, mouth='smile'); torso(c, S); c.rect(23, 30, 25, 34, J)
+    arm(c, S, 'L'); arm(c, S, 'R'); shorts_legs(c, S, J); return c.finish()
+
+
+def p_dribble():
+    c = C(); face(c, S, brows='calm', mouth='smirk'); torso(c, S); c.rect(23, 30, 25, 34, J)
+    arm(c, S, 'L')
+    c.rect(34, 28, 37, 36, S); c.line(36, 36, 40, 43, S, 4)
+    ball(c, 42, 51, 4)
+    for (x, y) in ((37, 47), (37, 49), (47, 47), (47, 49)): c.px(x, y, '#F4C430')
+    c.detail('#F4C430')
+    shorts_legs(c, S, J); return c.finish()
+
+
+def p_shoot():
+    c = C(); face(c, S, brows='raise', mouth='set'); torso(c, S); c.rect(23, 30, 25, 34, J)
+    arm(c, S, 'L')
+    c.line(35, 29, 40, 17, S, 4); c.line(40, 17, 41, 10, S, 3)
+    ball(c, 42, 5, 4)
+    shorts_legs(c, S, J); return c.finish()
+
+
+def p_celebrate():
+    c = C(); face(c, S, eyes='happy', brows='up', mouth='open'); torso(c, S); c.rect(23, 30, 25, 34, J)
+    c.line(14, 29, 9, 18, S, 4); c.line(9, 18, 8, 11, S, 4); c.ell(8, 9, 2.6, 2.6, S)
+    c.line(34, 29, 39, 18, S, 4); c.line(39, 18, 40, 11, S, 4); c.ell(40, 9, 2.6, 2.6, S)
+    shorts_legs(c, S, J); return c.finish()
+
+
+def h_crop():
+    c = C(); c.ell(24, 8, 11.5, 6, HR, y1=10); c.rect(13, 9, 14, 12, HR); c.rect(34, 9, 35, 12, HR); return c.finish()
+
+
+def h_buzz():
+    c = C(); c.ell(24, 8, 11, 5.2, HR, y1=8); c.rect(13, 8, 13, 10, HR); c.rect(35, 8, 35, 10, HR); return c.finish()
+
+
+def h_hightop():
+    c = C(); c.rect(15, 0, 33, 9, HR); c.rect(13, 6, 35, 9, HR); c.rect(13, 9, 14, 12, HR); c.rect(34, 9, 35, 12, HR); return c.finish()
+
+
+def h_curly():
+    c = C(); c.ell(24, 8, 12.5, 7, HR, y1=11)
+    for x in range(14, 36, 4): c.ell(x, 3.5, 2.3, 2.3, HR)
+    c.rect(12, 9, 14, 13, HR); c.rect(34, 9, 36, 13, HR); return c.finish()
+
+
+def h_bald():
+    return [[None] * W for _ in range(H)]
+
+
+PLAYER_POSES = [('stand', p_stand), ('dribble', p_dribble), ('shoot', p_shoot), ('celebrate', p_celebrate)]
+PLAYER_HAIRS = [('crop', h_crop), ('buzz', h_buzz), ('hightop', h_hightop), ('curly', h_curly), ('bald', h_bald)]
+
+
 def player():
-    """Generic player avatar for player pages: plain standing pose, no chest mark (the page prints the player's real
-    jersey number there, Founder exception 2026-12-01). Not modelled on any player: same face, hair and body for all."""
-    c = C(); s = SKIN['mid']; hair = '#2B1E1A'
-    face(c, s, mouth='smile')
-    c.ell(24, 8, 11.5, 6, hair, y1=10); c.rect(13, 9, 14, 12, hair); c.rect(34, 9, 35, 12, hair)
-    torso(c, s)
-    c.rect(23, 30, 25, 34, J)                                  # no chest mark: the number goes here
-    arm(c, s, 'L'); arm(c, s, 'R')
-    shorts_legs(c, s, J)
-    return c.finish()
+    """Default combination (no player ID): stand + crop, the registered file."""
+    body, hair = p_stand(), h_crop()
+    return [[hair[y][x] or body[y][x] for x in range(W)] for y in range(H)]
 
 
 CHARACTERS = {
@@ -277,7 +334,7 @@ CHARACTERS = {
     'anchor': (anchor, 'Mosport anchor (headset, tie, cue card)'),
     'offense': (offense, 'Offense channel (high-top, arms crossed, ball at the feet)'),
     'defense': (defense, 'Defense channel (defensive stance, one hand high, one low)'),
-    'player': (player, 'Generic player avatar (same figure for every player; real jersey number printed by the page)'),
+    'player': (player, 'Generic player avatar (pose, hair and skin picked from fixed sets by player ID; real jersey number printed by the page)'),
 }
 NUMBER_AT = {'player': (24, 30)}                               # centre-x, top-y of the jersey number
 
@@ -301,7 +358,7 @@ def shadow_runs():
 
 def svg(rs, j, t):
     body = ''.join('<rect x="%d" y="%d" width="%d" height="1" fill="%s"/>' % (x, y, w, SHADOW) for y, x, w in shadow_runs())
-    body += ''.join('<rect x="%d" y="%d" width="%d" height="1" fill="%s"/>' % (x, y, w, resolve(c, j, t)) for y, x, w, c in rs)
+    body += ''.join('<rect x="%d" y="%d" width="%d" height="1" fill="%s"/>' % (x, y, w, resolve(c, j, t, PLAYER_SKINS[0], PLAYER_HAIR_COLOURS[0])) for y, x, w, c in rs)
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="%d %d %d %d" width="220" height="200" shape-rendering="crispEdges">'
             % VIEW) + body + '</svg>\n'
 
@@ -322,8 +379,10 @@ JS = '''/* MOSPORT original characters %(version)s, drawn by scripts/draw-charac
     v = v.map(function (x) { return f < 1 ? Math.floor(x * f) : Math.min(255, Math.floor(x + (255 - x) * (f - 1))); });
     return '#' + v.map(function (x) { return (x < 16 ? '0' : '') + x.toString(16).toUpperCase(); }).join('');
   }
-  function resolve(token, j, t) {
-    var parts = token.split('*'), c = parts[0] === 'J' ? j : parts[0] === 'T' ? t : parts[0];
+  var PLAYER = %(player)s;
+  function resolve(token, j, t, sk, hr) {
+    var k = { J: j, T: t, S: sk || PLAYER.skins[0], H: hr || PLAYER.hairColours[0] }, parts = token.split('*');
+    var c = Object.prototype.hasOwnProperty.call(k, parts[0]) ? k[parts[0]] : parts[0];
     for (var i = 1; i < parts.length; i++) c = tone(c, parseFloat(parts[i]));
     return c;
   }
@@ -341,19 +400,37 @@ JS = '''/* MOSPORT original characters %(version)s, drawn by scripts/draw-charac
     });
     return out;
   }
+  /* FNV-1a: the same player ID always gives the same look; nothing about the real player is used. */
+  function hash(s) {
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h >>> 0;
+  }
+  /** Pose, hair, hair colour and skin for a player ID (fixed generic sets), or the default look without an ID. */
+  function look(id) {
+    if (!/^[0-9A-Za-z_-]{1,32}$/.test(id || '')) return { pose: 0, hair: 0, hairColour: 0, skin: 0 };
+    var h = hash(String(id));
+    return { skin: h %% PLAYER.skins.length, hair: (h >>> 3) %% PLAYER.hairs.length, hairColour: (h >>> 7) %% PLAYER.hairColours.length, pose: (h >>> 11) %% PLAYER.poses.length };
+  }
+  function layers(name, id) {
+    if (name !== 'player') return [DATA[name]];
+    var l = look(id);
+    return [PLAYER.poses[l.pose].data, PLAYER.hairs[l.hair].data];
+  }
   /** Inline SVG for a character in the given jersey / trim colours (hex), or '' for an unknown name.
-      num: a real jersey number ('0'-'99', '00'), drawn only on the generic player avatar. */
-  function svg(name, jersey, trim, num) {
-    var d = Object.prototype.hasOwnProperty.call(DATA, name) ? DATA[name] : null;
-    if (!d) return '';
+      num: a real jersey number ('0'-'99', '00') and id: the player's ID, both used only by the generic player avatar. */
+  function svg(name, jersey, trim, num, id) {
+    if (!Object.prototype.hasOwnProperty.call(DATA, name)) return '';
     var j = HEX.test(jersey || '') ? jersey : '%(j)s', t = HEX.test(trim || '') ? trim : '%(t)s';
-    var pal = d.p.map(function (k) { return resolve(k, j, t); });
+    var l = name === 'player' ? look(id) : null, sk = l && PLAYER.skins[l.skin], hr = l && PLAYER.hairColours[l.hairColour];
     return '<svg viewBox="' + VIEW + '" shape-rendering="crispEdges" aria-hidden="true">' +
       SHADOW.map(function (r) { return '<rect x="' + r[1] + '" y="' + r[0] + '" width="' + r[2] + '" height="1" fill="rgba(27,20,38,.22)"/>'; }).join('') +
-      d.r.map(function (r) { return '<rect x="' + r[1] + '" y="' + r[0] + '" width="' + r[2] + '" height="1" fill="' + pal[r[3]] + '"/>'; }).join('') +
-      number(name, num, t) + '</svg>';
+      layers(name, id).map(function (d) {
+        var pal = d.p.map(function (k) { return resolve(k, j, t, sk, hr); });
+        return d.r.map(function (r) { return '<rect x="' + r[1] + '" y="' + r[0] + '" width="' + r[2] + '" height="1" fill="' + pal[r[3]] + '"/>'; }).join('');
+      }).join('') + number(name, num, t) + '</svg>';
   }
-  var api = { VERSION: VERSION, names: Object.keys(DATA), svg: svg, resolve: resolve, tone: tone };
+  var api = { VERSION: VERSION, names: Object.keys(DATA), svg: svg, resolve: resolve, tone: tone, look: look };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.MOSPORT_CHARACTERS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -363,14 +440,21 @@ JS = '''/* MOSPORT original characters %(version)s, drawn by scripts/draw-charac
 def main():
     data, files = {}, {}
     for name, (fn, _) in CHARACTERS.items():
-        rs = runs(fn())
+        # The player file is drawn as the page draws it: the default pose, then the default hair on top.
+        rs = runs(p_stand()) + runs(h_crop()) if name == 'player' else runs(fn())
         pal = sorted({c for *_, c in rs})
         data[name] = {'p': pal, 'r': [[y, x, w, pal.index(c)] for y, x, w, c in rs]}
         doc = svg(rs, *MOSPORT)
         path = os.path.join(ROOT, 'site/assets/characters', name + '.svg')
         with open(path, 'w') as fh: fh.write(doc)
         files[name] = (hashlib.sha256(doc.encode()).hexdigest(), len(doc))
-    js = JS % {'version': VERSION, 'view': ' '.join(map(str, VIEW)), 'shadow': json.dumps([list(r) for r in shadow_runs()]),
+    def pack(grid):
+        rs = runs(grid); pal = sorted({c for *_, c in rs})
+        return {'p': pal, 'r': [[y, x, w, pal.index(c)] for y, x, w, c in rs]}
+    player_js = {'skins': PLAYER_SKINS, 'hairColours': PLAYER_HAIR_COLOURS,
+                 'poses': [{'id': k, 'data': pack(f())} for k, f in PLAYER_POSES],
+                 'hairs': [{'id': k, 'data': pack(f())} for k, f in PLAYER_HAIRS]}
+    js = JS % {'player': json.dumps(player_js, separators=(',', ':')),'version': VERSION, 'view': ' '.join(map(str, VIEW)), 'shadow': json.dumps([list(r) for r in shadow_runs()]),
                'data': json.dumps(data, separators=(',', ':')), 'number_at': json.dumps(NUMBER_AT), 'j': MOSPORT[0], 't': MOSPORT[1]}
     with open(os.path.join(ROOT, 'site/js/pages/mosport-characters.js'), 'w') as fh: fh.write(js)
     reg_path = os.path.join(ROOT, 'site/data/asset-registry.json')

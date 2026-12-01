@@ -208,8 +208,9 @@ Current set (v5, 2026-12-01, drawn by `scripts/draw-characters.py` on a 48 × 64
 `<mo-character jersey trim>` redraws an approved character in a team's colours (no team name, no number).
 
 Player avatar exception (Founder/CEO decision, 2026-12-01 22:34): `<mo-character name="player" number>` prints a
-real jersey number on the shirt, and only on `player`. Every player gets the same figure; nothing else about the
-player is drawn. The number must come from MOSPORT-A data.
+real jersey number on the shirt, and only on `player`. `player-id` picks one of 4 poses (stand, dribble, shoot,
+celebrate), 5 hairstyles, 4 hair colours and 4 skin tones by a hash of the ID (Founder decision 2026-12-01 22:53), so a
+player always gets the same look, never one chosen to resemble them. The number must come from MOSPORT-A data.
 
 ## Research icons
 
