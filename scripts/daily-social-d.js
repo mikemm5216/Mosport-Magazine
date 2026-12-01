@@ -287,7 +287,7 @@ function pageBody(facts, card) {
 }
 
 function css() {
-  return `@font-face{font-family:MoTC;font-weight:400;src:local('Noto Sans CJK TC Regular'),local('NotoSansCJKtc-Regular')}
+  return `@font-face{font-family:MoTC;font-weight:400;src:local('Noto Sans CJK TC'),local('Noto Sans CJK TC Regular'),local('NotoSansCJKtc-Regular')}
 @font-face{font-family:MoTC;font-weight:700;src:local('Noto Sans CJK TC Bold'),local('NotoSansCJKtc-Bold')}
 :root{--f-display:Anton,MoTC,sans-serif;--f-cond:'Barlow Condensed',MoTC,sans-serif;--f-text:Inter,MoTC,sans-serif;--f-tc:MoTC,sans-serif;--k:1}
 *{margin:0;padding:0;box-sizing:border-box}

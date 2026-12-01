@@ -84,7 +84,13 @@ async function renderPage(browser, html, tmpFile, jpeg) {
     for (let attempt = 0; attempt < 6; attempt++) {
       fs.writeFileSync(tmpFile, html.replace('--k:1}', '--k:' + k.toFixed(3) + '}'));
       await page.goto('file://' + tmpFile);
-      await page.evaluate(() => Promise.all(['700 20px MoTC', '800 20px "Barlow Condensed"', '400 20px Anton'].map(f => document.fonts.load(f))).then(() => document.fonts.ready));
+      if (external.length) throw Error('EXTERNAL_REQUEST: ' + external.join(','));
+      try {
+        await page.evaluate(() => Promise.all(['700 20px MoTC', '800 20px "Barlow Condensed"', '400 20px Anton'].map(f => document.fonts.load(f))).then(() => document.fonts.ready));
+      } catch (e) {
+        const msg = e && e.message ? e.message : String(e);
+        throw Error('FONT_LOAD_FAILED: ' + msg + ' (MoTC needs a local Noto Sans CJK TC)');
+      }
       await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 10000 });
       if (external.length) throw Error('EXTERNAL_REQUEST: ' + external.join(','));
       if (errors.length) throw Error('PAGE_ERROR: ' + errors.join(' | '));
