@@ -861,4 +861,4 @@ if (require.main === module) {
   // One printable-ASCII line only: source text inside an error can never start a runner command (::...).
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + String(err && err.message).replace(/[^\x20-\x7E]/g, '?').replace(/::/g, ': :').slice(0, 500)); process.exitCode = 1; });
 }
-module.exports = { useSiteRoot, pregameDigest, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
+module.exports = { useSiteRoot, pregameDigest, teamCode, ESPN_TO_NBA, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
