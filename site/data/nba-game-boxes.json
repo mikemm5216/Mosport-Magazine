@@ -2527,5 +2527,84 @@
       "name": "American Airlines Center",
       "city": "Dallas"
     }
+  },
+  "0022600318": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600318",
+    "receiptRef": "MAG-AUTO-0022600318-R1",
+    "officialUrl": "https://www.nba.com/game/0022600318/box-score",
+    "observedAt": "2026-12-01T09:29:25.866Z",
+    "away": {
+      "team": "NOP",
+      "periods": [
+        30,
+        22,
+        27,
+        34
+      ],
+      "fieldGoals": [
+        37,
+        80
+      ],
+      "threePointers": [
+        12,
+        32
+      ],
+      "freeThrows": [
+        27,
+        37
+      ],
+      "rebounds": 46,
+      "assists": 22,
+      "record": {
+        "wins": 7,
+        "losses": 15
+      },
+      "steals": 5,
+      "blocks": 3,
+      "turnovers": 16,
+      "pointsOffTurnovers": 15,
+      "pointsInPaint": 48,
+      "fastBreakPoints": 11,
+      "biggestLead": 18
+    },
+    "home": {
+      "team": "SAC",
+      "periods": [
+        22,
+        21,
+        28,
+        34
+      ],
+      "fieldGoals": [
+        40,
+        87
+      ],
+      "threePointers": [
+        8,
+        30
+      ],
+      "freeThrows": [
+        17,
+        24
+      ],
+      "rebounds": 39,
+      "assists": 19,
+      "record": {
+        "wins": 2,
+        "losses": 18
+      },
+      "steals": 11,
+      "blocks": 4,
+      "turnovers": 12,
+      "pointsOffTurnovers": 20,
+      "pointsInPaint": 58,
+      "fastBreakPoints": 19,
+      "biggestLead": 2
+    },
+    "arena": {
+      "name": "Golden 1 Center",
+      "city": "Sacramento"
+    }
   }
 }
