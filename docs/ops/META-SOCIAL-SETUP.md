@@ -25,7 +25,7 @@ Repo secrets (Settings → Secrets and variables → Actions → Secrets):
 
 The workflow reads optional non-secret variables `THREADS_HANDLE` and `IG_HANDLE`, both defaulting to `mosport.app`.
 
-Optional repository variables `THREADS_TOKEN_EXPIRES_AT` and `IG_TOKEN_EXPIRES_AT` contain ISO 8601 expiry dates, such as `2027-01-27T00:00:00Z`. The social job summary shows `MISSING`, `INVALID`, `EXPIRED`, `EXPIRING` (fewer than seven days left), or `OK`. The summary runs even when posting is skipped. The separate scheduled check can still read legacy expiry date settings and raise the existing alert issue.
+Optional repository variables `THREADS_TOKEN_EXPIRES_AT` and `IG_TOKEN_EXPIRES_AT` contain ISO 8601 expiry dates, such as `2027-01-27T00:00:00Z`, or `NEVER` for a non-expiring token (the Instagram System User token, section 4). The social job summary shows `MISSING`, `INVALID`, `EXPIRED`, `EXPIRING` (fewer than seven days left), or `OK`. The summary runs even when posting is skipped. The separate scheduled check can still read legacy expiry date settings and raise the existing alert issue.
 
 Also set the repository **variable** `MOSPORT_DAILY_REPORT_ENABLED=all` (Settings → Secrets and variables → Actions → Variables) so the 16:30 / 17:30 Taipei schedules run.
 
@@ -33,7 +33,7 @@ Also set the repository **variable** `MOSPORT_DAILY_REPORT_ENABLED=all` (Setting
 
 1. Sign in at [developers.facebook.com](https://developers.facebook.com/) with the MOSPORT / `@mosport.app` business account.
 2. Create an app (use case: **Business**, or add use cases after).
-3. Add the **Threads API** use case and the **Instagram API with Instagram Login** use case (sometimes labelled “Instagram business login” / content publishing). Prefer Instagram Login over Facebook Page login: it matches the permission names below and posts to a professional Instagram account without a Facebook Page token.
+3. Add the **Threads API** use case and the **Instagram API** use case. Newer apps (including Mosport Daily) only offer **API setup with Unified login** for Instagram; see section 4.
 4. In App settings → Basic, note the **Threads App Secret** and **Instagram App Secret**. These stay in the Meta dashboard (and only on your machine when exchanging tokens). They are **not** GitHub secrets for this workflow, and they must never be committed.
 
 ## 2. Permissions (current names)
@@ -41,9 +41,9 @@ Also set the repository **variable** `MOSPORT_DAILY_REPORT_ENABLED=all` (Setting
 Request, then grant as `@mosport.app`:
 
 - Threads: `threads_basic`, `threads_content_publish`
-- Instagram (Instagram Login): `instagram_business_basic`, `instagram_business_content_publish`
+- Instagram (Unified login / Facebook Login for Business): `instagram_basic`, `instagram_content_publish`
 
-Equivalent older / Facebook-login names you might still see: `instagram_basic`, `instagram_content_publish` (those also need `pages_read_engagement` and a Page token). Use the Instagram Login names if the dashboard offers them.
+The `instagram_business_*` names belong to Instagram Login, which this app cannot use. The Unified login template also grants comment/message scopes; publishing needs only the two above.
 
 Add `@mosport.app` as a tester (or admin) on the app and **accept the tester invite in the Threads app and the Instagram app** before generating tokens. For your own tester account, App Review is not required to publish.
 
@@ -76,30 +76,24 @@ curl -sS "https://graph.threads.net/refresh_access_token?grant_type=th_refresh_t
 
 Michael updates the token in GitHub Secrets and the expiry date in GitHub Variables from his own device.
 
-## 4. Long-lived Instagram token
+## 4. Instagram token (Unified login, System User)
 
-Follow [Business Login for Instagram](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login) / [Get started](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/get-started).
+As of 2026-12-01 the Meta dashboard for the **Mosport Daily** app (ID `1127304866784034`) states that *API setup with Instagram login* is not available to newer apps; the app uses **API setup with Unified login** (Instagram API with Facebook Login for Business). The resulting token is a **System User access token** that **never expires**, and it is served by `graph.facebook.com`, not `graph.instagram.com`. The workflow therefore calls `https://graph.facebook.com/v27.0` for Instagram.
 
-1. Complete Instagram Login with scopes `instagram_business_basic,instagram_business_content_publish`.
-2. Exchange the short-lived token **server-side** (includes the Instagram App Secret):
+1. Use case **Instagram API** → **API setup with Unified login**. Link the business portfolio that owns `@mosport.app` (Mosport Media, ID `1189546170399103`).
+2. Create the login configuration from the template (System User access token, never expires, asset: Instagram account).
+3. App roles → add `mosport.app` as **Instagram tester**; accept it in Instagram → Settings → Apps and websites → Tester invites.
+4. Step **2. Generate access token** → the `mosport.app` row shows the Instagram professional account ID (`1784…`) → **Generate token**. Put the token in `IG_ACCESS_TOKEN` and the account ID in `IG_USER_ID`.
+5. Check the token in the [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/): app Mosport Daily, type System User, expires Never, scopes include `instagram_basic` and `instagram_content_publish`.
+6. Set the repository variable `IG_TOKEN_EXPIRES_AT=NEVER`. The expiry summary then shows `OK` / `Never (non-expiring token)`, and the scheduled token check does not raise an expiry alert. A dated value is still accepted if the token type changes.
 
-```bash
-curl -sS "https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=INSTAGRAM_APP_SECRET&access_token=SHORT_LIVED_TOKEN"
-```
-
-3. Read the user id:
-
-```bash
-curl -sS "https://graph.instagram.com/v27.0/me?fields=id,user_id,username&access_token=LONG_LIVED_TOKEN"
-```
-
-Put `id` in `IG_USER_ID` and the token in `IG_ACCESS_TOKEN`. Confirm `username` is `mosport.app`. The Instagram professional account must be able to publish (Business or Creator). Set `IG_TOKEN_EXPIRES_AT` the same way as Threads.
-
-Refresh (token at least 24 hours old, not expired):
+Verify the account (no token in shell history):
 
 ```bash
-curl -sS "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=LONG_LIVED_TOKEN"
+read -rs IG_TOKEN && curl -sS "https://graph.facebook.com/v27.0/IG_USER_ID?fields=id,username&access_token=$IG_TOKEN"
 ```
+
+Confirm `username` is `mosport.app`. A System User token has no 60-day refresh; revoke and regenerate it from the same dashboard if it is ever exposed.
 
 ## 5. How posting works
 

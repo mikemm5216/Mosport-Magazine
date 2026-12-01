@@ -55,7 +55,7 @@ function verifiedIdentity(url, opts) {
     assert.equal(searchParams.get('fields'), 'id,username');
     return jsonRes({ id: '1', username: 'mosport.app' });
   }
-  if (hostname === 'graph.instagram.com' && pathname === '/v27.0/2') {
+  if (hostname === 'graph.facebook.com' && pathname === '/v27.0/2') {
     assert.equal(searchParams.get('fields'), 'username');
     return jsonRes({ id: '2', username: 'mosport.app' });
   }
@@ -353,8 +353,8 @@ test('blocks all publishing when an account is mismatched or unverified', async 
     ['x', 'api.x.com', jsonRes({ data: { id: S.X_USER_ID, username: 'Mosport' } })],
     ['threads', 'graph.threads.net', jsonRes({ id: '99', username: 'mosport.app' })],
     ['threads', 'graph.threads.net', jsonRes({ id: '1', username: 'other' })],
-    ['instagram', 'graph.instagram.com', jsonRes({ username: 'other' })],
-    ['instagram', 'graph.instagram.com', jsonRes({ error: {} }, 403), 'CREDENTIAL_ACCOUNT_UNVERIFIED']
+    ['instagram', 'graph.facebook.com', jsonRes({ username: 'other' })],
+    ['instagram', 'graph.facebook.com', jsonRes({ error: {} }, 403), 'CREDENTIAL_ACCOUNT_UNVERIFIED']
   ];
   const env = { ...xEnv, THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't',
     IG_USER_ID: '2', IG_ACCESS_TOKEN: 'i' };
@@ -552,4 +552,26 @@ test('job summary shows missing, expiring, expired, and invalid dates without ec
   const invalid = S.expirySummary({ IG_TOKEN_EXPIRES_AT: 'mock invalid raw input' }, now);
   assert.match(invalid, /Instagram \| INVALID/);
   assert.doesNotMatch(invalid, /mock invalid raw input/);
+  const never = S.expirySummary({ IG_TOKEN_EXPIRES_AT: 'never' }, now);
+  assert.match(never, /Instagram \| OK \| Never \(non-expiring token\)/);
+});
+
+test('Instagram uses the Facebook Login host and the token check reads the IG account by ID', async () => {
+  assert.equal(S.IG_BASE, 'https://graph.facebook.com/v27.0');
+  const urls = [];
+  const out = await T.run({
+    env: { IG_USER_ID: '17841400000000000', IG_ACCESS_TOKEN: 'i', IG_TOKEN_EXPIRES_AT: 'NEVER' },
+    now: '2026-12-01T00:00:00Z',
+    fetch: async url => {
+      urls.push(url);
+      return jsonRes({ id: '17841400000000000', username: 'mosport.app' });
+    }
+  });
+  const u = new URL(urls[0]);
+  assert.equal(u.hostname, 'graph.facebook.com');
+  assert.equal(u.pathname, '/v27.0/17841400000000000');
+  assert.equal(u.searchParams.get('fields'), 'id,username');
+  assert.equal(out.instagram.state, 'OK');
+  assert.equal(out.reason, 'OK');
+  assert.deepEqual(out.failures, []);
 });
