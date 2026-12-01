@@ -289,6 +289,10 @@
     return null;
   }
   var DESK = { 'season-record': ['Record Desk', '戰績觀察室'], turnovers: ['Turnover Desk', '球權保管室'], 'second-chance': ['Second-Chance Desk', '二波編輯台'] };
+  /* System emoji in front of each column's kicker (Founder, 2026-12-01: emoji in the articles, own-drawn icons on
+     the board). Decorative and outside the approved text, whose digests are unchanged. */
+  var ED_EMOJI = { main: '\uD83C\uDFC0', 'season-record': '\uD83D\uDCCA', turnovers: '\u274C', 'second-chance': '\uD83D\uDD01' };
+  function emoji(key) { return '<span class="pa-emoji" aria-hidden="true">' + ED_EMOJI[key] + '</span> '; }
   function edArticle(c, a, opts) {
     var copy = a[c.lang === 'zh' ? 'zh' : 'en'];
     return '<article class="pa-card pa-ed' + (opts.desk ? ' pa-ed-desk' : '') + '" id="' + opts.id + '"><p class="pa-kicker">' + opts.kicker + '</p>' +
@@ -301,19 +305,19 @@
       '本場 MOSPORT 原稿，經 Founder 核准（' + approved + '）原文公開。') + '</p>';
   }
   function deskKicker(c, id, post) {
-    return tr(c, 'MOSPORT Research Column · ' + DESK[id][0] + (post ? ' · Postgame review' : ''), 'MOSPORT 研究專欄 · ' + DESK[id][1] + (post ? ' · 賽後檢討' : ''));
+    return emoji(id) + tr(c, 'MOSPORT Research Column · ' + DESK[id][0] + (post ? ' · Postgame review' : ''), 'MOSPORT 研究專欄 · ' + DESK[id][1] + (post ? ' · 賽後檢討' : ''));
   }
   function editorialPregame(c, ed) {
     if (!ed || !ed.pregame) return '';
     return '<section class="pa-ed-group" id="editorial-pregame" aria-label="' + tr(c, 'Pregame columns', '賽前專欄') + '">' +
-      edArticle(c, ed.pregame.main, { id: 'pregame-column', kicker: tr(c, 'MOSPORT Pregame Column', 'MOSPORT 賽前專欄') }) +
+      edArticle(c, ed.pregame.main, { id: 'pregame-column', kicker: emoji('main') + tr(c, 'MOSPORT Pregame Column', 'MOSPORT 賽前專欄') }) +
       ed.pregame.desks.map(function (d) { return edArticle(c, d, { id: 'desk-' + d.id, desk: true, kicker: deskKicker(c, d.id, false) }); }).join('') +
       edNote(c) + '</section>';
   }
   function editorialPostgame(c, ed) {
     if (!ed || !ed.postgame) return '';
     return '<section class="pa-ed-group" id="editorial-postgame" aria-label="' + tr(c, 'Postgame reviews', '賽後檢討') + '">' +
-      edArticle(c, ed.postgame.overall, { id: 'postgame-review', dek: true, kicker: tr(c, 'MOSPORT Postgame Review', 'MOSPORT 賽後總評') }) +
+      edArticle(c, ed.postgame.overall, { id: 'postgame-review', dek: true, kicker: emoji('main') + tr(c, 'MOSPORT Postgame Review', 'MOSPORT 賽後總評') }) +
       ed.postgame.desks.map(function (d) { return edArticle(c, d, { id: 'desk-review-' + d.id, desk: true, dek: true, kicker: deskKicker(c, d.id, true) }); }).join('') +
       edNote(c) + '</section>';
   }
