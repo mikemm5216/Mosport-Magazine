@@ -7,14 +7,17 @@
  * offline). Writes x-text.txt, threads-text.txt, ig-caption.txt, the IG carousel as 1080×1350 PNGs
  * (and JPEGs with --jpeg), and manifest.json. X and Threads attach the first results page.
  *
- * Team logos: by default the draft preview uses the registry's prototype policy, so <mo-team-logo>
- * shows the UNVERIFIED-rights logos the review spec asks for. --production-assets applies the production
- * policy (logos refused → tricode badges). Neither mode authorises publishing.
+ * Team logos: both the default draft preview and --production-assets show the 30 NBA marks (Founder
+ * 2026-12-01: team identification only, same as the website). Rights stay UNVERIFIED. Production
+ * mode builds a temporary editorial registry (assets/marks/nba + editorialPublication) and sets
+ * MOSPORT_PAGE=today so mo-team-logo follows the public identification path, not tricode badges.
+ * Neither mode authorises publishing.
  * There is no research-page option: page 4 「今晚 Mosport 研究」 is OFF pending a Founder decision.
  * Never posts, never reads social secrets, never writes into site/.
  */
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
@@ -34,6 +37,34 @@ function generatorCommit() {
     const dirty = execFileSync('git', ['status', '--porcelain', '--', 'scripts', 'site'], { cwd: root }).toString().trim();
     return { commit: head, dirty: dirty.length > 0 };
   } catch { return { commit: 'UNKNOWN', dirty: null }; }
+}
+
+/** Temporary site tree with the public editorial team-identification registry and marks.
+ * Never writes into site/. Caller must fs.rmSync the returned path. */
+function prepareEditorialSite(srcRoot) {
+  const { cleanRegistry } = require('./build-public-release.js');
+  const registry = JSON.parse(fs.readFileSync(path.join(srcRoot, 'data/asset-registry.json'), 'utf8'));
+  const publication = JSON.parse(fs.readFileSync(path.join(srcRoot, 'data/team-logo-publication.json'), 'utf8'));
+  const { cleaned, teamMarkFiles } = cleanRegistry(registry, publication);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-social-editorial-'));
+  const copyDir = (from, to) => {
+    fs.mkdirSync(to, { recursive: true });
+    for (const ent of fs.readdirSync(from, { withFileTypes: true })) {
+      const a = path.join(from, ent.name), b = path.join(to, ent.name);
+      if (ent.isDirectory()) copyDir(a, b);
+      else if (ent.isFile()) fs.copyFileSync(a, b);
+    }
+  };
+  for (const rel of ['css', 'js', 'data', 'assets']) copyDir(path.join(srcRoot, rel), path.join(tmp, rel));
+  fs.writeFileSync(path.join(tmp, 'data/asset-registry.js'),
+    '/* GENERATED for social production render. Do not edit. */\nwindow.MOSPORT_ASSET_REGISTRY = ' +
+    JSON.stringify(cleaned, null, 2) + ';\n');
+  for (const [rel, bytes] of teamMarkFiles) {
+    const dest = path.join(tmp, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, bytes);
+  }
+  return tmp;
 }
 
 /** Render one 1080×1350 page; throws on external request, missing font/asset, overflow or size mismatch. */
@@ -107,6 +138,7 @@ async function renderPack(report, opts) {
   const copy = D.buildCopy(facts);
   const plan = D.cardPlan(facts);
   D.assertCharacters(SITE_ROOT, Object.keys(D.CAST));
+  const siteRoot = logoMode === 'production' ? prepareEditorialSite(SITE_ROOT) : SITE_ROOT;
   // Remove an earlier run's card files so the folder matches this manifest.
   for (const f of fs.readdirSync(outDir)) if (/^(ig-card-|square-card-|x-card|threads-card).*\.(png|jpg)$/.test(f)) fs.unlinkSync(path.join(outDir, f));
   const files = { x: 'x-text.txt', threads: 'threads-text.txt', instagram: 'ig-caption.txt' };
@@ -116,7 +148,7 @@ async function renderPack(report, opts) {
   const cards = [];
   try {
     for (const card of plan) {
-      const html = D.cardHtml(facts, { ...card, logoMode });
+      const html = D.cardHtml(facts, { ...card, logoMode, siteRoot });
       const tmp = path.join(outDir, '.' + card.id + '.html');
       const r = await renderPage(browser, html, tmp, opts.jpeg);
       fs.unlinkSync(tmp);
@@ -135,6 +167,7 @@ async function renderPack(report, opts) {
     }
   } finally {
     await browser.close();
+    if (siteRoot !== SITE_ROOT) fs.rmSync(siteRoot, { recursive: true, force: true });
   }
   const attach = cards.find(c => c.id === D.attachmentFor(plan));
   const gen = generatorCommit();
@@ -150,9 +183,10 @@ async function renderPack(report, opts) {
     teamLogos: {
       policy: logoMode,
       rights: 'UNVERIFIED',
-      note: logoMode === 'prototype'
-        ? 'Draft preview shows team logos per the review spec. Registry rights are UNVERIFIED and the production policy refuses them; public posting with team logos needs a Founder decision.'
-        : 'Production policy: UNVERIFIED team logos refused; mo-team-logo shows tricode badges.'
+      note: 'Founder 2026-12-01 approved showing the 30 NBA team marks for team identification only, same as the website. Registry rights remain UNVERIFIED. ' +
+        (logoMode === 'prototype'
+          ? 'Draft preview uses the prototype registry policy.'
+          : 'Production uses the public editorial-identification registry (MOSPORT_PAGE=today), not abbreviation badges.')
     },
     researchPage: { enabled: D.RESEARCH_PAGE_ENABLED, status: 'OFF — not wired to research-display; 待 Founder 確認' },
     copy: {
@@ -198,4 +232,4 @@ async function main(argv = process.argv.slice(2)) {
 if (require.main === module) {
   main().catch(e => { console.error('RENDER_BLOCKED: ' + (e && e.message)); process.exitCode = 1; });
 }
-module.exports = { renderPack, renderPage, main };
+module.exports = { renderPack, renderPage, prepareEditorialSite, main };

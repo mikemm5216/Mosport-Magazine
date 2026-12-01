@@ -12,9 +12,9 @@
  * from the research board's palette(). Each result is a Design D thin SVG card (398×96, away / home
  * lanes, 5px team-colour bar on top, winner lane filled, loser lane hollow).
  *
- * Team logos: registry rights are UNVERIFIED and the production policy refuses them (mo-team-logo then
- * draws its tricode badge). Draft previews use the prototype policy so the logos show, as the review spec
- * asks; publishing cards with team logos still needs a Founder decision.
+ * Team logos: Founder 2026-12-01 approved showing the 30 NBA marks for team identification only, same
+ * as the website. Rights stay UNVERIFIED. Production mode uses the public editorial-identification
+ * registry (not abbreviation badges).
  */
 'use strict';
 const path = require('node:path');
@@ -46,7 +46,7 @@ const FORBIDDEN = new RegExp(FORBIDDEN_TERMS.map(t => t.replace(/[.*+?^${}()|[\]
 
 /* Characters (registry logos character-<name>) with the review-spec labels. */
 const CAST = {
-  anchor: 'Mosport 主播（官方）',
+  anchor: 'Mosport Coach',
   reporter: '@戰績控',
   fan: '@護球魔人',
   streetballer: '@二波獵人'
@@ -117,8 +117,10 @@ const etTime = iso => fmt('America/New_York', iso);
 const twDay = iso => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(iso));
 
 function marker(day) { return 'MOSPORT daily report · ' + day; }
-function canonicalUrl(day) { return SITE + '/daily.html?date=' + day; }
-function shortUrl(day) { return 'mosport.app/daily.html?date=' + day; }
+/** Founder 2026-12-01 19:36: every card and caption link is www.mosport.app only (no daily.html path, no Link in bio). */
+function publicUrl() { return 'www.mosport.app'; }
+function canonicalUrl(day) { return publicUrl(); }
+function shortUrl(day) { return publicUrl(); }
 /** 「巫師 103–115 黃蜂」: away first, the review-spec score line. */
 function scoreLine(g) { return nick(g.away) + ' ' + g.awayScore + '–' + g.homeScore + ' ' + nick(g.home); }
 function countLine(f) {
@@ -147,13 +149,12 @@ function xText(f, limit = X_LIMIT) {
 }
 
 function buildCopy(facts) {
-  const f = facts, day = f.leagueDay, url = canonicalUrl(day);
+  const f = facts, day = f.leagueDay, url = publicUrl();
   const x = xText(f);
   const finalsLines = f.finals.map(g => scoreLine(g) + (g.highlight ? '（' + g.highlight + '）' : ''));
   const slateVariants = f.slate.length ? [[slateOneLine(f, true)], [slateOneLine(f, false)]] : [[]];
-  const threadsUrl = Report.pageUrl(day, 'threads');
   const threadsCands = [];
-  for (const link of [threadsUrl, url]) for (const s of slateVariants) threadsCands.push([marker(day), ...finalsLines, ...s, link].join('\n'));
+  for (const s of slateVariants) threadsCands.push([marker(day), ...finalsLines, ...s, url].join('\n'));
   threadsCands.push([marker(day), countLine(f), url].join('\n'));
   const threads = firstFit(threadsCands, t => t.length, THREADS_LIMIT, 'THREADS_TOO_LONG');
   const instagram = firstFit([
@@ -167,7 +168,7 @@ function buildCopy(facts) {
     if (hits.length) throw new Blocked('FORBIDDEN_WORDING', k + ' ' + hits.join(','));
   }
   return {
-    x, threads, instagram, xUrl: url, threadsUrl,
+    x, threads, instagram, xUrl: url, threadsUrl: url,
     xScores: x.split('\n').length - 3,
     counts: {
       x: { weighted: weightedLength(x), limit: X_LIMIT },
@@ -209,40 +210,31 @@ function chunk(list, n) {
   for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
   return out;
 }
-/** Results pages hold 3–4 games: as few pages as possible at ≤4, spread evenly (6 → 3+3, 15 → 4+4+4+3). */
-function resultPages(finals) {
-  const pages = Math.ceil(finals.length / 4), base = Math.floor(finals.length / pages), extra = finals.length % pages;
-  const out = [];
-  let at = 0;
-  for (let i = 0; i < pages; i++) { const n = base + (i < extra ? 1 : 0); out.push(finals.slice(at, at + n)); at += n; }
-  return out;
-}
+/** All of the day's finals go on one results card (Founder 2026-12-01 19:36). Kept as a helper for tests. */
+function resultPages(finals) { return finals.length ? [finals] : []; }
 
-/* Thin result card: viewBox 398×96 like the research board's .rb-card, two 40-unit lanes (away, home).
- * The logo is the real <mo-team-logo> placed over a white disc at the lane's start. */
-const CW = 398, CH = 96, LANE = 40, LY = { away: 6, home: 50 };
-function laneSvg(g, side, pal) {
-  const other = side === 'away' ? 'home' : 'away';
-  const won = g[side + 'Score'] > g[other + 'Score'];
-  const color = pal[side], y = LY[side];
-  const fg = won ? readableOn(color) : '#0B1426';
-  const rect = won
-    ? `<rect x="4" y="${y}" width="390" height="${LANE}" rx="5" fill="${color}"/>`
-    : `<rect x="4.75" y="${y + 0.75}" width="388.5" height="${LANE - 1.5}" rx="5" fill="#FFFFFF" stroke="${color}" stroke-width="1.5"/>`;
-  return rect + `<circle cx="26" cy="${y + LANE / 2}" r="17" fill="#FFFFFF"/>` +
-    `<text x="52" y="${y + 27}" class="ln" fill="${fg}" data-max="232">${esc(nick(g[side]))}<tspan class="lc" dx="8" fill="${won ? fg : '#4D586A'}">${esc(g[side])}</tspan></text>` +
-    `<text x="386" y="${y + 31}" text-anchor="end" class="ls" fill="${won ? fg : '#7A8496'}">${esc(g[side + 'Score'])}</text>`;
-}
-function logoAt(code, y) {
-  // Percent placement over the SVG lane: centre (26, y+20) in a 398×96 box, 30-unit square.
-  return `<mo-team-logo code="${esc(code)}" size="sm" style="left:${(11 / CW * 100).toFixed(3)}%;top:${((y + 5) / CH * 100).toFixed(3)}%;width:${(30 / CW * 100).toFixed(3)}%;height:${(30 / CH * 100).toFixed(3)}%"></mo-team-logo>`;
+/* Results use the same one-row layout as 「今晚賽程」: away left, home right, score on the right
+ * where the slate shows tipoff. The winner's team block is filled with that team's colour. */
+function teamBlock(g, pal, side, won) {
+  const color = pal[side];
+  const style = won
+    ? `background:${color};color:${readableOn(color)}`
+    : `background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 2px ${color}`;
+  const logo = `<mo-team-logo code="${esc(g[side])}" size="md"></mo-team-logo>`;
+  const name = `<b data-fit>${esc(nick(g[side]))}</b><i>${esc(g[side])}</i>`;
+  if (side === 'home') {
+    return `<span class="tm home${won ? ' win' : ''}" style="${style}"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home))}</b>${logo}</span>`;
+  }
+  return `<span class="tm${won ? ' win' : ''}" style="${style}">${logo}${name}</span>`;
 }
 function resultCard(g) {
   const pal = palette(g.away, g.home);
-  return `<article class="rc" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}">` +
-    `<div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="lane-box">` +
-    `<svg class="rb-card" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="${esc(nick(g.away) + ' ' + g.awayScore + '–' + g.homeScore + ' ' + nick(g.home))}">${laneSvg(g, 'away', pal)}${laneSvg(g, 'home', pal)}</svg>` +
-    logoAt(g.away, LY.away) + logoAt(g.home, LY.home) + '</div>' +
+  const awayWon = g.awayScore > g.homeScore, homeWon = g.homeScore > g.awayScore;
+  const label = nick(g.away) + ' ' + g.awayScore + '–' + g.homeScore + ' ' + nick(g.home);
+  return `<article class="sr rc" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
+    `<div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
+    teamBlock(g, pal, 'away', awayWon) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon) +
+    `<span class="t score"><b>${esc(g.awayScore + '–' + g.homeScore)}</b></span></div>` +
     (g.highlight ? `<p class="hl">${esc(g.highlight)}</p>` : '') + '</article>';
 }
 function slateRow(g) {
@@ -276,9 +268,9 @@ function pageBody(facts, card) {
   }
   if (card.kind === 'results') {
     return pageHead(facts, card) +
-      `<h1>昨夜終場<small>美東 ${esc(md(facts.leagueDay))} · 上客下主 · 勝方實心</small></h1>` +
+      `<h1>昨夜終場<small>美東 ${esc(md(facts.leagueDay))}</small></h1>` +
       `<section class="list">${card.items.map(resultCard).join('')}</section>` +
-      host('reporter', '共 ' + facts.finals.length + ' 場，本頁 ' + card.items.length + ' 場') + foot(facts, SOURCE_ZH);
+      host('reporter', '昨夜 ' + facts.finals.length + ' 場終場') + foot(facts, SOURCE_ZH);
   }
   if (card.kind === 'slate') {
     return pageHead(facts, card) +
@@ -288,8 +280,8 @@ function pageBody(facts, card) {
   }
   // closing
   return pageHead(facts, card) +
-    `<section class="close"><p class="cl-big">mosport.app</p><p class="cl-line">只呈現官方核對的事實</p>` +
-    `<p class="cl-url">完整日報 ${esc(shortUrl(facts.leagueDay))}</p>` +
+    `<section class="close"><p class="cl-big">www.mosport.app</p><p class="cl-line">只呈現官方核對的事實</p>` +
+    `<p class="cl-url">完整日報 ${esc(publicUrl())}</p>` +
     `<div class="cast">${Object.keys(CAST).map(n => `<figure><mo-character name="${n}"></mo-character><figcaption>${esc(CAST[n])}</figcaption></figure>`).join('')}</div></section>` +
     foot(facts, SOURCE_ZH);
 }
@@ -314,17 +306,9 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .k-results .list{flex:1;align-content:center}
 .rc,.sr{background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
 .bar{height:5px;background:linear-gradient(90deg,var(--a) 0 50%,var(--h) 50% 100%)}
-.lane-box{position:relative;margin:0 auto}
-.rc .lane-box{width:calc(960px * var(--k));max-width:100%}
-.rb-card{display:block;width:100%;height:auto;aspect-ratio:${CW}/${CH}}
-.lane-box mo-team-logo{position:absolute;display:block}
-.lane-box mo-team-logo img,.lane-box .mo-abbr{width:100%;height:100%}
-.ln{font:700 20px var(--f-tc)}
-.lc{font:800 15px var(--f-cond);letter-spacing:.06em}
-.ls{font:400 30px var(--f-display)}
 .hl{border-top:1px solid var(--rule);padding:8px 20px;font:500 calc(24px * var(--k))/1.3 var(--f-text);color:var(--ink2)}
 .sr-in{display:grid;grid-template-columns:1fr auto 1fr calc(220px * var(--k));align-items:center;gap:12px;padding:calc(12px * var(--k)) 18px}
-.tm{display:flex;align-items:center;gap:12px;min-width:0}
+.tm{display:flex;align-items:center;gap:12px;min-width:0;padding:6px 10px;border-radius:8px}
 .tm.home{justify-content:flex-end}
 .tm mo-team-logo{--logo:calc(56px * var(--k))}
 .tm b{font:700 calc(34px * var(--k))/1.1 var(--f-tc);white-space:nowrap;overflow:hidden}
@@ -358,9 +342,10 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 }
 
 /**
- * One IG carousel page (1080×1350). opt.logoMode: 'prototype' (draft preview: team logos shown, rights
- * UNVERIFIED) or 'production' (registry refuses UNVERIFIED logos; mo-team-logo draws tricode badges).
- * The page loads site CSS/JS from local files through <base>; the renderer blocks any other request.
+ * One IG carousel page (1080×1350). opt.logoMode: 'prototype' (draft preview) or 'production'
+ * (same editorial team-identification path as the website: MOSPORT_PAGE=today). Team logos show in
+ * both modes; registry rights stay UNVERIFIED. The page loads site CSS/JS from local files through
+ * <base>; the renderer blocks any other request.
  */
 function cardHtml(facts, opt) {
   const siteRoot = opt.siteRoot || DEFAULT_SITE_ROOT;
@@ -370,18 +355,18 @@ function cardHtml(facts, opt) {
   return `<!doctype html><html lang="zh-Hant-TW" data-theme="light"><head><meta charset="utf-8"><base href="${esc(base)}">
 <link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/components.css">
 <style>${css()}</style>
-<script>window.MOSPORT_CONFIG={mode:${JSON.stringify(mode)},assetRegistryUrl:null};</script>
+<script>window.MOSPORT_CONFIG={mode:${JSON.stringify(mode)},assetRegistryUrl:null};window.MOSPORT_PAGE={id:"today"};</script>
 ${scripts.map(s => `<script src="${s}"></script>`).join('\n')}
 </head><body class="k-${esc(opt.kind)}"><main class="page">${pageBody(facts, opt)}</main></body></html>`;
 }
 
-/** The IG carousel: cover, results (3–4 per page), slate (if any), [research: OFF], closing. */
+/** The IG carousel: cover, one results page with every final, slate (if any), [research: OFF], closing. */
 function cardPlan(facts, opts = {}) {
   if (opts.researchPage) {
     if (!RESEARCH_PAGE_ENABLED) throw new Blocked('RESEARCH_PAGE_NOT_APPROVED', '待 Founder 確認');
   }
   const pages = [{ kind: 'cover', items: [] }];
-  resultPages(facts.finals).forEach(items => pages.push({ kind: 'results', items }));
+  if (facts.finals.length) pages.push({ kind: 'results', items: facts.finals });
   chunk(facts.slate, 8).forEach(items => pages.push({ kind: 'slate', items }));
   pages.push({ kind: 'closing', items: [] });
   return pages.map((p, i) => Object.assign(p, {
@@ -399,7 +384,7 @@ function cardText(htmlDoc) {
 }
 
 module.exports = {
-  factsFrom, buildCopy, xText, cardHtml, cardPlan, cardText, attachmentFor, forbiddenHits, assertCharacters, canonicalUrl, marker,
+  factsFrom, buildCopy, xText, cardHtml, cardPlan, cardText, attachmentFor, forbiddenHits, assertCharacters, canonicalUrl, publicUrl, marker,
   scoreLine, resultPages, X_LIMIT, THREADS_LIMIT, IG_LIMIT, FORBIDDEN, FORBIDDEN_TERMS, CAST, RESEARCH_PAGE_ENABLED,
   Blocked, SOURCE_ZH, W, H
 };
