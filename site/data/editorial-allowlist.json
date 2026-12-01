@@ -35,11 +35,11 @@
       "articles": {
         "pregame.main": "e14658bcc62cc5958cb553ed5db88ffdb18d756cb5828a929b7cc59622cf77e7",
         "pregame.desks.season-record": "56ceaccc244572b62680e13dd0a4acd0669dca6d8bd8d5a2ea5dd197f36f1698",
-        "pregame.desks.turnovers": "53dc14bcda28fdb099e950a93561f2b08e34cdc3ef48be00e09d7c220c6ab4e1",
-        "pregame.desks.second-chance": "0ef82902edadfae0b5507e6dc046a99adf92be1ba80d990a7c12a267cce061a8",
+        "pregame.desks.turnovers": "558187b499c21a928eaed5e2c51dcaaac98d00c4ef304553822ada3a21ab431c",
+        "pregame.desks.second-chance": "64083d34a7906ae2835a03ca80252299d30e18bb5df028622ed3f0de8dbd5ad3",
         "postgame.overall": "2e0b1038e64c1a7580ecfd8ac799f1833b1e46861fff6f3a282fb317ac8f1760",
         "postgame.desks.season-record": "efeba6d62557315cbdaec2458c557f578bf71b849f44c2fbb4d1e344c8f9fc72",
-        "postgame.desks.turnovers": "b36699e88f3261fb1162d7044e835bddc2eee7f3864156f8c0287004828573e0",
+        "postgame.desks.turnovers": "d1c349fcd76e90044f18a58664d0dc16b37c0d3d011e887150123b58a979cc61",
         "postgame.desks.second-chance": "ccfb73a53e6aacdb94c4a1a30c51fd072c96f245e660bee020b9f018150632e3"
       },
       "previousApprovals": [
