@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600315",
+  "espnGameId": "401910064",
+  "away": "LAL",
+  "home": "HOU",
+  "awayScore": 105,
+  "homeScore": 110,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/lal-vs-hou-0022600315",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-01T03:27:59.905Z",
+      "url": "https://www.nba.com/game/0022600315/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-01T03:28:00.056Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600315-R1"
+}

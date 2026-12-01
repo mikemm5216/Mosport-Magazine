@@ -1,0 +1,90 @@
+{
+  "schema": "mosport-b/public-editorial@1",
+  "nbaGameId": "0022600313",
+  "editorial": {
+    "pregame": {
+      "main": {
+        "zh": {
+          "title": "金塊作客底特律，活塞能把搶回的球變成分數嗎？",
+          "body": [
+            "台北時間 12 月 1 日 08:00，11 勝 7 敗的金塊在 Little Caesars Arena 對上 12 勝 7 敗的活塞。兩隊前一個比賽日都出賽，本場都是背靠背。",
+            "World 偏向活塞。近期樣本裡，金塊球員的綜合表現較好，活塞的團隊分差較佳。戰績席選活塞，球權席選金塊，二波席因得分資料缺值而棄權。先看活塞能否干擾金塊的第一傳，再看活塞搶回球後能多快出手。",
+            "ESPN 11 月 30 日賽程提供開賽時間與場地，11 月 29 日賽程核對背靠背。兩份賽程分別於台北時間 12 月 1 日 00:49:05.457、00:49:05.482 擷取。",
+            "賽前戰績取自 NBA 賽事頁，台北時間 11 月 30 日 13:23:31.469 留存。",
+            "三席皆為賽前研究，僅供觀賽參考，請勿作為投注建議。"
+          ]
+        },
+        "en": {
+          "title": "Can Detroit turn recovered misses into points against Denver?",
+          "body": [
+            "The 11–7 Nuggets visit the 12–7 Pistons at Little Caesars Arena on Dec. 1 at 08:00 Taipei time. Both teams played the previous game day and are on a back-to-back.",
+            "World leans Detroit. In the recent sample, Denver had stronger individual performances and Detroit had the better team scoring margin. The record desk picks Detroit, the turnover desk picks Denver, and the second-chance desk abstains because scoring data is missing. Watch whether Detroit disrupts Denver’s first pass and how quickly the Pistons shoot after recovering a miss.",
+            "The Nov. 30 ESPN scoreboard supplied tipoff and venue. The Nov. 29 scoreboard confirmed the back-to-back. They were captured on Dec. 1 at 00:49:05.457 and 00:49:05.482 Taipei time, respectively.",
+            "Pregame records were captured from the NBA game page on Nov. 30 at 13:23:31.469 Taipei time.",
+            "These are pregame research picks for following the game. They are not betting advice."
+          ]
+        }
+      },
+      "desks": [
+        {
+          "id": "season-record",
+          "zh": {
+            "title": "同樣七敗，活塞多拿一勝",
+            "body": [
+              "活塞 12 勝 7 敗，金塊 11 勝 7 敗。活塞的賽季勝場比例較高，本席選活塞，與 World 同向。第四節比分接近時，留意活塞能否把半場戰術打完。",
+              "原研究票於台北時間 2026-11-30 13:23:31.471 鎖定。正式立場於 2026-12-01 00:11:13.055 鎖定。",
+              "賽前戰績取自 NBA 賽事頁，台北時間 11 月 30 日 13:23:31.469 留存。"
+            ]
+          },
+          "en": {
+            "title": "Same number of losses, one more Detroit win",
+            "body": [
+              "Detroit is 12–7 and Denver 11–7. The Pistons have won a larger share of their games and are the desk pick, in line with World. Watch whether Detroit can execute its half-court sets with the score close in the fourth.",
+              "The research pick locked on Nov. 30 at 13:23:31.471 and the formal pick on Dec. 1 at 00:11:13.055 Taipei time.",
+              "Pregame records were captured from the NBA game page on Nov. 30 at 13:23:31.469 Taipei time."
+            ]
+          }
+        },
+        {
+          "id": "turnovers",
+          "zh": {
+            "title": "金塊場均失誤較少，遇到夾擊呢？",
+            "body": [
+              "ESPN 賽前資料顯示，金塊場均失誤 12.8 次，活塞 13.4 次。最近一場，金塊對暴龍失誤 10 次，活塞對魔術 12 次。本席依賽季場均選金塊，與 World 異向。",
+              "台北時間 2026-12-01 00:50:07.384 鎖定。開場看金塊在邊線被夾擊時，能否及時傳給中路接應的人。",
+              "ESPN 賽季統計與最近一場技術統計於台北時間 12 月 1 日擷取。客、主隊賽季資料分別為 00:48:55.407、00:48:55.384，最近一場為 00:49:05.445、00:49:13.724。"
+            ]
+          },
+          "en": {
+            "title": "Denver turns it over less. What happens against a trap?",
+            "body": [
+              "ESPN pregame stats show 12.8 turnovers per game for Denver and 13.4 for Detroit. Last time out, the Nuggets had 10 against Toronto and the Pistons had 12 against Orlando. The desk picks Denver on the season averages, differing from World.",
+              "The pick locked on Dec. 1 at 00:50:07.384 Taipei time. Watch whether Denver can get the ball to the middle when trapped at the sideline.",
+              "ESPN season and latest-game stats were captured on Dec. 1 Taipei time. Away and home season stats were captured at 00:48:55.407 and 00:48:55.384, and latest-game stats at 00:49:05.445 and 00:49:13.724, respectively."
+            ]
+          }
+        },
+        {
+          "id": "second-chance",
+          "zh": {
+            "title": "活塞搶得到，能不能接著得分？",
+            "body": [
+              "二次進攻得分缺值，本席在二次進攻得分項目的正式立場為棄權（ABSTAIN），本場不列入二次進攻得分驗證。內部進攻籃板研究偏向活塞，與 World 同向。ESPN 記錄活塞場均進攻籃板 11.7 個、金塊 10.3 個，近一場分別是 14 個與 10 個。",
+              "內部研究傾向（進攻籃板）於台北時間 2026-12-01 00:50:07.385 鎖定。看活塞有沒有人從弱邊切進來搶板，以及搶到後能否直接補進。",
+              "ESPN 賽季統計與最近一場技術統計於台北時間 12 月 1 日擷取。客、主隊賽季資料分別為 00:48:55.407、00:48:55.384，最近一場為 00:49:05.445、00:49:13.724。"
+            ]
+          },
+          "en": {
+            "title": "Detroit can recover misses. Can it score from them?",
+            "body": [
+              "Second-chance points are missing. The desk’s official stance on second-chance points is ABSTAIN, and this game is excluded from second-chance points validation. Internal offensive-rebound research leans Detroit, in the same direction as World. ESPN shows 11.7 offensive rebounds per game for Detroit and 10.3 for Denver, with 14 and 10 in their latest games.",
+              "The internal research lean on offensive rebounds was locked on Dec. 1 at 00:50:07.385 Taipei time. Watch for a Detroit player crashing from the weak side and going straight back up.",
+              "ESPN season and latest-game stats were captured on Dec. 1 Taipei time. Away and home season stats were captured at 00:48:55.407 and 00:48:55.384, and latest-game stats at 00:49:05.445 and 00:49:13.724, respectively."
+            ]
+          }
+        }
+      ]
+    },
+    "postgame": null
+  }
+}
