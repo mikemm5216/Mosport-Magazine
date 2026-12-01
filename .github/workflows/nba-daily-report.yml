@@ -11,6 +11,8 @@ run-name: >-
 #         (MAG-AUTO finals + tonight's slate) and squash-merge it.
 # social: after the page is live on www.mosport.app, post the same facts to Threads,
 #         Instagram (@mosport.app) and X (@Mosportapp) via official APIs. Skip cleanly when secrets are absent.
+#         Scheduled posting runs only when the variable MOSPORT_SOCIAL_ENABLED is 'on'; the daily report
+#         is controlled separately by MOSPORT_DAILY_REPORT_ENABLED.
 # This workflow never posts during a dry run and never writes repo secrets.
 
 on:
@@ -388,7 +390,7 @@ jobs:
   social:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.step == 'social' ||
-      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all'
+      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
