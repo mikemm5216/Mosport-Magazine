@@ -172,9 +172,8 @@ const visibleText = (page, sel) => page.evaluate((s) => [...document.querySelect
     await page.click('.topbar [data-lang="en"]');
     check('control: language switches to English', (await page.evaluate(() => document.documentElement.lang)) === 'en');
     await page.click('.topbar [data-lang="zh"]');
-    await page.click('.tb-almanac');
-    check('control: Almanac is a labelled not-live entry', (await page.locator('.note[role="status"] span').innerText()) === '歷年比賽與故事，之後在這裡回看。');
-    await page.click('.note [data-act="close-note"]');
+    check('control: one sport switcher (NBA live; MLB, CPBL Coming Soon; no Almanac/Soccer)',
+      (await page.locator('.tb-sports .sport').allTextContents()).join('|') === 'NBA|MLB即將推出|CPBL即將推出' && (await page.locator('.tb-almanac').count()) === 0);
     await page.click('.tb-sports .sport:nth-child(2)');
     check('control: Coming-soon sport explains itself', (await page.locator('.note[role="status"] span').innerText()) === '這個運動的內容還沒推出。');
     await page.click('.lead .cta');

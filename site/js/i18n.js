@@ -81,7 +81,7 @@ window.MOSPORT_I18N = {
   en: {
     navLabel: 'Primary', today: 'Today', schedule: 'Schedule', review: 'Review', daily: 'Daily',
     almanac: 'MOSPORT Almanac', almanacSoon: 'Coming later',
-    sportLabel: 'Sport', nba: 'NBA', baseball: 'Baseball', soccer: 'Soccer', comingSoon: 'Coming soon',
+    sportLabel: 'Sport', nba: 'NBA', baseball: 'Baseball', soccer: 'Soccer', comingSoon: 'Coming Soon',
     toDark: 'Dark', toLight: 'Light', langLabel: 'Language',
     issueLine: 'VOL. {vol} · NO. {no} · {date}',
     thisIssue: 'This issue',

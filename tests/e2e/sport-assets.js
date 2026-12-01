@@ -24,6 +24,7 @@ for(const w of [1440,390]){
  await p.locator('#filter').fill('GB-ENG');assert.equal(await p.locator('#flags figure:visible').count(),1);checks++;
  await p.locator('#filter').fill('no-such-country');assert.equal(await p.locator('#flags figure:visible').count(),0);checks++;
  await p.goto('file://'+path.resolve(__dirname,'../../site/index.html')+'?fixture=demo&lang=en');
- assert.ok(/Soccer/i.test(await p.locator('.tb-sports').innerText()));assert.ok(!/Football/i.test(await p.locator('.tb-sports').innerText()));checks++;
+ /* One switcher site-wide (v3 set): no Soccer/Football/Baseball item, baseball leagues are Coming Soon. */
+ assert.deepEqual(await p.locator('.tb-sports .sport').allTextContents(),['NBA','MLBComing Soon','CPBLComing Soon']);checks++;
  await c.close();
 }await browser.close();console.log(checks+' sport-asset browser checks passed');})().catch(e=>{console.error(e);process.exit(1)});

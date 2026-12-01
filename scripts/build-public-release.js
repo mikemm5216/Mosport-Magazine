@@ -72,7 +72,7 @@ function stripPrivateSourceLinks(value) {
 // same-site relative file. Anything else fails the build (linear time; 64 KiB cap).
 const MAX_PUBLIC_HTML = 64 * 1024;
 const PUBLIC_TAGS = {
-  html: ['lang', 'data-theme'], head: [], meta: ['charset', 'name', 'content'], title: [],
+  html: ['lang', 'data-theme'], head: [], meta: ['charset', 'name', 'property', 'content'], title: [],
   link: ['rel', 'href'], body: ['class'], div: ['id', 'class'], script: ['src']
 };
 const PUBLIC_LINK_RELS = new Set(['icon', 'stylesheet']);
@@ -151,6 +151,14 @@ function publicUrl(raw, eligible) {
 function validatePublicDependencies(html, eligible) {
   for (const tag of parsePublicHtml(html)) {
     if (tag.name === 'meta' && tag.attrs.has('charset') && tag.attrs.get('charset').trim().toLowerCase() !== 'utf-8') throw Error('PUBLIC_HTML_CHARSET');
+    const shareKey = tag.name === 'meta' ? shareMetaKey(tag) : '';
+    if (SHARE_URL_META.has(shareKey)) {
+      const url = (tag.attrs.get('content') || '').trim();
+      if (!url.startsWith(PUBLIC_ORIGIN + '/')) throw Error('PUBLIC_SHARE_URL_ORIGIN: ' + url);
+      const rel = url.slice(PUBLIC_ORIGIN.length + 1);
+      // Only og:url may name the site root ('/', the home page); an image must be a shipped file.
+      if (rel || shareKey !== 'og:url') publicUrl(rel, eligible);
+    }
     if (tag.name === 'link') {
       if (!PUBLIC_LINK_RELS.has((tag.attrs.get('rel') || '').trim().toLowerCase())) throw Error('PUBLIC_DEPENDENCY_LINK_REL');
       publicUrl(tag.attrs.get('href') || '', eligible);
@@ -224,9 +232,47 @@ function cleanRegistry(reg, publication) {
   }
   return { cleaned, files, teamMarkFiles: marks.files };
 }
+/* Link-preview (Open Graph / Twitter) meta for every public page. Crawlers need absolute
+   URLs, so they point at the one public origin (vercel.json sends the vercel.app host there).
+   Title and description come from the page's own <title> / description; the image is the
+   ACTIVE brand-mark the registry gate already approved and ships. */
+const PUBLIC_ORIGIN = 'https://www.mosport.app';
+const SITE_DESCRIPTION = 'MOSPORT — More than sport. Be Your Own Coach.';
+const SHARE_URL_META = new Set(['og:url', 'og:image', 'twitter:image']);
+const ROBOTS_TXT = 'User-agent: *\nAllow: /\n';
+// The meta key as a browser or crawler reads it: property or name, any case, trimmed.
+const shareMetaKey = tag => (tag.attrs.get('property') || tag.attrs.get('name') || '').trim().toLowerCase();
+const attrText = v => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function shareMeta(html, page, brand) {
+  if (!/^[a-z0-9-]+\.html$/.test(page)) throw Error('PUBLIC_SHARE_PAGE_INVALID: ' + page);
+  if (!brand || !/^assets\/brand\/[a-zA-Z0-9._-]+\.png$/.test(brand.file) || !brand.width || !brand.height) throw Error('PUBLIC_SHARE_IMAGE_MISSING');
+  // Read the shell with the same strict parser the gate uses, so every accepted spelling counts.
+  const parsed = parsePublicHtml(html);
+  if (parsed.some(t => t.name === 'meta' && /^(og|twitter):/.test(shareMetaKey(t)))) throw Error('PUBLIC_SHARE_META_DUPLICATED');
+  const titleTag = parsed.find(t => t.name === 'title');
+  const title = titleTag && titleTag.body.trim();
+  if (!title || /[&"<>]/.test(title)) throw Error('PUBLIC_SHARE_TITLE_MISSING');
+  const descTag = parsed.find(t => t.name === 'meta' && (t.attrs.get('name') || '').trim().toLowerCase() === 'description');
+  const descText = descTag && (descTag.attrs.get('content') || '').trim();
+  if (descText && /[&"<>]/.test(descText)) throw Error('PUBLIC_SHARE_DESCRIPTION_UNSAFE');
+  const description = descText || SITE_DESCRIPTION;
+  const url = PUBLIC_ORIGIN + '/' + (page === 'index.html' ? '' : page);
+  const image = PUBLIC_ORIGIN + '/' + brand.file;
+  const tags = [['property', 'og:site_name', 'MOSPORT'], ['property', 'og:type', 'website'],
+    ['property', 'og:title', title], ['property', 'og:description', description],
+    ['property', 'og:url', url], ['property', 'og:image', image],
+    ['property', 'og:image:width', String(brand.width)], ['property', 'og:image:height', String(brand.height)],
+    ['property', 'og:image:alt', 'MOSPORT'],
+    ['name', 'twitter:card', 'summary'], ['name', 'twitter:title', title],
+    ['name', 'twitter:description', description], ['name', 'twitter:image', image]]
+    .map(([k, n, v]) => '<meta ' + k + '="' + n + '" content="' + attrText(v) + '">').join('\n');
+  const end = '</head>';
+  if (html.split(end).length !== 2) throw Error('PUBLIC_HTML_HEAD_END_MISSING');
+  return html.replace(end, tags + '\n' + end);
+}
 // Fetched from Vercel at runtime, never shipped in the artifact or its manifest.
 const VERCEL_ANALYTICS_SCRIPT = '_vercel/insights/script.js';
-function publicHtml(bytes, brandIcon) {
+function publicHtml(bytes, brandIcon, share) {
   let html = bytes.toString('utf8');
   html = html.replace(/<script\s+src="js\/fixtures\/[^"]+"><\/script>\s*/g, '');
   if (/js\/fixtures\//.test(html) || /owner-edition\.js/.test(html)) throw Error('UNSAFE_HTML_SCRIPT');
@@ -244,6 +290,7 @@ function publicHtml(bytes, brandIcon) {
     if (html.split(icon).length !== 2) throw Error('PUBLIC_BRAND_ICON_ANCHOR_MISSING');
     html = html.replace(icon, '<link rel="icon" href="' + brandIcon + '">');
   }
+  if (share) html = shareMeta(html, share.page, share.brand);
   html = html.replace(bodyEnd, '<script src="' + VERCEL_ANALYTICS_SCRIPT + '"></script>\n' + bodyEnd);
   return html.replace(anchor, '<script src="js/production-config.js"></script>\n' + anchor);
 }
@@ -666,13 +713,14 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   // A typo or injected HTML dependency must fail the Vercel build itself,
   // not merely a test the Vercel build may never run.
   const publicPages = new Map();
-  const brandIcon = cleaned.logos['brand-mark']?.versions[0]?.file;
+  const brand = cleaned.logos['brand-mark']?.versions[0];
+  const brandIcon = brand?.file;
   for (const file of sourceFiles.filter(rel => rel.endsWith('.html'))) {
     // Reader V3 home: index.html is the V3 page, and the retired schedule/match shells forward
     // to the V3 schedule view / game page with their query (site/js/legacy-redirect.js).
     const source = !readerV3Home ? file : file === 'index.html' ? 'reader-v3.html' :
       LEGACY_REDIRECTS.has(file) ? 'legacy-redirect.html' : file;
-    const html = publicHtml(read(source), brandIcon);
+    const html = publicHtml(read(source), brandIcon, { page: file, brand });
     validatePublicDependencies(html, eligible);
     publicPages.set(file, Buffer.from(html));
   }
@@ -700,6 +748,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
       ', gameBoxes: ' + JSON.stringify(gameBoxes) + ', daily: ' + JSON.stringify({ latest: dailyIndex.latest, days: dailyIndex.days }) +
       ', publicAnalysis: ' + JSON.stringify(analysis.index) + ' };\n'));
     put('.nojekyll', Buffer.alloc(0));
+    put('robots.txt', Buffer.from(ROBOTS_TXT)); // allow all; no sitemap is published
     const release = {
       schema: 'mosport-public-static@1',
       sourceCommit: process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || 'UNPINNED_LOCAL_BUILD',
@@ -730,4 +779,4 @@ if (require.main === module) {
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }
 }
-module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };
+module.exports = { LEGACY_REDIRECTS, PUBLIC_ORIGIN, ROBOTS_TXT, build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };

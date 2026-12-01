@@ -196,19 +196,20 @@ test('Reader V3 homepage preview replaces the homepage and turns the retired sch
   execFileSync(process.execPath, [builder, previewDir, '--reader-v3-home']);
   const preview = JSON.parse(fs.readFileSync(path.join(previewDir, 'public-release-manifest.json')));
   assert.notEqual(standard.files['index.html'], standard.files['reader-v3.html']);
+  // Each page's share meta names its own public URL (og:url); apart from that line the
+  // substituted shells are byte-identical.
+  const page = (d, f) => fs.readFileSync(path.join(d, f), 'utf8');
+  const noUrl = html => { const out = html.replace(/<meta property="og:url" content="https:\/\/www\.mosport\.app\/[a-z0-9-]*(?:\.html)?">\n/, ''); assert.notEqual(out, html); return out; };
   // The retired schedule/match shells become the one redirect shell (legacy-redirect.html).
   const redirect = preview.files['schedule.html'];
-  assert.equal(preview.files['match.html'], redirect);
+  assert.equal(noUrl(page(previewDir, 'match.html')), noUrl(page(previewDir, 'schedule.html')));
   assert.notEqual(redirect, standard.files['schedule.html']);
-  assert.match(fs.readFileSync(path.join(previewDir, 'match.html'), 'utf8'), /<script src="js\/legacy-redirect\.js"><\/script>/);
+  assert.match(page(previewDir, 'match.html'), /<script src="js\/legacy-redirect\.js"><\/script>/);
   assert.deepEqual(preview, {
     ...standard,
-    files: { ...standard.files, 'index.html': standard.files['reader-v3.html'], 'schedule.html': redirect, 'match.html': redirect }
+    files: { ...standard.files, 'index.html': preview.files['index.html'], 'schedule.html': redirect, 'match.html': preview.files['match.html'] }
   });
-  assert.deepEqual(
-    fs.readFileSync(path.join(previewDir, 'index.html')),
-    fs.readFileSync(path.join(standardDir, 'reader-v3.html'))
-  );
+  assert.equal(noUrl(page(previewDir, 'index.html')), noUrl(page(standardDir, 'reader-v3.html')));
 }));
 test('M6 builder fails closed if output already exists or targets a repository source',()=>withTemp(dir => {
   const dest=path.join(dir,'public');fs.mkdirSync(dest);
@@ -492,4 +493,126 @@ test('Vercel config redirects only the project vercel.app host to the one public
   assert.ok(re.test('mosport-magazine.vercel.app'));
   for(const h of ['www.mosport.app','mosport-magazine-env3ij3to-michael-mos-projects.vercel.app','mosport-magazine-michael-mos-projects.vercel.app','mosport-magazineXvercel.app'])
     assert.ok(!re.test(h),h);
+});
+test('every public page carries link-preview meta on the one origin; robots.txt allows all, no sitemap', () => withTemp(dir => {
+  const { PUBLIC_ORIGIN, ROBOTS_TXT } = require('../../scripts/build-public-release.js');
+  const dest = path.join(dir, 'public');
+  const record = build(dest, { readerV3Home: true });
+  const brand = JSON.parse(fs.readFileSync(path.join(dest, 'data/asset-registry.json'), 'utf8')).logos['brand-mark'].versions[0];
+  assert.equal(brand.status, 'ACTIVE');
+  const image = PUBLIC_ORIGIN + '/' + brand.file;
+  assert.ok(record.files[brand.file], 'the share image ships in the same build');
+  const pages = Object.keys(record.files).filter(f => f.endsWith('.html'));
+  assert.ok(pages.includes('index.html') && pages.includes('daily.html'));
+  const meta = (html, key) => [...html.matchAll(new RegExp('<meta (?:property|name)="' + key.replace(/[.:]/g, '\\$&') + '" content="([^"]*)">', 'g'))].map(m => m[1]);
+  for (const page of pages) {
+    const html = fs.readFileSync(path.join(dest, page), 'utf8');
+    const one = key => { const v = meta(html, key); assert.equal(v.length, 1, page + ' ' + key); return v[0]; };
+    const title = /<title>([^<]+)<\/title>/.exec(html)[1];
+    assert.equal(one('og:site_name'), 'MOSPORT', page);
+    assert.equal(one('og:title'), title, page);
+    assert.equal(one('twitter:title'), title, page);
+    const desc = /<meta name="description" content="([^"]+)">/.exec(html)[1];
+    assert.equal(one('og:description'), desc, page);
+    assert.equal(one('twitter:description'), desc, page);
+    assert.equal(one('og:url'), PUBLIC_ORIGIN + '/' + (page === 'index.html' ? '' : page), page);
+    assert.equal(one('og:image'), image, page);
+    assert.equal(one('twitter:image'), image, page);
+    assert.equal(one('twitter:card'), 'summary', page);
+    assert.equal(one('og:image:width'), String(brand.width));
+    assert.ok(!/%|win prob|勝率/i.test(html.match(/<meta (?:property|name)="(?:og|twitter):[^>]*>/g).join('\n')), page + ' no % in share text');
+  }
+  assert.equal(meta(fs.readFileSync(path.join(dest, 'daily.html'), 'utf8'), 'og:description')[0],
+    'MOSPORT daily report — official NBA finals and tonight\'s slate. Facts only.');
+  assert.equal(fs.readFileSync(path.join(dest, 'robots.txt'), 'utf8'), ROBOTS_TXT);
+  assert.equal(ROBOTS_TXT, 'User-agent: *\nAllow: /\n');
+  assert.equal(record.files['robots.txt'], sha(ROBOTS_TXT));
+  assert.ok(!Object.keys(record.files).some(f => /sitemap/i.test(f)));
+}));
+test('share meta fails closed: off-origin or unshipped URL, duplicated source tags', () => {
+  const { publicHtml, PUBLIC_ORIGIN } = require('../../scripts/build-public-release.js');
+  const brand = { file: 'assets/brand/mosport-original.png', width: 512, height: 512 };
+  const src = fs.readFileSync(path.join(__dirname, '../../site/daily.html'));
+  const html = publicHtml(src, brand.file, { page: 'daily.html', brand });
+  const favicon = '<link rel="icon" href="assets/brand/mosport-original.png">';
+  assert.ok(html.includes(favicon));
+  const eligible = new Set([...html.matchAll(/(?:src|href)="([^"?#]+)"/g)].map(m => m[1]).concat('daily.html'));
+  validatePublicDependencies(html, eligible);
+  const image = PUBLIC_ORIGIN + '/' + brand.file;
+  const swapImages = to => html.split('content="' + image + '"').join('content="' + to + '"');
+  assert.throws(() => validatePublicDependencies(swapImages('https://evil.example/' + brand.file), eligible), /PUBLIC_SHARE_URL_ORIGIN/);
+  // Missing share image, favicon intact: the image tags name a file the build does not ship.
+  for (const to of [PUBLIC_ORIGIN + '/assets/brand/missing.png', PUBLIC_ORIGIN + '/', PUBLIC_ORIGIN + '/?x=1']) {
+    const bad = swapImages(to);
+    assert.ok(bad.includes(favicon) && !bad.includes('content="' + image + '"'), to);
+    assert.throws(() => validatePublicDependencies(bad, eligible), /PUBLIC_DEPENDENCY_MISSING/, to);
+  }
+  // Only twitter:image broken (og:image fine) still fails.
+  assert.throws(() => validatePublicDependencies(html.replace('<meta name="twitter:image" content="' + image + '">',
+    '<meta name="twitter:image" content="' + PUBLIC_ORIGIN + '/">'), eligible), /PUBLIC_DEPENDENCY_MISSING/);
+  // The root URL stays valid for og:url only.
+  validatePublicDependencies(html.replace(/(<meta property="og:url" content=")[^"]+"/, '$1' + PUBLIC_ORIGIN + '/"'), eligible);
+  // Equivalent spellings the shell parser accepts are all hand-written share tags and fail.
+  for (const tag of ['<meta property="og:title" content="x">', '<meta content="x" property="og:title">',
+    "<meta property='OG:Title' content=x>", '<meta  property = " og:image "  content="x" />', '<meta name="TWITTER:card" content="summary">',
+    '<META NAME="twitter:title" CONTENT="x">']) {
+    const handWritten = Buffer.from(src.toString().replace('</head>', tag + '\n</head>'));
+    assert.throws(() => publicHtml(handWritten, brand.file, { page: 'daily.html', brand }), /PUBLIC_SHARE_META_DUPLICATED/, tag);
+  }
+  // No usable share image: the build stops even though the favicon would be fine.
+  for (const b of [null, { ...brand, file: 'assets/brand/mosport-mark.svg' }, { ...brand, width: 0 }])
+    assert.throws(() => publicHtml(src, brand.file, { page: 'daily.html', brand: b }), /PUBLIC_SHARE_IMAGE_MISSING/);
+  assert.throws(() => publicHtml(src, brand.file, { page: '../x.html', brand }), /PUBLIC_SHARE_PAGE_INVALID/);
+});
+test('public build phones (390 px): MLB and CPBL show Coming Soon in zh and en; a tap opens only the availability note', async () => {
+  const { chromium } = require('playwright');
+  const http = require('node:http');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-public-sports-'));
+  const dest = path.join(dir, 'public');
+  build(dest, { readerV3Home: true });
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+  const server = http.createServer((req, res) => {
+    const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
+    const file = path.join(dest, rel);
+    if (!file.startsWith(dest + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + server.address().port + '/';
+  const browser = await chromium.launch();
+  try {
+    for (const [lang, soon, note] of [['zh', '即將推出', '這個運動的內容還沒推出。'], ['en', 'Coming Soon', 'Coverage of this sport is not available yet.']]) {
+      for (const width of [390, 1440]) {
+        const ctx = await browser.newContext({ viewport: { width, height: 844 } });
+        const page = await ctx.newPage();
+        const url = base + 'index.html?lang=' + lang + '&theme=light';
+        await page.goto(url);
+        await page.waitForSelector('.nav .sports button');
+        const buttons = page.locator('.nav .sports button');
+        assert.equal(await buttons.count(), 2);
+        for (let i = 0; i < 2; i++) {
+          const league = ['MLB', 'CPBL'][i];
+          const label = buttons.nth(i).locator('small');
+          assert.equal((await label.textContent()).trim(), soon, lang + ' ' + width + ' ' + league);
+          // Visibly rendered: laid out at a readable size, not clipped, inside the viewport.
+          const box = await label.evaluate(el => { const r = el.getBoundingClientRect(), c = getComputedStyle(el);
+            return { w: r.width, h: r.height, x: r.right, clip: c.clip, pos: c.position, vis: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) }; });
+          assert.ok(box.vis && box.w > 20 && box.h >= 9 && box.x <= width && box.pos !== 'absolute' && !/rect\(0/.test(box.clip),
+            lang + ' ' + width + ' ' + league + ' ' + JSON.stringify(box));
+          await buttons.nth(i).click();
+          await page.waitForSelector('.note[role="status"]');
+          assert.equal(await page.locator('.note[role="status"] span').innerText(), note);
+          assert.equal(page.url(), url, 'a Coming Soon tap never navigates');
+          await page.click('.note [data-act="close-note"]');
+        }
+        assert.equal(await page.locator('.nav .sports a').count(), 0, 'no link to an empty sport page');
+        await ctx.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
