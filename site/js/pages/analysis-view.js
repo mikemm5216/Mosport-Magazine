@@ -319,7 +319,7 @@
     (cfg.editions || []).concat(cfg.seasonEditions || []).forEach(function (e) {
       if (e && /^\d{10}$/.test(e.id) && Date.parse(e.availableAt) <= now) games[e.id] = e;
     });
-    var ids = Object.keys(index).filter(function (id) { return index[id] && index[id].postgame === true && games[id]; })
+    var ids = Object.keys(index).filter(function (id) { return index[id] && index[id].postgame === true && games[id] && Date.parse(games[id].tipoff) <= now; })
       .sort(function (a, b) { return Date.parse(games[b].tipoff) - Date.parse(games[a].tipoff) || b.localeCompare(a); });
     if (!ids.length) return '';
     var byDay = [];
