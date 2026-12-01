@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-02T00:30:00Z",
+  "game": {
+    "gameId": "0022600321",
+    "away": "ATL",
+    "home": "MIA",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-02T00:30:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600321-20261201T052816",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/atl-vs-mia-0022600321",
+    "publisher": "NBA",
+    "observedAt": "2026-12-01T05:28:16.650Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "330a2c2fa47372e7be3a234a4ca4e86fb37f56707b98023887233effc109007c",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

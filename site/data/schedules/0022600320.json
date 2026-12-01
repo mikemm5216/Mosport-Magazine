@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-02T00:00:00Z",
+  "game": {
+    "gameId": "0022600320",
+    "away": "MEM",
+    "home": "PHI",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-02T00:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600320-20261201T052756",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/mem-vs-phi-0022600320",
+    "publisher": "NBA",
+    "observedAt": "2026-12-01T05:27:56.320Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "6a60e3b1e197ef6170fa91bcda4dcbcc97bc6b768ab071611a4f173ce857e670",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
