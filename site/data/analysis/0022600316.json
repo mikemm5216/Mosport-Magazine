@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-01T04:27:45.856Z",
+    "receiptRef": "MAG-AUTO-0022600316-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600316/box-score",
+        "observedAt": "2026-12-01T04:27:45.751Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200",
+        "observedAt": "2026-12-01T04:27:45.851Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 125,
+        "home": 101,
+        "winner": "BOS"
+      },
+      "decisiveQuarter": {
+        "period": 3,
+        "away": 36,
+        "home": 22,
+        "team": "BOS",
+        "margin": 14
+      },
+      "biggestLead": {
+        "away": 32,
+        "home": 5
+      },
+      "differentials": [
+        {
+          "stat": "assists",
+          "away": 36,
+          "home": 21,
+          "leader": "BOS",
+          "diff": 15
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 38,
+          "home": 28,
+          "leader": "BOS",
+          "diff": 10
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 50,
+          "home": 40,
+          "leader": "BOS",
+          "diff": 10
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "DAL",
+      "winner": "BOS",
+      "baseline": {
+        "pick": "DAL",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: BOS 125, DAL 101.",
+        "zh": "終場比分：BOS 125，DAL 101。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 3: BOS 36, DAL 22.",
+        "zh": "第 3 節：BOS 36，DAL 22。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: BOS 32, DAL 5.",
+        "zh": "最大領先：BOS 32，DAL 5。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: BOS 36, DAL 21.",
+        "zh": "助攻：BOS 36，DAL 21。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: BOS 38, DAL 28.",
+        "zh": "利用失誤得分：BOS 38，DAL 28。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: BOS 50, DAL 40.",
+        "zh": "禁區得分：BOS 50，DAL 40。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }
