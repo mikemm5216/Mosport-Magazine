@@ -280,7 +280,7 @@ function pageBody(facts, card) {
   }
   // closing
   return pageHead(facts, card) +
-    `<section class="close"><p class="cl-big">www.mosport.app</p><p class="cl-line">只呈現官方核對的事實</p>` +
+    `<section class="close"><p class="cl-big" data-fit>www.mosport.app</p><p class="cl-line">只呈現官方核對的事實</p>` +
     `<p class="cl-url">完整日報 ${esc(publicUrl())}</p>` +
     `<div class="cast">${Object.keys(CAST).map(n => `<figure><mo-character name="${n}"></mo-character><figcaption>${esc(CAST[n])}</figcaption></figure>`).join('')}</div></section>` +
     foot(facts, SOURCE_ZH);
@@ -329,7 +329,7 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .cv-anchor{display:grid;justify-items:center;gap:14px;margin-top:calc(16px * var(--k))}
 .cv-anchor mo-character img{display:block;width:calc(396px * var(--k));height:calc(360px * var(--k));image-rendering:pixelated}
 .close{flex:1;display:grid;align-content:center;justify-items:center;text-align:center;gap:calc(20px * var(--k))}
-.cl-big{font:400 calc(150px * var(--k))/1 var(--f-display);letter-spacing:.01em}
+.cl-big{font:400 calc(96px * var(--k))/1 var(--f-display);letter-spacing:.01em;max-width:100%;white-space:nowrap;overflow:hidden}
 .cl-line{font:700 calc(52px * var(--k))/1.2 var(--f-tc)}
 .cl-url{font:800 calc(34px * var(--k))/1 var(--f-cond);color:var(--ink2);letter-spacing:.03em}
 .cast{display:flex;gap:28px;margin-top:calc(30px * var(--k))}
