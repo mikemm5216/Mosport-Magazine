@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-01T02:55:43.256Z",
+    "receiptRef": "MAG-AUTO-0022600313-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600313/box-score",
+        "observedAt": "2026-12-01T02:55:43.251Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200",
+        "observedAt": "2026-12-01T02:55:42.515Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 99,
+        "home": 112,
+        "winner": "DET"
+      },
+      "decisiveQuarter": {
+        "period": 2,
+        "away": 20,
+        "home": 28,
+        "team": "DET",
+        "margin": 8
+      },
+      "biggestLead": {
+        "away": 6,
+        "home": 16
+      },
+      "differentials": [
+        {
+          "stat": "assists",
+          "away": 23,
+          "home": 36,
+          "leader": "DET",
+          "diff": 13
+        },
+        {
+          "stat": "rebounds",
+          "away": 48,
+          "home": 37,
+          "leader": "DEN",
+          "diff": 11
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 50,
+          "home": 42,
+          "leader": "DEN",
+          "diff": 8
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "DET",
+      "winner": "DET",
+      "baseline": {
+        "pick": "DET",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: DEN 99, DET 112.",
+        "zh": "終場比分：DEN 99，DET 112。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 2: DEN 20, DET 28.",
+        "zh": "第 2 節：DEN 20，DET 28。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: DEN 6, DET 16.",
+        "zh": "最大領先：DEN 6，DET 16。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: DEN 23, DET 36.",
+        "zh": "助攻：DEN 23，DET 36。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: DEN 48, DET 37.",
+        "zh": "籃板：DEN 48，DET 37。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: DEN 50, DET 42.",
+        "zh": "禁區得分：DEN 50，DET 42。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }
