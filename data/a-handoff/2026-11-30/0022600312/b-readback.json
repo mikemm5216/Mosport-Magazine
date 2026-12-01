@@ -14,6 +14,14 @@
   },
   "scheduleMatch": true,
   "researchRecordUntouched": true,
-  "postgame": "PENDING_FINAL",
+  "officialFinal": {
+    "away": "WAS",
+    "home": "CHA",
+    "score": {
+      "away": 103,
+      "home": 115
+    },
+    "source": "https://www.nba.com/game/was-vs-cha-0022600312"
+  },
   "verdict": "PASS"
 }
