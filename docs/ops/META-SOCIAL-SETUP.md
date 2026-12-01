@@ -27,7 +27,10 @@ The workflow reads optional non-secret variables `THREADS_HANDLE` and `IG_HANDLE
 
 Optional repository variables `THREADS_TOKEN_EXPIRES_AT` and `IG_TOKEN_EXPIRES_AT` contain ISO 8601 expiry dates, such as `2027-01-27T00:00:00Z`, or `NEVER` for a non-expiring token (the Instagram System User token, section 4). The social job summary shows `MISSING`, `INVALID`, `EXPIRED`, `EXPIRING` (fewer than seven days left), or `OK`. The summary runs even when posting is skipped. The separate scheduled check can still read legacy expiry date settings and raise the existing alert issue.
 
-Also set the repository **variable** `MOSPORT_DAILY_REPORT_ENABLED=all` (Settings → Secrets and variables → Actions → Variables) so the 16:30 / 17:30 Taipei schedules run.
+Two repository **variables** (Settings → Secrets and variables → Actions → Variables) control the schedules separately:
+
+- `MOSPORT_DAILY_REPORT_ENABLED=all` runs the 16:30 Taipei daily report (site page, JSON and card).
+- `MOSPORT_SOCIAL_ENABLED=on` additionally runs the 17:30 Taipei scheduled social post. Any other value, or no variable, skips scheduled posting while the daily report keeps running. A manual `workflow_dispatch` with `step=social` is not affected by this switch.
 
 ## 1. Create a Meta app
 
