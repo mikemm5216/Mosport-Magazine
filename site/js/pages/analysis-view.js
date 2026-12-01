@@ -120,33 +120,26 @@
     return rows;
   }
 
-  var REASONS = {
-    TIE: ['Season records are level.', '兩隊本季戰績相同。'],
-    MISSING_RECORD: ['A season record was not available.', '缺少一隊的本季戰績。'],
-    ZERO_GAMES: ['A team had not played a game yet.', '有一隊本季尚未出賽。'],
-    SOURCE_CONFLICT: ['The NBA and ESPN records did not agree.', 'NBA 與 ESPN 的戰績不一致。']
-  };
+  /* The season-record rule is @戰績控's analysis (research-board.js CHANNELS.record). Readers see who analysed it and
+     which team it chose; without a pick nothing is drawn. No lock time, no World field, no 棄權 (Founder rules,
+     2026-12-01; Codex as MOSPORT lead, 2026-12-02 01:20 Asia/Taipei). The pregame records stay as filed. */
+  var RECORD_BY = ['@RecordNerd', '@戰績控'];
   function baselineText(c, pick) {
     return tr(c, 'Home-court baseline: ', '主場基準：') + (pick ? nick(c, pick) : tr(c, 'no pick', '不選'));
   }
   function predictionCard(c, vm) {
     var p = vm.pregame.prediction;
-    if (!p) return '';
-    var title = p.pick ? tr(c, 'Season record v1 picks the ' + nick(c, p.pick), 'Season record v1 選' + nick(c, p.pick)) :
-      tr(c, 'Season record v1 abstains', 'Season record v1 本場棄權');
+    if (!p || !p.pick) return '';
+    var title = tr(c, RECORD_BY[0] + ' picks the ' + nick(c, p.pick), RECORD_BY[1] + '選' + nick(c, p.pick));
     var inputs = ['away', 'home'].filter(function (s) { return p.inputs[s]; }).map(function (s) {
       return c.esc(vm[s]) + ' ' + p.inputs[s].wins + '-' + p.inputs[s].losses;
     }).join(' · ');
-    return '<aside class="pa-card pa-predict" id="research-prediction" aria-labelledby="pa-predict-h"><p class="pa-badge">' + c.esc(p.label[c.lang]) + '</p>' +
+    return '<aside class="pa-card pa-predict" id="research-prediction" aria-labelledby="pa-predict-h"><p class="pa-badge">' + tr(c, 'Season record', '本季戰績') + '</p>' +
       '<h3 id="pa-predict-h">' + title + '</h3>' +
-      (p.pick ? '' : '<p class="pa-reason">' + tr(c, REASONS[p.abstainReason][0], REASONS[p.abstainReason][1]) + '</p>') +
-      (inputs ? '<p>' + tr(c, 'Frozen season records: ', '凍結的本季戰績：') + inputs + '</p>' : '') +
-      '<p class="pa-rule">' + tr(c, 'Rule: the team with the better season record gets the pick. Level or missing records abstain.',
-        '規則：本季戰績較佳的一隊得到這一票；戰績相同或缺漏則棄權。') + '</p>' +
+      (inputs ? '<p>' + tr(c, 'Pregame season records: ', '賽前本季戰績：') + inputs + '</p>' : '') +
+      '<p class="pa-rule">' + tr(c, 'Rule: the team with the better season record gets the pick.', '規則：本季戰績較好的一隊得到這一票。') + '</p>' +
       '<p class="pa-baseline">' + baselineText(c, p.baseline.pick) + '</p>' +
-      '<p class="pa-meta">' + tr(c, 'Locked ', '鎖定 ') + time(c, p.lockedAt) + ' · ' + sourceRef(c, p.evidence, vm) +
-        (internal(p.evidence, vm) ? ' · ' + time(c, p.evidence.observedAt) : '') + '</p>' +
-      '<p class="pa-meta">' + tr(c, 'A fixed research rule, kept apart from the MOSPORT World read.', '固定研究規則，與 MOSPORT World 判讀分開。') + '</p></aside>';
+      '<p class="pa-meta">' + sourceRef(c, p.evidence, vm) + (internal(p.evidence, vm) ? ' · ' + time(c, p.evidence.observedAt) : '') + '</p></aside>';
   }
 
   function pregame(c, vm) {
@@ -162,9 +155,9 @@
       '<p class="pa-sources">' + sourceLinks(c, pre.sources, vm) + '</p></section>';
   }
 
-  var CHECK = {
-    HIT: ['Hit', '命中'], MISS: ['Miss', '未命中'], ABSTAIN: ['Abstained', '棄權'], NO_PREGAME_PREDICTION: ['No pregame prediction', '無賽前研究預測']
-  };
+  /* Only a pick that was made can be checked; no pick (ABSTAIN, NO_PREGAME_PREDICTION) shows nothing. */
+  var CHECK = { HIT: ['Hit', '命中'], MISS: ['Miss', '未命中'] };
+  function checked(k) { return !!k && !!k.pick && !!CHECK[k.status]; }
   function checkBadge(c, status) { return '<span class="pa-status pa-' + status.toLowerCase().replace(/_/g, '-') + '">' + tr(c, CHECK[status][0], CHECK[status][1]) + '</span>'; }
   function finalLine(c, vm) {
     var f = vm.postgame.final, win = f.winner, lose = win === vm.away ? vm.home : vm.away;
@@ -173,19 +166,19 @@
   }
   function checkBlock(c, vm) {
     var k = vm.postgame.check;
-    if (k.status === 'NO_PREGAME_PREDICTION') {
-      return '<section class="pa-card pa-check" id="prediction-check"><p class="pa-badge">' + tr(c, 'Research prediction', '研究預測') + '</p><p>' +
-        checkBadge(c, k.status) + ' ' + tr(c, 'No research prediction was frozen before this game.', '本場開賽前沒有凍結的研究預測。') + '</p></section>';
-    }
-    return '<section class="pa-card pa-check" id="prediction-check"><p class="pa-badge">' + tr(c, 'Research prediction', '研究預測') + '</p>' +
-      '<p>' + tr(c, 'Season record v1: ', 'Season record v1：') + (k.pick ? nick(c, k.pick) : tr(c, 'abstained', '棄權')) + ' · ' + checkBadge(c, k.status) + '</p>' +
-      '<p class="pa-baseline">' + baselineText(c, k.baseline.pick) + ' · ' + checkBadge(c, k.baseline.status) + '</p>' +
+    if (!checked(k)) return '';
+    return '<section class="pa-card pa-check" id="prediction-check"><p class="pa-badge">' + tr(c, RECORD_BY[0], RECORD_BY[1]) + '</p>' +
+      '<p>' + pickedLine(c, k) + '</p>' +
+      (CHECK[k.baseline.status] ? '<p class="pa-baseline">' + baselineText(c, k.baseline.pick) + ' · ' + checkBadge(c, k.baseline.status) + '</p>' : '') +
       '<p class="pa-meta">' + tr(c, 'Winner: ', '勝隊：') + nick(c, k.winner) + '</p></section>';
+  }
+  function pickedLine(c, k) {
+    return tr(c, RECORD_BY[0] + ' picked the ' + nick(c, k.pick), RECORD_BY[1] + '選' + nick(c, k.pick)) + ' · ' + checkBadge(c, k.status);
   }
   function postgameEntry(c, vm) {
     if (!vm.postgame) return '';
     return '<aside class="pa-card pa-entry" id="analysis-postgame-entry"><p class="pa-kicker">' + tr(c, 'Postgame review', '賽後檢討') + '</p>' +
-      '<h2>' + finalLine(c, vm) + '</h2><p>' + tr(c, 'Research prediction', '研究預測') + ' · ' + checkBadge(c, vm.postgame.check.status) + '</p>' +
+      '<h2>' + finalLine(c, vm) + '</h2>' + (checked(vm.postgame.check) ? '<p>' + pickedLine(c, vm.postgame.check) + '</p>' : '') +
       '<p><a class="action pa-cta" href="' + c.esc(c.href('review.html', { game: vm.nbaGameId })) + '">' + tr(c, 'Read the postgame review', '閱讀賽後檢討') + ' →</a></p></aside>';
   }
   function postgameReview(c, vm, links) {
@@ -213,10 +206,11 @@
   function listCard(c, game, final) {
     const entry = flags(game.gameId);
     if (!entry) return { summary: '', analysis: '' };
-    const check = final && entry.checkStatus;
+    // The season-record pick is @戰績控's, never Mosport's; no pick shows no line and no status.
+    const check = final && entry.pick && entry.checkStatus;
     const result = CHECK[check];
     const label = result ? tr(c, result[0], result[1]) : '';
-    const pick = entry.pick ? tr(c, 'Mosport: ', 'Mosport：') + c.teamName(entry.pick, 'nick') : '';
+    const pick = entry.pick ? tr(c, RECORD_BY[0] + ': ', RECORD_BY[1] + '：') + c.teamName(entry.pick, 'nick') : '';
     const pickLine = pick && label ? pick + ' · ' + label : pick;
     const title = entry.editorial && entry.editorialTitle?.[c.lang];
     const score = final ? game.score.away + '–' + game.score.home : '';
@@ -225,13 +219,9 @@
     const pickText = label ? c.esc(pick) + ' · ' + resultIcon + c.esc(label) : c.esc(pick);
     const summary = (pickLine ? '<p class="card-pick">' + cardIcon('target') + pickText + '</p>' : '') +
       (hook ? '<p class="card-hook">' + c.esc(hook) + '</p>' : '');
-    const status = pick ? '' : check === 'NO_PREGAME_PREDICTION'
-      ? tr(c, 'No pregame pick', '無賽前選隊')
-      : label || (entry.abstained ? tr(c, CHECK.ABSTAIN[0], CHECK.ABSTAIN[1]) : '');
     const id = c.esc(game.gameId);
     const analysis = lines(c, entry.pregameLines || [], 'card-pre-' + id, true) +
-      (final ? lines(c, entry.postgameLines || [], 'card-post-' + id, true) : '') +
-      (status ? '<p class="card-pick-status">' + c.esc(status) + '</p>' : '');
+      (final ? lines(c, entry.postgameLines || [], 'card-post-' + id, true) : '');
     return { summary, analysis };
   }
 
@@ -357,7 +347,7 @@
           return '<li><a class="pa-card rv-item" href="' + c.esc(c.href('review.html', { game: id })) + '" data-review="' + c.esc(id) + '">' +
             '<span class="rv-teams">' + mark(c, g.away, 'sm') + mark(c, g.home, 'sm') + '<b>' + nick(c, g.away) + ' @ ' + nick(c, g.home) + '</b></span>' +
             (line ? '<span class="rv-final">' + c.esc(line[c.lang]) + '</span>' : '') +
-            (f.checkStatus && CHECK[f.checkStatus] ? '<span class="rv-check">' + tr(c, 'Research prediction', '研究預測') + ' · ' + checkBadge(c, f.checkStatus) + '</span>' : '') +
+            (f.checkStatus && CHECK[f.checkStatus] ? '<span class="rv-check">' + tr(c, RECORD_BY[0], RECORD_BY[1]) + ' · ' + checkBadge(c, f.checkStatus) + '</span>' : '') +
             '<span class="rv-go">' + tr(c, 'Read the review', '閱讀檢討') + ' →</span></a></li>';
         }).join('') + '</ul>';
       }).join('') + '</section>';

@@ -441,8 +441,8 @@
     return nav(c,false) + (games.length ? rail(c,games) : '') + '<main' + (scheduleView ? ' class="schedule-view"' : '') + '>' + cover +
       '<section class="board' + (side ? ' has-side' : '') + '"><div class="board-main">' + (scheduleView ? calendar(c,date,currentDay,now) : '') + '<div class="board-head">' +
       heading + filters + '</div>' + (games.length ? '<p class="card-legend">' +
-      tr(c,'Mosport picks a side using a fixed pregame rule. Open a game for the reasoning and postgame review.',
-        'Mosport 依固定賽前規則選邊，點開比賽看依據與賽後檢討。') + '</p>' : '') + (scheduleView ? '' : calendar(c,date,currentDay,now)) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
+      tr(c,'@RecordNerd picks a side before tip-off from the season records. Open a game for the reasoning and postgame review.',
+        '@戰績控依本季戰績在賽前選邊，點開比賽看依據與賽後檢討。') + '</p>' : '') + (scheduleView ? '' : calendar(c,date,currentDay,now)) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
       '</div></div>' + side + '</section>' + (date === currentDay ? '' : cupSchedule(c,now)) + '</main>' + footer(c,games);
   }
 

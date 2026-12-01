@@ -51,8 +51,10 @@ test('public analysis renders only from valid data, labelled, without percent, i
       // Match view, full file: postgame entry, pregame facts, research prediction, sentences.
       await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600301', { waitUntil: 'networkidle' });
       await page.locator('#analysis-pregame').waitFor();
-      assert.equal(await page.locator('#research-prediction .pa-badge').innerText(), 'Research prediction');
-      assert.match(await page.locator('#research-prediction h3').innerText(), /^Season record v1 picks the 76ers$/);
+      assert.equal(await page.locator('#research-prediction .pa-badge').innerText(), 'Season record');
+      assert.match(await page.locator('#research-prediction h3').innerText(), /^@RecordNerd picks the 76ers$/);
+      // Who analysed it and which team; no lock time, no World field, no abstain wording.
+      assert.doesNotMatch(await page.locator('#research-prediction').innerText(), /Lock|World|abstain|v1/i);
       assert.equal(await page.locator('#research-prediction .pa-baseline').innerText(), 'Home-court baseline: Rockets');
       assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(),
         ['Record', 'Conference rank', 'Games back', 'Streak', 'Last 10', 'Home', 'Road', 'Rest days', 'Back-to-back']);
@@ -70,18 +72,20 @@ test('public analysis renders only from valid data, labelled, without percent, i
       // 繁中 labels.
       await page.goto(base + 'reader-v3.html' + q('zh') + '&game=0022600301', { waitUntil: 'networkidle' });
       await page.locator('#research-prediction').waitFor();
-      assert.equal(await page.locator('#research-prediction .pa-badge').innerText(), '研究預測');
+      assert.equal(await page.locator('#research-prediction .pa-badge').innerText(), '本季戰績');
+      assert.equal(await page.locator('#research-prediction h3').innerText(), '@戰績控選76人');
+      assert.doesNotMatch(await page.locator('#analysis-pregame').innerText(), /鎖定|World|棄權|預測/);
       assert.match(await page.locator('#pa-pre-lines').innerText(), /PHI 本季戰績為 16 勝 4 敗。/);
       assert.ok(await noOverflow(page));
 
-      // Abstain and postgame-only.
+      // No pick (level records) and postgame-only: no card, no status line.
       await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600299', { waitUntil: 'networkidle' });
-      await page.locator('#research-prediction').waitFor();
-      assert.match(await page.locator('#research-prediction').innerText(), /abstains[\s\S]*Season records are level\.[\s\S]*Home-court baseline: Bulls/);
+      await page.locator('#analysis-pregame').waitFor();
+      assert.equal(await page.locator('#research-prediction').count(), 0);
       await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600300', { waitUntil: 'networkidle' });
       await page.locator('#analysis-postgame-entry').waitFor();
       assert.equal(await page.locator('#analysis-pregame').count(), 0);
-      assert.match(await page.locator('#analysis-postgame-entry').innerText(), /No pregame prediction/);
+      assert.doesNotMatch(await page.locator('#analysis-postgame-entry').innerText(), /prediction|pick|Hit|Miss/i);
 
       // Full review page.
       await page.goto(base + 'review.html' + q('en') + '&game=0022600301', { waitUntil: 'networkidle' });
@@ -90,14 +94,14 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.match(await page.locator('.pa-dl').innerText(), /DECISIVE QUARTER[\s\S]*Q4 · PHI 18 – 38 HOU · Rockets \+20[\s\S]*PHI 8 · HOU 42/i);
       assert.deepEqual(await page.locator('.pa-diffs tbody th').allTextContents(), ['Fast-break points', 'Points in the paint', 'Assists']);
       assert.equal(await page.locator('.pa-diffs td.val.ahead').count(), 3);
-      assert.match(await page.locator('#prediction-check').innerText(), /Research prediction[\s\S]*76ers · Miss[\s\S]*Home-court baseline: Rockets · Hit/);
+      assert.match(await page.locator('#prediction-check').innerText(), /@RecordNerd[\s\S]*@RecordNerd picked the 76ers · Miss[\s\S]*Home-court baseline: Rockets · Hit/);
       assert.equal(await page.locator('#pa-post-lines li').count(), fx('full-0022600301.json').postgame.sentences.length);
       assert.equal(await page.locator('.pa-sources a').count(), 2);
       assert.doesNotMatch(await page.locator('#analysis-review').innerText(), /%|probab|odds|chance|機率|勝率/i);
       assert.ok(await noOverflow(page), 'review overflow ' + width);
       await page.goto(base + 'review.html' + q('en') + '&game=0022600300', { waitUntil: 'networkidle' });
-      await page.locator('#prediction-check').waitFor();
-      assert.match(await page.locator('#prediction-check').innerText(), /No pregame prediction/);
+      await page.locator('#analysis-review').waitFor();
+      assert.equal(await page.locator('#prediction-check').count(), 0);
 
       // Real 0274: the private Mosport-NBA record is named in plain text with its time, never linked.
       await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600274', { waitUntil: 'networkidle' });
@@ -126,7 +130,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
       const full = fx('full-0022600301.json');
       await list('en', '2026-11-29');
       const missed = card('0022600301');
-      assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport: 76ers · Miss');
+      assert.equal(await missed.locator('.card-pick').innerText(), '@RecordNerd: 76ers · Miss');
       await assertIcon(missed.locator('.card-pick'), 'target');
       const missIcon = await assertIcon(missed.locator('.card-pick'), 'miss');
       assert.equal(await missIcon.evaluate(el => getComputedStyle(el).color), theme === 'dark' ? 'rgb(236, 145, 149)' : 'rgb(155, 28, 34)');
@@ -183,10 +187,10 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.equal(await missed.getByRole('link').count(), 0);
 
       await list('zh', '2026-11-29');
-      assert.equal(await page.locator('.card-legend').innerText(), 'Mosport 依固定賽前規則選邊，點開比賽看依據與賽後檢討。');
+      assert.equal(await page.locator('.card-legend').innerText(), '@戰績控依本季戰績在賽前選邊，點開比賽看依據與賽後檢討。');
       assert.doesNotMatch(await page.locator('.board-main').textContent(), /研究預測/);
-      assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport：76人 · 未命中');
-      for (const [id, status] of [['0022600300', '無賽前選隊'], ['0022600299', '棄權'], ['0022600297', null]]) {
+      assert.equal(await missed.locator('.card-pick').innerText(), '@戰績控：76人 · 未命中');
+      for (const [id, status] of [['0022600300', null], ['0022600299', null], ['0022600297', null]]) {
         assert.equal(await card(id).locator('.card-pick').count(), 0);
         await toggle(id).press('Space');
         assert.deepEqual(await card(id).locator('.card-pick-status').allTextContents(), status ? [status] : []);
@@ -199,7 +203,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
       await list('zh', '2026-11-22');
       const real = card('0022600274');
       assert.equal(await real.locator('.card-hook').innerText(), 'Ware 補進了那一球，公鹿為什麼還是差三分？');
-      assert.equal(await real.locator('.card-pick').innerText(), 'Mosport：76人 · 命中');
+      assert.equal(await real.locator('.card-pick').innerText(), '@戰績控：76人 · 命中');
       const hitIcon = await assertIcon(real.locator('.card-pick'), 'hit');
       assert.equal(await hitIcon.evaluate(el => getComputedStyle(el).color), theme === 'dark' ? 'rgb(128, 189, 147)' : 'rgb(31, 122, 63)');
       await toggle('0022600274').click();
@@ -210,7 +214,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
 
       await page.clock.setFixedTime(new Date('2026-11-29T01:00:00Z'));
       await list('en', '2026-11-29');
-      assert.equal(await missed.locator('.card-pick').innerText(), 'Mosport: 76ers');
+      assert.equal(await missed.locator('.card-pick').innerText(), '@RecordNerd: 76ers');
       await assertIcon(missed.locator('.card-meta'), 'clock');
       assert.equal(await missed.locator('svg[data-icon="hit"], svg[data-icon="miss"], svg[data-icon="flag"]').count(), 0);
       await page.clock.setFixedTime(new Date('2026-11-29T16:00:00Z'));
