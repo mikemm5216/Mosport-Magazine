@@ -2,9 +2,28 @@
 
 本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
 
+## 12/2 自動化驗收（12/1 22:25 台北盤點）
+
+台北 12/2 對應美東聯盟日 12/1。0319–0326 共八場，08:00 首場、12:00 最後一場。控制工作由 ChatGPT／Codex 接手，A 線負責封存、World、選邊和檢討，Magazine 讀取 A 的版本並呈現，DOT 做獨立 QA。每小時主管查核與產品執行各有自己的紀錄。[主控交接](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7311724654) · [八場賽程](https://github.com/mikemm5216/Mosport-Magazine/tree/274b1648/site/data/schedules)
+
+| 台北時間 | 現況與當日驗收 |
+|---|---|
+| 06:45–10:45 預定封存 | 既有備援執行器已獲條件授權，當日觸發待查。22:25 查核時首個時段尚未到，A 正式封存 0/8，本批 B 備援交接 0/8。按場保存觸發來源、開始時間、A 封存時間／版本與摘要、B 呼叫及退出結果、同版讀回時間。0319 人工私人預覽另計。[啟動條件](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7305311764) · [A→B 查核](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7311891909) |
+| 06:55 焦點鎖定提案／約 07:00 賽前篇 | B 已凍結八份舊制 `TEMPLATE_V1`。焦點三場、正式選邊與三席內容要等 A 合格交付；要趕上 07:00，優先驗證 06:55 前已有三場合格交付；不足時記明缺件與時間，保留歷史檔的來源。#201 有跨場共用摘要及補位排序兩項阻擋；#104 首頁仍待整合與驗收。[A 編輯契約](https://github.com/mikemm5216/Mosport-NBA/issues/200) · [#201 審查](https://github.com/mikemm5216/Mosport-NBA/pull/201#issuecomment-7312595503) · [B 首頁](https://github.com/mikemm5216/Mosport-Magazine/pull/104) |
+| 各場終場後／16:30 日報主排程 | 用同一 game ID 核對官方 FINAL，再回接該場凍結的 A 賽前版本，取得 A 賽後稿並核對 B。日報列出當次已核定場數／當日總場數，缺場要追到補齊。上一批最終有七場官方結果、A 賽後稿 0/7，已存日報只有六場。賽果及日報兩個 GitHub repo 開關皆為 `all`；排程有延遲先例。[結果收據](https://github.com/mikemm5216/Mosport-Magazine/pull/100) · [日報快照](https://github.com/mikemm5216/Mosport-Magazine/blob/274b1648/site/data/daily/2026-11-30.json) |
+| 社群 | 目前 repo 沒有設定 `MOSPORT_SOCIAL_ENABLED`。現行 workflow 需要值為 `on` 才會進入排程發文工作。社群獨立驗收，網站與日報的成功分開計數。[現行排程](https://github.com/mikemm5216/Mosport-Magazine/blob/274b1648/.github/workflows/nba-daily-report.yml) |
+
+每場 DATA 封存、MEDIA 收件；三席各自讀同一版 World、搭配可更換的 feature 鎖定判讀，MOSPORT 主文與三席文同次刊出。保存每篇稿的 World 版本、feature、鎖定時間與發布證據。上一批已有六場共 24 篇上線，逐篇對應的來源及鎖時仍有缺口。正式交接的 World 尚為 `NOT_ISSUED`，D 版研究公開名單目前為空。既有獨立研究票按原來源保存。[四篇合刊決定](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7281502573) · [逐篇版本缺口](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7291673236) · [公開名單](https://github.com/mikemm5216/Mosport-Magazine/blob/274b1648/site/data/research-display-allowlist.json)
+
+交付順序維持「先跑通一場 → 下一場無人交接 → 同場賽後結算 → 社群」。12/2 先逐場回報八場的進度；即使八場都完成，連續三個有比賽日的可靠性驗收仍須累積。既有程式與公式負責逐場執行，模型用於開發、審查與需要推理的編輯工作。
+
+## 11/30 交接原文（歷史紀錄）
+
+以下保留當日工作包、角色分配與 PR 狀態，供回溯 11/30 的決策。12/2 的執行依上節。
+
 更新：2026-11-30（Asia/Taipei）。本次為 Founder 指示的 Roadmap 與交接紀錄更新；狀態是**持續運行接線待驗收**，不宣稱本文件已啟動任何 worker、排程或部署。
 
-## 現行決策與證據邊界
+### 現行決策與證據邊界
 
 Founder 本輪原文：「Roadmap呢?第一筆驗證完了也沒接上自動化阿!!! 我們討論完我貼給他」「好!!重新寫進github!!!讓gork抓!另外要提醒他的也放進去」。
 因此，當前最高優先是把已驗證成果接到下一場自動執行，不能在單筆驗證或 UI 修補後停止。沿用既有部門、工作包與 Control，不新增第二套系統。
@@ -16,7 +35,7 @@ Founder 本輪原文：「Roadmap呢?第一筆驗證完了也沒接上自動化�
 - [11/29 模板自動上線與研究預測](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7253144076)：每句綁定已驗證數字的模板賽前／賽後內容可自動發布；Season Record v1 可公開方向型研究預測並賽後結算。自由撰稿、敏感／重大新聞等仍依原人工規則。World 勝率不公開，也不為文章補機率。
 - 第一筆成功必須分清「身分／snapshot」「研究預測／模板」「PMV／TMV／World 候選」「官方結果／結算」各自的 receipt、版本、執行環境與時間。單項 PASS 不等於整條鏈已通。
 
-## 當前狀態：哪些已有、哪些仍須接通
+### 當前狀態：哪些已有、哪些仍須接通
 
 | 項目 | 已有證據 | 尚待驗收 |
 |---|---|---|
@@ -27,7 +46,7 @@ Founder 本輪原文：「Roadmap呢?第一筆驗證完了也沒接上自動化�
 | 正式站與資料新鮮度 | v3／W2 已有 production QA；[Magazine #76](https://github.com/mikemm5216/Mosport-Magazine/pull/76) 提供導覽、版面與戰績 freshness 修補候選 | #76 截至本次檢查仍 draft、待獨立審查與 Founder 預覽；戰績備援接受來源的 Gate 變更另外列 L2，未視作已批准；已查出 API 逾時可能沿用舊資料仍綠燈 |
 | 社群 | 已有日報／官方 API 工作及新帳號設定交接 | 新帳號憑證、目標帳號、實際平台 post URL／ID／時間、去重、token 到期告警與更正；缺 secrets 的合規跳過不能報成已發文 |
 
-## 接續 Roadmap 與責任
+### 接續 Roadmap 與責任
 
 以下是當前執行順序，沿用既有 WP，不另建 M 編號、queue 或 registry。工作者欄是 Grok 必須填實際接單人的責任，並非本文已派工。
 
@@ -44,7 +63,7 @@ Founder 本輪原文：「Roadmap呢?第一筆驗證完了也沒接上自動化�
 **自動化驗收：連續三個有比賽日，沒有人工搬檔或人工啟動例行步驟。**
 每日列 eligible／captured／issued 或 abstained／late／settled／failed／retried 及原因，並列前台發布與社群各自成功／跳過／失敗；每個應處理場次都有去向，缺資料不假算成功。這是運行可靠性驗收，不是預測有效性的統計證明；某個子功能未開啟就明列未驗收。保留排程 run、來源時間、receipt、部署 SHA／URL、前台讀回及實際貼文。三日完成日期由 Grok 依真實賽程與第一個成功排程排定，不能捏造 ETA。
 
-## Grok／Elon 主控交接與提醒
+### Grok／Elon 主控交接與提醒
 
 1. Grok 為 Founder 指定主控，按 DATA／WORLD／MEDIA／QA／CONTROL 責任派工；沿用現有 Codex、Claude 與交叉審查，不按供應商另開部門。先回 ACK，再列實際執行者、目前任務／HEAD、衝突、下一交付、ETA／下一回報時間；這份文件不是 worker 接單證據。
 2. 第一優先是 P0-2／P0-3 接線。現有 UI 修補可續作，但不能讓它取代持續運行。維護此現有 Roadmap；已完成、待接線、待驗收、blocked 分列，每次有實證就更新。
@@ -53,7 +72,7 @@ Founder 本輪原文：「Roadmap呢?第一筆驗證完了也沒接上自動化�
 5. 程式、CI、合併、部署、實際排程、資料更新、發文分別列證據。尤其檢查綠燈但缺 secrets 跳過、戰績逾時沿用舊檔、空日報、未發送／未讀回貼文。失敗與過期要有可見通知及有限補跑；不新增儀表板作前置。
 6. 沿用已有同範圍授權，不重問；未含的來源／公開資格／付費／新帳號權限明列決策。非每日 bot 的 PR 仍依精確 HEAD 獨立 QA 與既有合併授權處理；PASS WITH NOTES 要保留 notes 的處置，不抹成無條件 PASS。
 
-## A 候選與 B 舊 PR 的處置清單
+### A 候選與 B 舊 PR 的處置清單
 
 下列為 ChatGPT 的交接建議，**不是 Founder 已批准合併、關閉或擴研究**。本次只更新文件，沒有關閉／合併任何 PR。
 
@@ -67,7 +86,7 @@ Founder 本輪原文：「Roadmap呢?第一筆驗證完了也沒接上自動化�
 | [Magazine #37](https://github.com/mikemm5216/Mosport-Magazine/pull/37) | Trend Radar／圖卡候選，最新 HEAD `a8c030d9`，stacked on #36。確認唯一能力、素材與 renderer 是否仍有價值、是否已被 current main 取代；不以已有日報發文等同趨勢選題已完成；安排在持續運行之後 |
 | [Magazine #36](https://github.com/mikemm5216/Mosport-Magazine/pull/36) | English-first／campaign handoff，最新 HEAD `735d0cfb`，base 仍為舊 M6 分支。逐項確認 main 覆蓋；未覆蓋能力先列出保存／窄修方案；只有確認成果已保存或替代且記錄理由後，才提議關閉，避免整批合入舊部署限制 |
 
-## MEDIA 端具體接續
+### MEDIA 端具體接續
 
 - 主要工作：B-P2-01b／03 接收上游同場版本與公開投影；B-P3-01/02 延續已授權模板、更正及 Review 邊界；#35 管日報到社群。不在 B 自行改 World pick 或重建第二套權重。
 - 網站與社群分別驗收。網站有日報不代表平台發文；社群跳過不把網站已成功部分說成失敗，亦不把跳過報成發文成功。
@@ -76,7 +95,7 @@ Founder 本輪原文：「Roadmap呢?第一筆驗證完了也沒接上自動化�
 - #42 曾記錄網站原 Logo 已完成、social-card renderer 仍指舊 SVG：這是歷史未完成項，需對 current renderer 查核後才能列 resolved 或補漏。隊徽沿用已核准球隊識別用途與透明底交付。
 - #61 等舊告警逐項核對是否已恢復並記錄對應 run；不得為了清空列表而無證據關閉。
 
-## 本次文件交付收據
+### 本次文件交付收據
 
 作者／整合 `/root`；獨立 Capacity／Boundary `/root/roadmap_boundary`。EIC 與同一有限 ALLOW 見 NBA 對應 Roadmap PR；本檔是既有 MEDIA 計畫同步，不新建 API／queue／workflow。最高影響 L2 文件順序，本輪 Founder 已要求寫入。最多 3 個既有 Markdown、2 個 draft PR、5 則交接留言；quota UNKNOWN。僅文件檢查，不把未跑的 runtime／瀏覽器測試記成 PASS；獨立 exact-HEAD review 記於 PR。Depends on：上游契約與現有每日工作；Blocks：MEDIA 持續運行驗收；betaGate：無提升。
 
