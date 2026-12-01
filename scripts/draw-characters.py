@@ -16,6 +16,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 W, H = 48, 64
 VIEW = (-11, 0, 70, 64)          # 70:64 ~= 11:10, the box every existing <mo-character> layout already uses
 VERSION = 'pixel-v5'
+VERSION_DIR = 'v5'
+REGISTRY_VERSION = '2026-12-01-characters-v5'
 OUT = '#1B1426'
 SHADOW = 'rgba(27,20,38,.22)'
 MOSPORT = ('#0B1A3D', '#F28A2E')
@@ -445,7 +447,9 @@ def main():
         pal = sorted({c for *_, c in rs})
         data[name] = {'p': pal, 'r': [[y, x, w, pal.index(c)] for y, x, w, c in rs]}
         doc = svg(rs, *MOSPORT)
-        path = os.path.join(ROOT, 'site/assets/characters', name + '.svg')
+        # Each version keeps its own path so an earlier version's bytes and digest stay valid for rollback.
+        os.makedirs(os.path.join(ROOT, 'site/assets/characters', VERSION_DIR), exist_ok=True)
+        path = os.path.join(ROOT, 'site/assets/characters', VERSION_DIR, name + '.svg')
         with open(path, 'w') as fh: fh.write(doc)
         files[name] = (hashlib.sha256(doc.encode()).hexdigest(), len(doc))
     def pack(grid):
@@ -462,20 +466,24 @@ def main():
     for name, (h, _) in files.items():
         key = 'character-' + name
         old = reg['logos'].get(key)
-        prev = []  # the v3 files are replaced in place; their history stays in git
+        # Earlier versions (pixel-v3: reporter, fan, streetballer, anchor) stay as they are, file and digest unchanged,
+        # so switching activeVersion back is a rollback.
+        prev = [v for v in (old['versions'] if old else []) if v['id'] != VERSION]
         reg['logos'][key] = {
             'label': 'MOSPORT original pixel character: ' + CHARACTERS[name][1],
             'placement': 'player pages (generic avatar with the real jersey number)' if name == 'player' else 'pregame research board (standing area and row byline), daily social cards',
-            'deliver': {'width': 220, 'height': 200, 'formats': ['svg'], 'expectedFile': 'assets/characters/%s.svg' % name},
+            'deliver': {'width': 220, 'height': 200, 'formats': ['svg'], 'expectedFile': 'assets/characters/%s/%s.svg' % (VERSION_DIR, name)},
             'fit': 'contain', 'fallback': {'kind': 'text', 'value': ''}, 'activeVersion': VERSION,
-            'versions': [{'id': VERSION, 'status': 'ACTIVE', 'file': 'assets/characters/%s.svg' % name, 'format': 'svg', 'width': 220, 'height': 200,
+            'versions': prev + [{'id': VERSION, 'status': 'ACTIVE', 'file': 'assets/characters/%s/%s.svg' % (VERSION_DIR, name), 'format': 'svg', 'width': 220, 'height': 200,
                           'sha256': h, 'darkFile': None, 'crops': {},
                           'content': {'kinds': ['mosport-character'], 'containsText': False, 'containsLogo': False, 'containsPerson': True},
                           'rights': {'status': 'OWNED', 'licence': 'MOSPORT original character; fictional, not based on any real person or athlete',
                                      'owner': 'MOSPORT', 'source': 'Founder-approved character sheet v5, 2026-12-01 (style reference: Draft Battle; no element copied)',
                                      'generator': 'Claude (scripts/draw-characters.py)', 'generatorPrompt': None, 'attribution': None},
                           'provenance': {'addedBy': 'MOSPORT-B engineering (Claude)', 'addedAt': '2026-12-01T22:40:00+08:00',
-                                         'approvedBy': 'Michael Mo (Founder)', 'approvedAt': '2026-12-01T22:22:00+08:00'}}] + prev}
+                                         'approvedBy': 'Michael Mo (Founder)', 'approvedAt': '2026-12-01T22:22:00+08:00'}}]}
+    reg['registryVersion'] = REGISTRY_VERSION   # loaders holding an older bundle accept the new table
+    reg['updatedAt'] = '2026-12-01'
     with open(reg_path, 'w') as fh: json.dump(reg, fh, ensure_ascii=False, indent=2); fh.write('\n')
     print({k: v[1] for k, v in files.items()})
 

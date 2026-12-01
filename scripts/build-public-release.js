@@ -231,7 +231,7 @@ function cleanRegistry(reg, publication) {
   stripPrivateSourceLinks(cleaned);
   const files = [...assets].sort();
   for (const rel of files) {
-    if (!/^assets\/(art|brand|characters)\/[a-zA-Z0-9._-]+\.(webp|png|svg)$/.test(rel))
+    if (!/^assets\/(art\/|brand\/|characters\/(v[0-9]+\/)?)[a-zA-Z0-9._-]+\.(webp|png|svg)$/.test(rel))
       throw Error('ASSET_NOT_ALLOWLISTED: '+rel);
     read(rel); // fail before writing any stage file if a selected asset is absent
   }

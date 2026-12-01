@@ -136,10 +136,13 @@
          only, Founder exception 2026-12-01). Only when the drawn data is the
          registry's active version; otherwise the registered file in MOSPORT colours. */
       var C = window.MOSPORT_CHARACTERS, entry = REG().logos && REG().logos[id];
-      var jersey = this.getAttribute('jersey'), trim = this.getAttribute('trim');
-      if ((jersey || trim) && C && entry && entry.activeVersion === C.VERSION && C.names.indexOf(id.slice(10)) !== -1) {
+      var jersey = this.getAttribute('jersey'), trim = this.getAttribute('trim'), name = id.slice(10);
+      var number = this.getAttribute('number'), playerId = this.getAttribute('player-id');
+      // The player avatar is drawn as well when only its ID or number is set (MOSPORT colours by default).
+      var drawn = jersey || trim || (name === 'player' && (number || playerId));
+      if (drawn && C && entry && entry.activeVersion === C.VERSION && C.names.indexOf(name) !== -1) {
         this.dataset.recolor = 'team';
-        this.innerHTML = C.svg(id.slice(10), jersey, trim, this.getAttribute('number'), this.getAttribute('player-id'));
+        this.innerHTML = C.svg(name, jersey, trim, number, playerId);
         return;
       }
       this.innerHTML = '<img src="' + esc(res.src) + '" alt="">';

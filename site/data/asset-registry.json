@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "registryVersion": "2026-11-20-home-art-v1",
-  "updatedAt": "2026-11-20",
+  "registryVersion": "2026-12-01-characters-v5",
+  "updatedAt": "2026-12-01",
   "updatedBy": "MOSPORT Magazine",
   "formats": [
     "webp",
@@ -1439,7 +1439,7 @@
         "formats": [
           "svg"
         ],
-        "expectedFile": "assets/characters/reporter.svg"
+        "expectedFile": "assets/characters/v5/reporter.svg"
       },
       "fit": "contain",
       "fallback": {
@@ -1449,9 +1449,43 @@
       "activeVersion": "pixel-v5",
       "versions": [
         {
-          "id": "pixel-v5",
+          "id": "pixel-v3",
           "status": "ACTIVE",
           "file": "assets/characters/reporter.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "267eeabe046de76b2982c705379c7a33881a705d63c640687c5df6d3b3703a08",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
+            "generator": "Claude (pixel grid drawn in code)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T15:25:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T15:20:00+08:00"
+          }
+        },
+        {
+          "id": "pixel-v5",
+          "status": "ACTIVE",
+          "file": "assets/characters/v5/reporter.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
@@ -1493,7 +1527,7 @@
         "formats": [
           "svg"
         ],
-        "expectedFile": "assets/characters/fan.svg"
+        "expectedFile": "assets/characters/v5/fan.svg"
       },
       "fit": "contain",
       "fallback": {
@@ -1503,9 +1537,43 @@
       "activeVersion": "pixel-v5",
       "versions": [
         {
-          "id": "pixel-v5",
+          "id": "pixel-v3",
           "status": "ACTIVE",
           "file": "assets/characters/fan.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "5bb4cd0082f1ae455d6ea18b5b66f423b82ab4a00d61089eee4850db66803466",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
+            "generator": "Claude (pixel grid drawn in code)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T15:25:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T15:20:00+08:00"
+          }
+        },
+        {
+          "id": "pixel-v5",
+          "status": "ACTIVE",
+          "file": "assets/characters/v5/fan.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
@@ -1547,7 +1615,7 @@
         "formats": [
           "svg"
         ],
-        "expectedFile": "assets/characters/streetballer.svg"
+        "expectedFile": "assets/characters/v5/streetballer.svg"
       },
       "fit": "contain",
       "fallback": {
@@ -1557,9 +1625,43 @@
       "activeVersion": "pixel-v5",
       "versions": [
         {
-          "id": "pixel-v5",
+          "id": "pixel-v3",
           "status": "ACTIVE",
           "file": "assets/characters/streetballer.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "655aa8cc4797b3316d023bd1efebaa0dcac6ef3f7998cb74647c7c1e908fdb9e",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
+            "generator": "Claude (pixel grid drawn in code)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T15:25:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T15:20:00+08:00"
+          }
+        },
+        {
+          "id": "pixel-v5",
+          "status": "ACTIVE",
+          "file": "assets/characters/v5/streetballer.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
@@ -1601,7 +1703,7 @@
         "formats": [
           "svg"
         ],
-        "expectedFile": "assets/characters/anchor.svg"
+        "expectedFile": "assets/characters/v5/anchor.svg"
       },
       "fit": "contain",
       "fallback": {
@@ -1611,9 +1713,43 @@
       "activeVersion": "pixel-v5",
       "versions": [
         {
-          "id": "pixel-v5",
+          "id": "pixel-v3",
           "status": "ACTIVE",
           "file": "assets/characters/anchor.svg",
+          "format": "svg",
+          "width": 220,
+          "height": 200,
+          "sha256": "12c3d15eab2a8cf5bcab07e44005b8e6ef28b53515d93c6ecf512c8991d89997",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "mosport-character"
+            ],
+            "containsText": false,
+            "containsLogo": false,
+            "containsPerson": true
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT original character; fictional, not based on any real person or athlete",
+            "owner": "MOSPORT",
+            "source": "Founder-approved design canvas 2026-12-01 (Mosport 角色系列 v3・運動版)",
+            "generator": "Claude (pixel grid drawn in code)",
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering (Claude)",
+            "addedAt": "2026-12-01T15:25:00+08:00",
+            "approvedBy": "Michael Mo (Founder)",
+            "approvedAt": "2026-12-01T15:20:00+08:00"
+          }
+        },
+        {
+          "id": "pixel-v5",
+          "status": "ACTIVE",
+          "file": "assets/characters/v5/anchor.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
@@ -1655,7 +1791,7 @@
         "formats": [
           "svg"
         ],
-        "expectedFile": "assets/characters/offense.svg"
+        "expectedFile": "assets/characters/v5/offense.svg"
       },
       "fit": "contain",
       "fallback": {
@@ -1667,7 +1803,7 @@
         {
           "id": "pixel-v5",
           "status": "ACTIVE",
-          "file": "assets/characters/offense.svg",
+          "file": "assets/characters/v5/offense.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
@@ -1709,7 +1845,7 @@
         "formats": [
           "svg"
         ],
-        "expectedFile": "assets/characters/defense.svg"
+        "expectedFile": "assets/characters/v5/defense.svg"
       },
       "fit": "contain",
       "fallback": {
@@ -1721,7 +1857,7 @@
         {
           "id": "pixel-v5",
           "status": "ACTIVE",
-          "file": "assets/characters/defense.svg",
+          "file": "assets/characters/v5/defense.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
@@ -1763,7 +1899,7 @@
         "formats": [
           "svg"
         ],
-        "expectedFile": "assets/characters/player.svg"
+        "expectedFile": "assets/characters/v5/player.svg"
       },
       "fit": "contain",
       "fallback": {
@@ -1775,7 +1911,7 @@
         {
           "id": "pixel-v5",
           "status": "ACTIVE",
-          "file": "assets/characters/player.svg",
+          "file": "assets/characters/v5/player.svg",
           "format": "svg",
           "width": 220,
           "height": 200,
