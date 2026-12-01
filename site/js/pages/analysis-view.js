@@ -347,7 +347,7 @@
           return '<li><a class="pa-card rv-item" href="' + c.esc(c.href('review.html', { game: id })) + '" data-review="' + c.esc(id) + '">' +
             '<span class="rv-teams">' + mark(c, g.away, 'sm') + mark(c, g.home, 'sm') + '<b>' + nick(c, g.away) + ' @ ' + nick(c, g.home) + '</b></span>' +
             (line ? '<span class="rv-final">' + c.esc(line[c.lang]) + '</span>' : '') +
-            (f.checkStatus && CHECK[f.checkStatus] ? '<span class="rv-check">' + tr(c, RECORD_BY[0], RECORD_BY[1]) + ' · ' + checkBadge(c, f.checkStatus) + '</span>' : '') +
+            (f.pick && CHECK[f.checkStatus] ? '<span class="rv-check">' + pickedLine(c, { pick: f.pick, status: f.checkStatus }) + '</span>' : '') +
             '<span class="rv-go">' + tr(c, 'Read the review', '閱讀檢討') + ' →</span></a></li>';
         }).join('') + '</ul>';
       }).join('') + '</section>';

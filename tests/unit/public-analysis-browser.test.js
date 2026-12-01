@@ -103,6 +103,15 @@ test('public analysis renders only from valid data, labelled, without percent, i
       await page.locator('#analysis-review').waitFor();
       assert.equal(await page.locator('#prediction-check').count(), 0);
 
+      // Review list: the analyst, the team picked and the result; a game without a pick shows no line.
+      for (const [lang, line] of [['en', '@RecordNerd picked the 76ers · Miss'], ['zh', '@戰績控選76人 · 未命中']]) {
+        await page.goto(base + 'review.html' + q(lang), { waitUntil: 'networkidle' });
+        await page.locator('[data-review="0022600301"]').waitFor();
+        assert.equal(await page.locator('[data-review="0022600301"] .rv-check').innerText(), line);
+        assert.equal(await page.locator('[data-review="0022600300"]').count(), 1);
+        assert.equal(await page.locator('[data-review="0022600300"] .rv-check').count(), 0);
+      }
+
       // Real 0274: the private Mosport-NBA record is named in plain text with its time, never linked.
       await page.goto(base + 'reader-v3.html' + q('en') + '&game=0022600274', { waitUntil: 'networkidle' });
       await page.locator('#research-prediction').waitFor();
