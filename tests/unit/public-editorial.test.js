@@ -169,7 +169,7 @@ test('browser: 0274 originals render escaped on the match and review pages, Engl
     assert.match(await page.locator('#desk-season-record').innerText(), /<img src=x onerror="window.__ed=1"><script>window.__ed=2<\/script>/);
     assert.equal(await page.evaluate(() => window.__ed), undefined);
     assert.equal(await page.locator('#editorial-pregame img, #editorial-pregame script').count(), 0);
-    assert.equal(await page.locator('#research-prediction').count(), 1, 'template research card kept');
+    assert.equal(await page.locator('#research-prediction').count(), 0, 'no B research card (Founder 2026-12-01)');
     await page.click('[data-act="lang"][data-lang="zh"]');
     assert.equal(await page.locator('#pregame-column h2').innerText(), '公鹿投丟的球，費城就算守住了嗎？');
     await page.goto(base + 'review.html?game=0022600274&lang=en', { waitUntil: 'networkidle' });

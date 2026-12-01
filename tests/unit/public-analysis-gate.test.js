@@ -26,9 +26,23 @@ function withDir(files, fn) {
   try { for (const [n, raw] of Object.entries(files)) fs.writeFileSync(path.join(d, n), JSON.stringify(raw)); return fn(d); }
   finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
+/* Founder 2026-12-01: what the input looks like once B's own pick, Hit/Miss check, decisive quarter, largest
+   lead and differentials are blanked. Written out here independently of the build's helper. */
+const LEGACY_SENTENCE = /^(?:researchPrediction|predictionCheck|facts\.(?:decisiveQuarter|biggestLead|differentials))(?:\.|$)/;
+function blankLegacyB(input) {
+  const r = structuredClone(input);
+  if (r.pregame) r.pregame.researchPrediction = null;
+  if (r.postgame) {
+    Object.assign(r.postgame.facts, { decisiveQuarter: null, biggestLead: null, differentials: [] });
+    r.postgame.predictionCheck = { status: 'NO_PREGAME_PREDICTION', pick: null, winner: r.postgame.facts.final.winner, baseline: null };
+    r.postgame.sentences = r.postgame.sentences.filter(x => !x.bindings.some(b => LEGACY_SENTENCE.test(b)));
+  }
+  return r;
+}
+const LEGACY_OUT = /researchPrediction"\s*:\s*\{|"decisiveQuarter"\s*:\s*\{|"biggestLead"\s*:\s*\{|"status"\s*:\s*"(?:HIT|MISS|ABSTAIN)"|"differentials"\s*:\s*\[\s*\{/;
 const gate = (files, pins = loadPregamePins()) => withDir(files, d => analysisGate(games, finals, teams, NOW, d, boxes, { pregamePins: pins, catalog }));
 
-test('rebuild: every real file is reproduced exactly from fixed code and verified records; what ships is the rebuilt object', () => {
+test('rebuild: every real file is reproduced exactly from fixed code and verified records, minus legacy B fields; what ships is the rebuilt object', () => {
   // The daily capture appends real files, so count them instead of fixing a number, and judge them at the real
   // clock the release build uses (a fixed NOW would call tonight's frozen previews 'from the future').
   const dir = path.join(__dirname, '../../site/data/analysis');
@@ -44,7 +58,8 @@ test('rebuild: every real file is reproduced exactly from fixed code and verifie
       assert.equal(shipped.postgame.generatedAt, new Date(Math.max(...shipped.postgame.sources.map(s => Date.parse(s.observedAt)))).toISOString(), rel);
       input.postgame.generatedAt = shipped.postgame.generatedAt;
     }
-    assert.equal(C.canonical(shipped), C.canonical(input), rel);
+    assert.equal(C.canonical(shipped), C.canonical(blankLegacyB(input)), rel);
+    assert.doesNotMatch(bytes.toString(), LEGACY_OUT, rel);
   }
 });
 
@@ -67,7 +82,7 @@ test('pin presence (re-review 4 #2): a committed pin with pregame nulled is with
   // A regenerated, non-matching pregame (away wins +1) is not pinned.
   const edited = fx('real-0022600274.json');
   edited.pregame.facts.away.wins += 1;
-  if (edited.pregame.researchPrediction.inputs.away) edited.pregame.researchPrediction.inputs.away.wins += 1;
+  if (edited.pregame.researchPrediction?.inputs.away) edited.pregame.researchPrediction.inputs.away.wins += 1;
   edited.pregame.sentences = T.renderPregameSentences({ ...edited.pregame, away: edited.away, home: edited.home });
   regeneratePostgame(edited);
   out = gate({ '0022600274.json': edited });
@@ -99,10 +114,12 @@ test('pregame: a live-shaped file from DATA pregameDocument publishes only with 
   const live = fx('live-pregame-evidence-before-lock-0022600301.json');
   let out = gate({ '0022600301.json': live }, { '0022600301': pinOf(live) });
   const textLines = block => block.sentences.map(({ id, en, zh }) => ({ id, en, zh }));
+  // The legacy B pick in the frozen input is dropped: no pick in the index, researchPrediction null in the file.
+  assert.ok(live.pregame.researchPrediction.pick);
   assert.deepEqual(out.index, { '0022600301': {
-    pregame: true, postgame: false, pick: live.pregame.researchPrediction.pick, pregameLines: textLines(live.pregame)
+    pregame: true, postgame: false, pregameLines: textLines(live.pregame)
   } });
-  assert.equal(C.canonical(JSON.parse(out.files.get('data/analysis/0022600301.json'))), C.canonical(live));
+  assert.equal(C.canonical(JSON.parse(out.files.get('data/analysis/0022600301.json'))), C.canonical(blankLegacyB(live)));
   assert.equal(gate({ '0022600301.json': live }, {}).withheld['0022600301.json'], 'PREGAME_NOT_PINNED');
   // Pinned with an extra field: the whitelist drops it, so the rebuild differs and the file is withheld.
   const extra = fx('live-pregame-evidence-before-lock-0022600301.json'); extra.pregame.facts.away.note = PROSE;
@@ -116,9 +133,34 @@ test('pregame: a live-shaped file from DATA pregameDocument publishes only with 
   // A synthetic full fixture with its own pin rebuilds too (pregame + postgame from the verified box).
   const full = fx('full-0022600301.json');
   assert.deepEqual(gate({ '0022600301.json': full }, { '0022600301': pinOf(full) }).index, { '0022600301': {
-    pregame: true, postgame: true, pick: full.pregame.researchPrediction.pick, checkStatus: 'MISS',
-    pregameLines: textLines(full.pregame), postgameLines: textLines(full.postgame)
+    pregame: true, postgame: true, pregameLines: textLines(full.pregame), postgameLines: textLines(blankLegacyB(full).postgame)
   } });
+  assert.deepEqual(textLines(blankLegacyB(full).postgame).map(l => l.id), ['final']);
+});
+
+/* Founder 2026-12-01: B's legacy pick, check, quarter, lead and differentials are not published at all, so editing
+   them in an input changes nothing that ships: the artifact is byte-identical to the clean input's, and the
+   edited values never appear. (Before, these edits withheld the file; now the fields are simply not carried.) */
+test('legacy B fields: edits to them never reach the artifact; the shipped file equals the clean one', () => {
+  const clean = gate({ '0022600301.json': fx('real-0022600301.json') }).files.get('data/analysis/0022600301.json').toString();
+  assert.doesNotMatch(clean, LEGACY_OUT);
+  for (const [name, mutate] of [
+    ['sentence ID swap among B lines', r => { const s = r.postgame.sentences; const a = s[3].id; s[3].id = s[4].id; s[4].id = a; }],
+    ['biggestLead 999, sentence dropped', r => { r.postgame.facts.biggestLead.home = 999; r.postgame.sentences = r.postgame.sentences.filter(x => x.id !== 'biggest-lead'); }],
+    ['differential dropped', r => { r.postgame.facts.differentials.pop(); r.postgame.sentences.pop(); }],
+    ['decisive quarter dropped', r => { r.postgame.facts.decisiveQuarter = null; r.postgame.sentences = r.postgame.sentences.filter(x => x.id !== 'decisive-quarter'); }],
+    ['check flipped to HIT', r => { r.postgame.predictionCheck = { status: 'HIT', pick: 'HOU', winner: r.postgame.facts.final.winner, baseline: null }; }]
+  ]) {
+    const raw = fx('real-0022600301.json');
+    mutate(raw);
+    const out = gate({ '0022600301.json': raw });
+    assert.deepEqual(out.withheld, {}, name);
+    assert.equal(out.files.get('data/analysis/0022600301.json').toString(), clean, name);
+  }
+  // A B-derived line with a non-B binding is not a legacy line: it must still match the rebuild or be withheld.
+  const forged = fx('real-0022600301.json');
+  forged.postgame.sentences.push({ id: 'biggest-lead', en: 'Final: HOU 131.', zh: '終場比分：HOU 131。', bindings: ['facts.final.home'] });
+  assert.equal(gate({ '0022600301.json': forged }).withheld['0022600301.json'], 'NOT_REBUILDABLE');
 });
 
 test('switch: off ships no analysis file and a null index', () => withDir({ '0022600300.json': fx('postgame-only-0022600300.json') }, d => {
@@ -133,7 +175,9 @@ test('switch: off ships no analysis file and a null index', () => withDir({ '002
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }));
 
-/* Every Codex probe so far (reviews 7253927339, 7254652568, 7255181136; WORLD 7253886201, 7254653158, 7255181764). */
+/* Every Codex probe so far (reviews 7253927339, 7254652568, 7255181136; WORLD 7253886201, 7254653158, 7255181764).
+   The four probes that only edited B-derived postgame fields moved to the legacy-B test above: those fields are no
+   longer published, so their edits cannot reach the artifact. */
 const sw = (arr, i, j) => { const t = arr[i]; arr[i] = arr[j]; arr[j] = t; };
 const PROBES = [
   ['source label prose (en)', '0301', r => { r.postgame.sources[0].label = PROSE; }],
@@ -141,14 +185,10 @@ const PROBES = [
   ['source URL swapped to another game box', '0301', r => { r.postgame.sources[0].url = 'https://www.nba.com/game/0022600064/box-score'; }],
   ['source URL ?note= query injection', '0301', r => { r.postgame.sources[0].url += '?note=' + encodeURIComponent(PROSE); }],
   ['source URL #fragment injection', '0301', r => { r.postgame.sources[0].url += '#' + encodeURIComponent(PROSE); }],
-  ['sentence ID swap', '0301', r => { const s = r.postgame.sentences; const a = s[3].id; s[3].id = s[4].id; s[4].id = a; }],
   ['score swap in sentence', '0301', r => { r.postgame.sentences[0].en = 'Final: PHI 131, HOU 93.'; }],
   ['score swap in facts', '0301', r => { Object.assign(r.postgame.facts.final, { away: 131, home: 93, winner: 'PHI' });
     r.postgame.sentences[0] = { ...r.postgame.sentences[0], en: 'Final: PHI 131, HOU 93.', zh: '終場比分：PHI 131，HOU 93。' }; }],
   ['coach prose sentence', '0301', r => { r.postgame.sentences[0].en = 'The coach was fired.'; }],
-  ['biggestLead 999, sentence dropped', '0301', r => { r.postgame.facts.biggestLead.home = 999; r.postgame.sentences = r.postgame.sentences.filter(x => x.id !== 'biggest-lead'); }],
-  ['differential dropped', '0301', r => { r.postgame.facts.differentials.pop(); r.postgame.sentences.pop(); }],
-  ['decisive quarter dropped', '0301', r => { r.postgame.facts.decisiveQuarter = null; r.postgame.sentences = r.postgame.sentences.filter(x => x.id !== 'decisive-quarter'); }],
   ['impossible source date 2026-09-31', '0301', r => { r.postgame.sources[0].observedAt = '2026-09-31T12:00:00Z'; }],
   ['full-width ｏｄｄｓ in a sentence', '0301', r => { r.postgame.sentences[0].en += ' ｏｄｄｓ'; }],
   ['generatedAt prose', '0301', r => { r.postgame.generatedAt = PROSE; }],

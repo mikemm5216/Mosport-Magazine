@@ -31,36 +31,25 @@ const espn = (away, home, neutralSite = false) => ({
   homeRecords: home ? [{ name: 'overall', type: 'total', summary: home }] : [], neutralSite
 });
 
-test('Season Record v1 compares integer cross-products and retains only matching records', () => {
-  const official = { awayTeam: record(4, 4), homeTeam: record(3, 1), isNeutral: false };
-  const prediction = A.research(game, official, espn('4-4', '3-1'), lock, source);
-  assert.equal(prediction.pick, 'PHI');
-  assert.equal(prediction.abstainReason, null);
-  assert.deepEqual(prediction.inputs, { away: { wins: 4, losses: 4 }, home: { wins: 3, losses: 1 } });
-  assert.equal(prediction.baseline.pick, 'PHI');
-  assert.equal(A.research(game, { ...official, homeTeam: record(1, 3) }, espn('4-4', '1-3'), lock, source).pick, 'MIL');
+test('season records are facts only: kept when NBA and the single ESPN total agree, never turned into a pick', () => {
+  assert.equal(A.research, undefined, 'B no longer computes a research pick (Founder 2026-12-01)');
+  assert.deepEqual(A.seasonRecords({ awayTeam: record(4, 4), homeTeam: record(3, 1) }, espn('4-4', '3-1')),
+    { away: { wins: 4, losses: 4 }, home: { wins: 3, losses: 1 } });
+  for (const [second, away, home] of [
+    [espn(null, '1-1'), null, { wins: 1, losses: 1 }],
+    [espn('4-1', '1-1'), null, { wins: 1, losses: 1 }],
+    [espn('invalid', '1-1'), null, { wins: 1, losses: 1 }],
+    [null, null, null]
+  ]) assert.deepEqual(A.seasonRecords({ awayTeam: record(4, 4), homeTeam: record(1, 1) }, second), { away, home });
+  const twice = espn('4-4', '1-1'); twice.awayRecords.push({ name: 'overall', type: 'total', summary: '4-4' });
+  assert.equal(A.seasonRecords({ awayTeam: record(4, 4), homeTeam: record(1, 1) }, twice).away, null);
 });
 
-test('tie, missing, zero games and provider conflicts abstain with distinct reasons', () => {
-  for (const [away, home, second, reason] of [
-    [record(4, 4), record(1, 1), espn('4-4', '1-1'), 'TIE'],
-    [record(4, 4), record(1, 1), espn(null, '1-1'), 'MISSING_RECORD'],
-    [record(4, 4), record(0, 0), espn('4-4', '0-0'), 'ZERO_GAMES'],
-    [record(4, 4), record(1, 1), espn('4-1', '1-1'), 'SOURCE_CONFLICT'],
-    [record(4, 4), record(1, 1), espn('invalid', '1-1'), 'SOURCE_CONFLICT']
-  ]) {
-    const prediction = A.research(game, { awayTeam: away, homeTeam: home }, second, lock, source);
-    assert.equal(prediction.pick, null);
-    assert.equal(prediction.abstainReason, reason);
-    if (reason === 'SOURCE_CONFLICT') assert.equal(prediction.inputs.away, null);
-  }
-});
-
-test('home baseline needs explicit matching non-neutral assertions', () => {
-  for (const [nba, secondary, pick] of [
-    [false, false, 'PHI'], [true, true, null], [false, true, null],
-    [true, false, null], [undefined, false, null], [false, undefined, null]
-  ]) assert.equal(A.research(game, { isNeutral: nba }, { neutralSite: secondary }, lock, source).baseline.pick, pick);
+test('a new pregame document never carries a B research pick', () => {
+  const doc = A.pregameDocument(game, { now: '2026-11-21T17:50:00.000Z', sources: [source], facts: example.pregame.facts });
+  assert.equal(doc.pregame.researchPrediction, null);
+  assert.ok(doc.pregame.sentences.every(s => s.bindings.every(b => b.startsWith('facts.'))));
+  assert.ok(!A.validSentence(example.pregame, { id: 'x', en: 'PHI', zh: 'PHI', bindings: ['researchPrediction.pick'] }));
 });
 
 test('sentence validation rejects unresolved bindings, unbound digits, and forbidden language', () => {
@@ -94,27 +83,22 @@ test('rest uses ET schedule dates and the immediately preceding verified final',
   assert.deepEqual(A.scheduleRest(upcoming, 'MIL', schedule.slice(0, 1), finals), { restDays: 1, backToBack: true });
 });
 
-test('postgame uses the winning team’s best regulation quarter and only verified statistical pairs', () => {
+test('postgame carries only the verified final: no B quarter, lead, differentials or Hit/Miss', () => {
   const result = json('results/' + id + '.json');
   const box = {
     ...json('nba-game-boxes.json')[id],
     away: { periods: [10, 20, 25, 30, 44], biggestLead: 8, rebounds: 35, assists: 22, steals: 99, pointsInPaint: 50, fastBreakPoints: 10 },
     home: { periods: [17, 19, 32, 29, 35], biggestLead: 11, rebounds: 43, assists: 21, pointsInPaint: 28, fastBreakPoints: 15 }
   };
+  // The frozen pregame still holds a legacy B pick on disk; it is never settled.
   const frozen = { ...example, postgame: null };
+  assert.equal(frozen.pregame.researchPrediction.pick, 'PHI');
   const post = A.postgameDocument(game, frozen, result, box, example.postgame.generatedAt).postgame;
-  assert.deepEqual(post.facts.decisiveQuarter, { period: 1, away: 10, home: 17, team: 'PHI', margin: 7 });
-  assert.deepEqual(post.facts.biggestLead, { away: 8, home: 11 });
-  assert.deepEqual(post.facts.differentials.map(({ stat, diff }) => [stat, diff]), [
-    ['pointsInPaint', 22], ['rebounds', 8], ['fastBreakPoints', 5]
-  ]);
-  assert.deepEqual(post.predictionCheck, { status: 'HIT', pick: 'PHI', winner: 'PHI', baseline: { pick: 'PHI', status: 'HIT' } });
-  const losingPick = { ...frozen, pregame: { ...frozen.pregame, researchPrediction: {
-    ...frozen.pregame.researchPrediction, pick: 'MIL', baseline: { rule: 'home-court@1', pick: null }
-  } } };
-  const scored = A.postgameDocument(game, losingPick, result, box, post.generatedAt).postgame.predictionCheck;
-  assert.equal(scored.status, 'MISS');
-  assert.equal(scored.baseline.status, 'ABSTAIN');
+  assert.deepEqual(post.facts, { final: { away: result.awayScore, home: result.homeScore, winner: 'PHI' },
+    decisiveQuarter: null, biggestLead: null, differentials: [] });
+  assert.deepEqual(post.predictionCheck, { status: 'NO_PREGAME_PREDICTION', pick: null, winner: 'PHI', baseline: null });
+  assert.deepEqual(post.sentences.map(s => s.id), ['final']);
+  assert.ok(!/Quarter|Largest|Rebounds|Assists|Points|節|領先|籃板|助攻|得分：/.test(JSON.stringify(post.sentences)));
 });
 
 test('postgame append preserves the entire frozen pregame and refuses a second append', () => {
@@ -202,23 +186,24 @@ test('every verified historical box has a schema-shaped postgame document and it
   }
 });
 
-test('Addendum 2 admits both source and lock orderings and enforces the inclusive margin', () => {
+test('Addendum 2 (legacy frozen picks): chronology still admits both orderings and enforces the inclusive margin', () => {
+  // A new pregame has no pick; a previously frozen legacy pick is still checked when a postgame is appended.
   const pre = example.pregame;
-  const make = (now, lockedAt, observedAt) => {
+  const check = (now, lockedAt, observedAt) => {
     const evidence = { ...source, observedAt };
-    return A.pregameDocument(game, {
-      now, sources: [evidence], facts: pre.facts,
-      prediction: { ...pre.researchPrediction, lockedAt, evidence }
-    });
+    A.assertPregameChronology(game.tipoff, { frozenAt: now, sources: [evidence], facts: pre.facts,
+      researchPrediction: { ...pre.researchPrediction, lockedAt, evidence } });
+    return true;
   };
   const margin = '2026-11-21T17:50:00.000Z';
   const oneSecondBefore = '2026-11-21T17:49:59.000Z';
   const oneMsAfter = '2026-11-21T17:50:00.001Z';
-  assert.ok(make(margin, margin, oneSecondBefore).pregame);
-  assert.ok(make(margin, oneSecondBefore, margin).pregame);
-  assert.throws(() => make(oneMsAfter, margin, margin), /ANALYSIS_PREGAME_CHRONOLOGY/);
-  assert.throws(() => make(margin, oneMsAfter, margin), /ANALYSIS_PREGAME_CHRONOLOGY/);
-  assert.throws(() => make(margin, margin, oneMsAfter), /ANALYSIS_PREGAME_CHRONOLOGY/);
+  assert.ok(check(margin, margin, oneSecondBefore));
+  assert.ok(check(margin, oneSecondBefore, margin));
+  assert.throws(() => check(oneMsAfter, margin, margin), /ANALYSIS_PREGAME_CHRONOLOGY/);
+  assert.throws(() => check(margin, oneMsAfter, margin), /ANALYSIS_PREGAME_CHRONOLOGY/);
+  assert.throws(() => check(margin, margin, oneMsAfter), /ANALYSIS_PREGAME_CHRONOLOGY/);
+  assert.throws(() => A.pregameDocument(game, { now: oneMsAfter, sources: [source], facts: pre.facts }), /ANALYSIS_PREGAME_CHRONOLOGY/);
 });
 
 test('CI refuses a manual edit to frozen analysis and refuses replacement of its trusted pin', () => {
@@ -236,7 +221,7 @@ test('CI refuses a manual edit to frozen analysis and refuses replacement of its
   assert.deepEqual(example.pregame.researchPrediction.evidence, source);
 });
 
-test('committed analysis templates and postgame facts exactly match the pure release API', () => {
+test('committed analysis templates match the pure release API; legacy B postgame fields are left on disk unchanged', () => {
   const boxes = json('nba-game-boxes.json');
   const files = fs.readdirSync(path.join(site, 'data/analysis')).filter(file => /^\d{10}\.json$/.test(file));
   assert.ok(files.length >= 17, 'covers all launch analyses as well as later files');
@@ -249,10 +234,13 @@ test('committed analysis templates and postgame facts exactly match the pure rel
       assert.deepEqual(A.renderPregameSentences({ ...block, away, home }), sentences, file);
     }
     if (postgame) {
-      const { sentences, facts, predictionCheck, ...block } = postgame;
-      const canonical = A.postgameFacts(boxes[doc.nbaGameId], json('results/' + file), pregame);
-      assert.deepEqual(canonical, { facts, predictionCheck }, file);
-      assert.deepEqual(A.renderPostgameSentences({ ...block, ...canonical, away, home }), sentences, file);
+      // The API now yields only the official final; historical files may still hold B-derived fields,
+      // which the public build blanks and the reader never shows.
+      const { sentences, facts, ...block } = postgame;
+      const canonical = A.postgameFacts(boxes[doc.nbaGameId], json('results/' + file));
+      assert.deepEqual(canonical.facts.final, facts.final, file);
+      assert.deepEqual(canonical.predictionCheck, { status: 'NO_PREGAME_PREDICTION', pick: null, winner: facts.final.winner, baseline: null }, file);
+      assert.deepEqual(A.renderPostgameSentences({ ...block, ...canonical, away, home }), sentences.filter(s => s.id === 'final'), file);
     }
     assert.equal(JSON.stringify(doc), original, file);
   }

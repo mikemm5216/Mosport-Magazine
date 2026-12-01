@@ -33,33 +33,16 @@
 .pa-facts tbody td:first-child {text-align:left}.pa-facts tbody td:last-child {text-align:right}
 .pa-lines {margin:12px 0 0;padding-inline-start:20px;line-height:1.5}
 .pa-lines li + li {margin-top:4px}
-.pa-predict {margin-top:16px;border:2px solid #d9661a;border-inline-start-width:6px;background:color-mix(in srgb,var(--card) 92%,#f18c37)}
-.pa-predict h3 {font:700 22px/1.2 var(--f-cond);margin:6px 0 4px}
-.pa-predict p + p {margin-top:5px}
-.pa-badge {display:inline-block;font:700 calc(14px * var(--fit-up,1))/1 var(--f-cond);letter-spacing:.6px;padding:5px 8px;border-radius:3px;background:#f18c37;color:#14213f}
-.pa-baseline {border-top:1px dashed var(--rule);padding-top:6px;font-weight:650}
-.pa-reason {font-weight:650}
 .pa-kicker {font:700 calc(14px * var(--fit-up,1)) var(--f-cond);letter-spacing:.8px;text-transform:uppercase;color:var(--blue)}
 .pa-entry h2 {margin:4px 0}
 .pa-entry p + p {margin-top:8px}
 .pa-cta {display:inline-block;padding:7px 13px;border-radius:5px;font-weight:650;color:#fff;background:#275ce0;text-decoration:none}
-.pa-status {display:inline-block;font:700 calc(14px * var(--fit-up,1))/1 var(--f-cond);letter-spacing:.4px;padding:4px 7px;border-radius:3px;border:1px solid var(--rule)}
-.pa-hit {background:#1f7a3f;color:#fff;border-color:#1f7a3f}
-.pa-miss {background:#9b1c22;color:#fff;border-color:#9b1c22}
-.pa-abstain,.pa-no-pregame-prediction {background:var(--paper);color:var(--ink)}
 .pa-review {display:grid;gap:16px;max-width:860px;width:100%;margin-inline:auto;min-width:0}
 .pa-review-head h2 {font-size:34px;margin:4px 0}
-.pa-dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0 0}
-.pa-dl div {border-top:3px solid var(--blue);padding-top:6px}
-.pa-dl dt {font:700 calc(14px * var(--fit-up,1)) var(--f-cond);color:var(--ink2);text-transform:uppercase;letter-spacing:.5px}
-.pa-dl dd {margin:2px 0 0;font-weight:700}
-.pa-check {border:2px solid #d9661a;border-inline-start-width:6px}
-.pa-check p + p {margin-top:6px}
 .pa-chips {display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .pa-chip {font:700 calc(13px * var(--fit-up,1))/1 var(--f-cond);letter-spacing:.5px;padding:4px 7px;border-radius:99px;border:1px solid var(--blue);color:var(--blue)}
 .pa-chip-review {border-color:#d9661a;color:#b4520f}
 html[data-theme="dark"] .pa-chip-review {color:#ff9d4d}
-html[data-theme="dark"] .pa-predict {background:color-mix(in srgb,var(--card) 88%,#f18c37)}
 .match-primary .pa-entry {border-color:var(--blue)}
 @media(max-width:620px){
   .pa-card,.match-box{padding-inline:14px}
