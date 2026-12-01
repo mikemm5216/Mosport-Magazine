@@ -2290,5 +2290,163 @@
       "name": "Barclays Center",
       "city": "Brooklyn"
     }
+  },
+  "0022600315": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600315",
+    "receiptRef": "MAG-AUTO-0022600315-R1",
+    "officialUrl": "https://www.nba.com/game/0022600315/box-score",
+    "observedAt": "2026-12-01T03:27:59.905Z",
+    "away": {
+      "team": "LAL",
+      "periods": [
+        26,
+        28,
+        23,
+        28
+      ],
+      "fieldGoals": [
+        38,
+        89
+      ],
+      "threePointers": [
+        15,
+        41
+      ],
+      "freeThrows": [
+        14,
+        15
+      ],
+      "rebounds": 41,
+      "assists": 22,
+      "record": {
+        "wins": 16,
+        "losses": 5
+      },
+      "steals": 8,
+      "blocks": 3,
+      "turnovers": 14,
+      "pointsOffTurnovers": 21,
+      "pointsInPaint": 40,
+      "fastBreakPoints": 2,
+      "biggestLead": 8
+    },
+    "home": {
+      "team": "HOU",
+      "periods": [
+        26,
+        25,
+        27,
+        32
+      ],
+      "fieldGoals": [
+        40,
+        75
+      ],
+      "threePointers": [
+        12,
+        30
+      ],
+      "freeThrows": [
+        18,
+        23
+      ],
+      "rebounds": 35,
+      "assists": 30,
+      "record": {
+        "wins": 16,
+        "losses": 5
+      },
+      "steals": 7,
+      "blocks": 6,
+      "turnovers": 14,
+      "pointsOffTurnovers": 16,
+      "pointsInPaint": 52,
+      "fastBreakPoints": 14,
+      "biggestLead": 13
+    },
+    "arena": {
+      "name": "Toyota Center",
+      "city": "Houston"
+    }
+  },
+  "0022600317": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600317",
+    "receiptRef": "MAG-AUTO-0022600317-R1",
+    "officialUrl": "https://www.nba.com/game/0022600317/box-score",
+    "observedAt": "2026-12-01T03:28:00.500Z",
+    "away": {
+      "team": "SAS",
+      "periods": [
+        29,
+        30,
+        23,
+        43
+      ],
+      "fieldGoals": [
+        42,
+        93
+      ],
+      "threePointers": [
+        24,
+        56
+      ],
+      "freeThrows": [
+        17,
+        23
+      ],
+      "rebounds": 48,
+      "assists": 32,
+      "record": {
+        "wins": 17,
+        "losses": 5
+      },
+      "steals": 8,
+      "blocks": 8,
+      "turnovers": 11,
+      "pointsOffTurnovers": 13,
+      "pointsInPaint": 34,
+      "fastBreakPoints": 18,
+      "biggestLead": 3
+    },
+    "home": {
+      "team": "MIL",
+      "periods": [
+        43,
+        29,
+        30,
+        30
+      ],
+      "fieldGoals": [
+        50,
+        94
+      ],
+      "threePointers": [
+        20,
+        40
+      ],
+      "freeThrows": [
+        12,
+        17
+      ],
+      "rebounds": 60,
+      "assists": 38,
+      "record": {
+        "wins": 4,
+        "losses": 18
+      },
+      "steals": 7,
+      "blocks": 3,
+      "turnovers": 13,
+      "pointsOffTurnovers": 19,
+      "pointsInPaint": 52,
+      "fastBreakPoints": 15,
+      "biggestLead": 26
+    },
+    "arena": {
+      "name": "Fiserv Forum",
+      "city": "Milwaukee"
+    }
   }
 }
