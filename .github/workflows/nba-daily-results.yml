@@ -217,6 +217,7 @@ jobs:
         if: steps.gate.outputs.publish == 'true'
         run: |
           npx playwright install --with-deps chromium
+          sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
           npm test
           node scripts/build-public-release.js "$RUNNER_TEMP/dist-public" --reader-v3-home
           d="$RUNNER_TEMP/dist-public"
