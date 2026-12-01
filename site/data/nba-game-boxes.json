@@ -2448,5 +2448,84 @@
       "name": "Fiserv Forum",
       "city": "Milwaukee"
     }
+  },
+  "0022600316": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600316",
+    "receiptRef": "MAG-AUTO-0022600316-R1",
+    "officialUrl": "https://www.nba.com/game/0022600316/box-score",
+    "observedAt": "2026-12-01T04:27:45.751Z",
+    "away": {
+      "team": "BOS",
+      "periods": [
+        26,
+        33,
+        36,
+        30
+      ],
+      "fieldGoals": [
+        46,
+        84
+      ],
+      "threePointers": [
+        17,
+        36
+      ],
+      "freeThrows": [
+        16,
+        29
+      ],
+      "rebounds": 41,
+      "assists": 36,
+      "record": {
+        "wins": 13,
+        "losses": 8
+      },
+      "steals": 10,
+      "blocks": 2,
+      "turnovers": 18,
+      "pointsOffTurnovers": 38,
+      "pointsInPaint": 50,
+      "fastBreakPoints": 11,
+      "biggestLead": 32
+    },
+    "home": {
+      "team": "DAL",
+      "periods": [
+        23,
+        26,
+        22,
+        30
+      ],
+      "fieldGoals": [
+        34,
+        75
+      ],
+      "threePointers": [
+        11,
+        37
+      ],
+      "freeThrows": [
+        22,
+        25
+      ],
+      "rebounds": 34,
+      "assists": 21,
+      "record": {
+        "wins": 12,
+        "losses": 8
+      },
+      "steals": 13,
+      "blocks": 7,
+      "turnovers": 24,
+      "pointsOffTurnovers": 28,
+      "pointsInPaint": 40,
+      "fastBreakPoints": 17,
+      "biggestLead": 5
+    },
+    "arena": {
+      "name": "American Airlines Center",
+      "city": "Dallas"
+    }
   }
 }
