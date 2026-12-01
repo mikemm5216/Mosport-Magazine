@@ -53,13 +53,13 @@ test('standings are read only from a valid file with a source; anything else hid
   assert.deepEqual(Object.keys(F.readStandings(unknown, isTeam).conferences), ['West']);
 });
 
-test('STREAK WATCH lists active streaks of three or more, longest first', () => {
-  const rows = F.streakWatch(F.readStandings(standingsFixture, isTeam));
-  assert.deepEqual(rows.map(r => r.streak.type + r.streak.count + ' ' + r.team), ['L6 MIL', 'W5 ATL', 'W4 POR', 'W3 MEM']);
-  assert.deepEqual(F.streakWatch(null), []);
-  const quiet = clone(standingsFixture);
-  for (const conf of Object.values(quiet.conferences)) for (const r of conf) delete r.streak;
-  assert.deepEqual(F.streakWatch(F.readStandings(quiet, isTeam)), []);
+test('cover focus 3 is read only from A (absent today: empty); STREAK WATCH is gone', () => {
+  // Founder 2026-12-01: no STREAK WATCH feature and no B-side auto-pick for the cover.
+  assert.equal(F.streakWatch, undefined);
+  assert.deepEqual(F.focusThree(), []);
+  // Even with standings carrying long streaks, nothing is derived for the cover.
+  assert.ok(F.readStandings(standingsFixture, isTeam).conferences.East.some(r => r.streak && r.streak.count >= 3));
+  assert.deepEqual(F.focusThree(F.readStandings(standingsFixture, isTeam)), []);
 });
 
 test('records, venue and the extra stat rows appear only when the box carries them', () => {
@@ -120,7 +120,16 @@ async function cardOverflow(page) {
   });
 }
 
-test('Reader V3 side rail, cover lines, records and stat rows in a browser; daily uses the V3 nav', async () => {
+/* Cover: masthead only until A supplies focus 3. No featured game, no closest-score line, no STREAK WATCH. */
+async function assertMastheadOnlyCover(page) {
+  assert.equal(await page.locator('.cover .mast h1').innerText(), 'MOSPORT');
+  assert.match(await page.locator('.cover .issue').innerText(), /NBA GAME DAY/);
+  assert.equal(await page.locator('.cover .coach').innerText(), 'BE YOUR OWN COACH');
+  assert.equal(await page.locator('.cover .cover-inner > *').count(), 1);
+  assert.equal(await page.locator('.lead, .cover-lines, .cl-streak, .cover a[href*="game="], #side-streaks').count(), 0);
+  assert.doesNotMatch(await page.locator('body').innerText(), /STREAK WATCH|Streak watch|連勝觀察|Featured matchup|本期焦點|straight (?:wins|losses)/);
+}
+test('Reader V3 side rail, masthead-only cover, records and stat rows in a browser; daily uses the V3 nav', async () => {
   const { chromium } = require('playwright');
   const http = require('node:http');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-v3-side-'));
@@ -152,14 +161,13 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       await page.clock.setFixedTime(CLOCK);
       const day = DAY('2026-11-28') + '&theme=' + theme;
 
-      // Missing standings (404): team numbers only, no STREAK WATCH, no standings, no streak cover line.
+      // Missing standings (404): team numbers only, no standings, masthead-only cover.
       await page.route('**/data/nba-standings.json', r => r.fulfill({ status: 404, body: '' }));
       await open(page, plainBase + day);
       const finals = await page.locator('.cards .card.is-final').count();
       assert.ok(finals >= 3, 'the 2026-11-28 board has finals');
       assert.deepEqual(await page.locator('.side-block h2').allTextContents(), ["Today's team numbers"]);
-      assert.equal(await page.locator('.cl-streak').count(), 0);
-      assert.equal(await page.locator('.cover-lines li').count(), Math.min(3, finals - 1)); // finals other than the featured game
+      await assertMastheadOnlyCover(page);
       // A record appears exactly where the official box carries one.
       for (const card of await page.locator('.cards .card.is-final').all()) {
         const id = await card.getAttribute('data-game');
@@ -177,7 +185,7 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       await page.route('**/data/nba-standings.json', r => r.fulfill({ status: 404, body: '' }));
       await open(page, plainBase + DAY('2026-12-20') + '&theme=' + theme);
       assert.equal(await page.locator('aside.side').count(), 0);
-      assert.equal(await page.locator('.cover-lines').count(), 0);
+      await assertMastheadOnlyCover(page);
       await page.unroute('**/data/nba-standings.json');
 
       // Whatever standings this build really ships (none standalone, DATA's file when merged).
@@ -186,25 +194,22 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
         await page.locator('#side-standings').waitFor();
         const rows = Object.values(realStandings.conferences).reduce((n, conf) => n + Math.min(6, conf.length), 0);
         assert.equal(await page.locator('.standings tbody tr').count(), rows);
-        assert.equal(await page.locator('#side-streaks').count(), F.streakWatch(realStandings).length ? 1 : 0);
-        assert.equal(await page.locator('.cl-streak').count(), F.streakWatch(realStandings).length ? 1 : 0);
+        assert.deepEqual(await page.locator('.side-block h2').allTextContents(), ["Today's team numbers", 'Standings']);
+        await assertMastheadOnlyCover(page);
       } else {
         assert.deepEqual(await page.locator('.side-block h2').allTextContents(), ["Today's team numbers"]);
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-      // Fixture build: all three blocks, records, venue, 12 stat rows.
+      // Fixture build (standings with W/L streaks): team numbers and standings only, records, venue, 12 stat rows.
       await open(page, fxBase + day);
-      await page.waitForFunction(() => document.querySelectorAll('.side-block').length === 3);
-      assert.deepEqual(await page.locator('.side-block h2').allTextContents(), ["Today's team numbers", 'STREAK WATCH', 'Standings']);
+      await page.locator('#side-standings').waitFor();
+      assert.deepEqual(await page.locator('.side-block h2').allTextContents(), ["Today's team numbers", 'Standings']);
       assert.equal(await page.locator('.standings').count(), 2);
       assert.equal(await page.locator('.standings tbody tr').count(), 12);
-      assert.deepEqual(await page.locator('#side-streaks ~ ul b').allTextContents(), ['L6', 'W5', 'W4', 'W3']);
-      assert.equal(await page.locator('.cover-lines li').count(), 3);
-      assert.equal(await page.locator('.cl-streak .cl-head').innerText(), 'Bucks: 6 straight losses');
+      await assertMastheadOnlyCover(page);
       assert.equal(await page.locator('.cards [data-game="0022600064"] .rec').count(), 2);
       assert.match(await page.locator('.cards [data-game="0022600064"] .card-meta').innerText(), /Madison Square Garden/);
-      assert.match(await page.locator('.lead .duo').innerText(), /11-7 · Away/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.goto(fxBase + 'reader-v3.html?lang=en&schedule=0022600064&game=0022600064&theme=' + theme);
       await page.locator('.match-box').waitFor();
@@ -213,6 +218,7 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       // Fewer turnovers is the emphasised side.
       assert.equal(await page.locator('.match-box tbody tr', { has: page.getByRole('rowheader', { name: 'Turnovers', exact: true }) }).locator('td.val.ahead').innerText(), '10');
       assert.match(await page.locator('.match-meta span').innerText(), /^Madison Square Garden, New York · /);
+      assert.match(await page.locator('.match-hero .duo').innerText(), /11-7 · Away/);
       assert.equal(await page.locator('.nav nav a[aria-current="page"]').innerText(), 'Schedule');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       // A game without the extra fields renders exactly the rows its box carries.
@@ -239,7 +245,7 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       await ctx.close();
     }
 
-    // Standings arriving late replace only the rail and cover lines; focus stays put.
+    // Standings arriving late replace only the rail; focus stays put and the cover stays masthead-only.
     {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const page = await ctx.newPage();
@@ -256,13 +262,12 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       assert.equal(marker, 'Schedule');
       release();
       await page.locator('#side-standings').waitFor();
-      await page.locator('.cl-streak').waitFor();
       assert.equal(await page.evaluate(() => document.activeElement?.dataset.probe), '1');
+      await assertMastheadOnlyCover(page);
       await ctx.close();
     }
 
-    // A focused cover link that late standings push out of the cover list hands
-    // focus to the same game's board card, never to BODY.
+    // A focused board card keeps focus when late standings fill the rail (there are no cover links to displace).
     {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const page = await ctx.newPage();
@@ -273,25 +278,14 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       await page.goto(plainBase + DAY('2026-11-28'));
       await page.locator('.cards .card.is-final').first().waitFor();
       await page.waitForLoadState('networkidle').catch(() => {});
-      // With four or more finals (DATA's #57 boxes) the list is full and the third
-      // link is displaced; the standalone tree has three finals, so its last
-      // link stays in the list and must simply keep focus.
-      const links = page.locator('.cover-lines li a');
-      const full = (await links.count()) === 3;
-      const target = full ? links.nth(2) : links.last();
-      const href = await target.getAttribute('href');
-      await target.focus();
+      const toggle = page.locator('.cards .card.is-final .card-toggle').first();
+      const game = await toggle.evaluate(el => el.closest('.card').dataset.game);
+      await toggle.focus();
       release();
-      await page.locator('.cl-streak').waitFor();
-      const active = await page.evaluate(() => ({ tag: document.activeElement.tagName, href: document.activeElement.getAttribute('href'),
-        game: document.activeElement.closest('.card')?.dataset.game || null }));
-      assert.notEqual(active.tag, 'BODY');
-      if (full) {
-        assert.equal(await page.locator('.cover-lines a[href="' + href + '"]').count(), 0);
-        assert.deepEqual(active, { tag: 'BUTTON', href: null, game: new URL(href, page.url()).searchParams.get('game') });
-      } else {
-        assert.deepEqual(active, { tag: 'A', href, game: null });
-      }
+      await page.locator('#side-standings').waitFor();
+      assert.deepEqual(await page.evaluate(() => ({ tag: document.activeElement.tagName, game: document.activeElement.closest('.card')?.dataset.game })),
+        { tag: 'BUTTON', game });
+      await assertMastheadOnlyCover(page);
       await ctx.close();
     }
 

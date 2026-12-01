@@ -180,7 +180,7 @@ function captureAnalysis(card, g, page, feeds, catalog, finals, now) {
   if (secondary) sources.push(A.source('ESPN scoreboard', espn));
   if (standings?.analysisFacts) for (const entry of standings.data.sources)
     sources.push(A.source('Official standings cross-check', entry));
-  const prediction = A.research(card, g, secondary, now, nba);
+  const records = A.seasonRecords(g, secondary);
   const facts = {};
   for (const side of ['away', 'home']) {
     const rest = A.scheduleRest(card, card[side], catalog.games, finals);
@@ -198,7 +198,7 @@ function captureAnalysis(card, g, page, feeds, catalog, finals, now) {
       }
     }
     facts[side] = {
-      ...(prediction.inputs[side] || {}),
+      ...(records[side] || {}),
       ...standings?.analysisFacts?.[card[side]],
       ...(includeRest ? rest : {})
     };
@@ -206,7 +206,7 @@ function captureAnalysis(card, g, page, feeds, catalog, finals, now) {
   const { arenaName, arenaCity } = g.arena || {};
   if (A.publicText(arenaName) && A.publicText(arenaCity))
     facts.venue = { name: arenaName, city: arenaCity };
-  return A.pregameDocument(card, { now, sources, facts, prediction });
+  return A.pregameDocument(card, { now, sources, facts });
 }
 
 async function pregame(day, { fetchImpl, now = () => new Date().toISOString(), teams = teamCodes(), pendingSchedules = new Set(), analysis = false } = {}) {

@@ -15,34 +15,19 @@ function parseRecord(summary) {
   return parts ? record(Number(parts[1]), Number(parts[2])) : null;
 }
 
-// NBA #177, docs/operations/NBA-RESEARCH-PICK.md:5 and
-// src/serving/researchForecast.ts:67-102, 409-417. Compare integer cross-products.
-function research(game, nba, espn, lockedAt, evidence) {
+// Season records, cross-checked: a side's record is kept only when the NBA game page and the single
+// ESPN overall total agree. These are facts, not a pick: Magazine (B) no longer computes or emits a
+// research pick or a home-court baseline (Founder 2026-12-01). Picks come only from Mosport-NBA (A).
+function seasonRecords(nba, espn) {
   const inputs = {};
-  let conflict = false;
   for (const side of SIDES) {
     const team = nba[side + 'Team'];
     const official = record(team?.teamWins, team?.teamLosses);
     const totals = espn?.[side + 'Records']?.filter(r => r.name === 'overall' && r.type === 'total') || [];
     const secondary = parseRecord(totals[0]?.summary);
-    const agrees = official && secondary && isDeepStrictEqual(official, secondary);
-    conflict ||= totals.length > 1 || !!(official && totals[0]?.summary && !agrees);
-    inputs[side] = agrees && totals.length === 1 ? official : null;
+    inputs[side] = official && secondary && isDeepStrictEqual(official, secondary) && totals.length === 1 ? official : null;
   }
-  const { away, home } = inputs;
-  const aGames = away && away.wins + away.losses;
-  const hGames = home && home.wins + home.losses;
-  const delta = away && home ? away.wins * hGames - home.wins * aGames : 0;
-  const abstainReason = conflict ? 'SOURCE_CONFLICT' : !away || !home ? 'MISSING_RECORD' :
-    !aGames || !hGames ? 'ZERO_GAMES' : delta === 0 ? 'TIE' : null;
-  return {
-    label: { en: 'Research prediction', zh: '研究預測' }, rule: 'season-record@1',
-    pick: abstainReason ? null : delta > 0 ? game.away : game.home, abstainReason, inputs,
-    // NBA also checks its captured NBA.G.HOME_COURT feature (researchForecast.ts:413-416).
-    // Magazine's venue baseline uses only the two providers' explicit venue assertions.
-    baseline: { rule: 'home-court@1', pick: nba.isNeutral === false && espn?.neutralSite === false ? game.home : null },
-    lockedAt, evidence
-  };
+  return inputs;
 }
 
 const forbidden = /\b(?:probabilit(?:y|ies)|odds|chances?|percent(?:age)?s?|per[\s-]+cent|pct|likelihood|probable|underdogs?|projected|projections?|certainty|certain|assured|predict(?:ed|ing)\s+to\s+win|expected\s+to\s+win|crush(?:ed|es|ing)?|elite|confidence|confident|dominant|dominat(?:e|es|ed|ing)|struggl(?:e|es|ed|ing)|favou?rites?|favou?red|guaranteed?|likely|unlikely|lock of the|outclass(?:ed|es)?|overwhelm(?:ed|ing)?|bets?|betting)\b|[%‰‱]|看好|被看好|預期獲勝|有望獲勝|可能|機率|概率|勝率|賠率|勝算|百分[比之]|信心|碾壓|壓倒|掙扎|低迷|必勝|穩贏/i;
@@ -53,7 +38,7 @@ function validSentence(block, sentence) {
   if (!/^[a-z0-9-]{1,40}$/.test(sentence?.id) || !Array.isArray(sentence.bindings) ||
       !sentence.bindings.length || sentence.bindings.length > 12) return false;
   const values = sentence.bindings.map(binding => {
-    if (typeof binding !== 'string' || !/^(?:facts|researchPrediction|predictionCheck)\.(?:\w+\.)*\w+$/.test(binding)) return undefined;
+    if (typeof binding !== 'string' || !/^facts\.(?:\w+\.)*\w+$/.test(binding)) return undefined;
     return binding.split('.').reduce((node, key) => node != null && Object.hasOwn(node, key) ? node[key] : undefined, block);
   });
   if (!values.every(value => (typeof value === 'number' && Number.isFinite(value)) ||
@@ -129,9 +114,10 @@ function renderPregameSentences(pregame) {
   return sentences;
 }
 
-function pregameDocument(game, { now, sources, facts, prediction }) {
+// researchPrediction stays in the public-analysis@1 shape as null: B never fills it.
+function pregameDocument(game, { now, sources, facts }) {
   const document = envelope(game);
-  const block = { frozenAt: now, sources, facts, researchPrediction: prediction };
+  const block = { frozenAt: now, sources, facts, researchPrediction: null };
   assertPregameChronology(game.tipoff, block);
   document.pregame = { ...block, sentences: renderPregameSentences({ ...block, away: game.away, home: game.home }) };
   return document;
@@ -152,67 +138,23 @@ function scheduleRest(game, team, schedule, verified) {
   return { restDays: days, backToBack: days === 1 };
 }
 
-const STATS = {
-  rebounds: ['rebounds', '籃板'], assists: ['assists', '助攻'], steals: ['steals', '抄截'],
-  blocks: ['blocks', '阻攻'], turnovers: ['turnovers', '失誤'],
-  pointsOffTurnovers: ['points off turnovers', '利用失誤得分'],
-  pointsInPaint: ['points in the paint', '禁區得分'], fastBreakPoints: ['fast-break points', '快攻得分']
-};
-
-// NBA #179, src/serving/researchForecast.ts:582-583, 586ff: settle the
-// frozen pick and baseline independently against the verified same-game winner.
-const settle = (pick, winner) => pick === null ? 'ABSTAIN' : pick === winner ? 'HIT' : 'MISS';
-
-function postgameFacts(box, result, pregame) {
-  const winnerSide = result.awayScore > result.homeScore ? 'away' : 'home';
-  const winner = result[winnerSide];
-  let decisiveQuarter = null;
-  for (let i = 0; i < 4; i++) {
-    const away = box.away.periods[i], home = box.home.periods[i];
-    const margin = winnerSide === 'away' ? away - home : home - away;
-    if (margin > (decisiveQuarter?.margin ?? 0))
-      decisiveQuarter = { period: i + 1, away, home, team: winner, margin };
-  }
-  const biggestLead = SIDES.every(side => count(box[side].biggestLead)) ?
-    { away: box.away.biggestLead, home: box.home.biggestLead } : null;
-  const differentials = Object.keys(STATS).flatMap(stat => {
-    const away = box.away[stat], home = box.home[stat];
-    if (!count(away) || !count(home) || away === home) return [];
-    return [{ stat, away, home, leader: away > home ? result.away : result.home, diff: Math.abs(away - home) }];
-  }).sort((a, b) => b.diff - a.diff).slice(0, 3);
-  const prediction = pregame?.researchPrediction;
-  const baselinePick = prediction?.baseline.pick ?? null;
+// Postgame facts: only the verified official final. Magazine (B) no longer derives a decisive quarter,
+// a largest lead or team-stat differentials, and never settles a pick (Founder 2026-12-01); those
+// public-analysis@1 fields stay in the shape as null / [] / NO_PREGAME_PREDICTION until A supplies them.
+function postgameFacts(box, result) {
+  const winner = result.awayScore > result.homeScore ? result.away : result.home;
   return {
-    facts: { final: { away: result.awayScore, home: result.homeScore, winner }, decisiveQuarter, biggestLead, differentials },
-    predictionCheck: prediction ? { status: settle(prediction.pick, winner), pick: prediction.pick, winner,
-      baseline: { pick: baselinePick, status: settle(baselinePick, winner) } } :
-      { status: 'NO_PREGAME_PREDICTION', pick: null, winner, baseline: null }
+    facts: { final: { away: result.awayScore, home: result.homeScore, winner }, decisiveQuarter: null, biggestLead: null, differentials: [] },
+    predictionCheck: { status: 'NO_PREGAME_PREDICTION', pick: null, winner, baseline: null }
   };
 }
 
 function renderPostgameSentences(postgame) {
-  const { final, decisiveQuarter, biggestLead, differentials } = postgame.facts;
+  const { final } = postgame.facts;
   const game = { away: postgame.away, home: postgame.home };
   const sentences = [];
   appendSentence(postgame, sentences, 'final', `Final: ${game.away} ${final.away}, ${game.home} ${final.home}.`,
     `終場比分：${game.away} ${final.away}，${game.home} ${final.home}。`, ['facts.final.away', 'facts.final.home']);
-  if (decisiveQuarter) {
-    const { period, away, home } = decisiveQuarter;
-    appendSentence(postgame, sentences, 'decisive-quarter', `Quarter ${period}: ${game.away} ${away}, ${game.home} ${home}.`,
-      `第 ${period} 節：${game.away} ${away}，${game.home} ${home}。`,
-      ['facts.decisiveQuarter.period', 'facts.decisiveQuarter.away', 'facts.decisiveQuarter.home']);
-  }
-  if (biggestLead) appendSentence(postgame, sentences, 'biggest-lead',
-    `Largest leads: ${game.away} ${biggestLead.away}, ${game.home} ${biggestLead.home}.`,
-    `最大領先：${game.away} ${biggestLead.away}，${game.home} ${biggestLead.home}。`,
-    ['facts.biggestLead.away', 'facts.biggestLead.home']);
-  differentials.forEach(({ stat, away, home }, i) => {
-    const [en, zh] = STATS[stat];
-    // English sentences start with a capital (MEDIA, at the controller's request); the stat names stay lowercase mid-sentence elsewhere.
-    appendSentence(postgame, sentences, stat.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), `${en[0].toUpperCase() + en.slice(1)}: ${game.away} ${away}, ${game.home} ${home}.`,
-      `${zh}：${game.away} ${away}，${game.home} ${home}。`,
-      [`facts.differentials.${i}.away`, `facts.differentials.${i}.home`]);
-  });
   return sentences;
 }
 
@@ -229,10 +171,27 @@ function postgameDocument(game, previous, result, box, now) {
   if (result.confirmations.espn.url) sources.push(source('ESPN scoreboard', result.confirmations.espn));
   const block = {
     generatedAt: now, receiptRef: result.receiptRef, sources,
-    ...postgameFacts(box, result, document.pregame)
+    ...postgameFacts(box, result)
   };
   document.postgame = { ...block, sentences: renderPostgameSentences({ ...block, away: game.away, home: game.home }) };
   return document;
+}
+
+/* Founder 2026-12-01: older files keep B's research pick, its Hit/Miss check, the decisive quarter, largest
+   lead and differentials on disk unchanged. A copy with those fields blanked exactly as this module now emits
+   them lets a reader compare an old file to a fresh rebuild; nothing is recomputed or carried over. */
+const LEGACY_B_BINDING = /^(?:researchPrediction|predictionCheck|facts\.(?:decisiveQuarter|biggestLead|differentials))(?:\.|$)/;
+function blankLegacyB(doc) {
+  const out = structuredClone(doc);
+  if (out?.pregame && typeof out.pregame === 'object') out.pregame.researchPrediction = null;
+  const post = out?.postgame;
+  if (post && typeof post === 'object') {
+    if (post.facts && typeof post.facts === 'object') Object.assign(post.facts, { decisiveQuarter: null, biggestLead: null, differentials: [] });
+    post.predictionCheck = { status: 'NO_PREGAME_PREDICTION', pick: null, winner: post.facts?.final?.winner ?? null, baseline: null };
+    if (Array.isArray(post.sentences)) post.sentences = post.sentences.filter(x => !(x && Array.isArray(x.bindings) &&
+      x.bindings.some(b => typeof b === 'string' && LEGACY_B_BINDING.test(b))));
+  }
+  return out;
 }
 
 function assertAnalysisAppend(previous, next) {
@@ -241,4 +200,4 @@ function assertAnalysisAppend(previous, next) {
     throw new Error('ANALYSIS_PREGAME_CHANGED');
 }
 
-module.exports = { renderPregameSentences, renderPostgameSentences, postgameFacts, PREGAME_MARGIN_MS, assertPregameChronology, research, source, parseRecord, publicText, validSentence, pregameDocument, postgameDocument, previousScheduledGame, scheduleRest, assertAnalysisAppend };
+module.exports = { renderPregameSentences, renderPostgameSentences, postgameFacts, PREGAME_MARGIN_MS, assertPregameChronology, seasonRecords, source, parseRecord, publicText, validSentence, pregameDocument, postgameDocument, previousScheduledGame, scheduleRest, assertAnalysisAppend, blankLegacyB };

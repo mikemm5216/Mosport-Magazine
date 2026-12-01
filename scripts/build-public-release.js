@@ -12,7 +12,8 @@ const root = path.resolve(__dirname, '..');
 const sourceRoot = path.join(root, 'site');
 const GAME_ID = '0022600051';
 /* Founder L2 2026-11-29 16:28 Taipei (Magazine #50 7253143563, NBA #170 7253144076):
-   template pregame analysis, research prediction and postgame review publish automatically.
+   template pregame analysis and postgame review publish automatically. Founder 2026-12-01: the B research
+   prediction and B-derived postgame stats are no longer published (nba-analysis.js blankLegacyB).
    This is the one switch: false ships no analysis file and no analysis index. */
 const PUBLIC_ANALYSIS = true;
 const ANALYSIS_DIR = path.join(sourceRoot, 'data/analysis');
@@ -413,12 +414,12 @@ function officialGate(catalog, teams) {
    present, the frozen pregame block whose digest equals the committed pregame pin (js/data/result-pins.js
    pregamePins, DATA's pregameDigest). Everything published is re-emitted from fixed code and verified records:
    - envelope: from the released schedule (teams, tip-off) and fixed constants;
-   - pregame: re-emitted field by field from a whitelist of the pinned block (unknown fields dropped); the
-     research pick is recomputed (Season Record v1); every source is rebuilt by the fixed builder in
+   - pregame: re-emitted field by field from a whitelist of the pinned block (unknown fields dropped); a
+     legacy B research pick is dropped (researchPrediction null), never recomputed; every source is rebuilt by the fixed builder in
      js/data/public-analysis.js from its kind and the game (a recorded URL the builder would not produce
      withholds the file); sentences are re-rendered by DATA's renderPregameSentences;
-   - postgame: receipt, sources, facts and predictionCheck from the verified result, the official box and
-     DATA's postgameFacts; sentences from renderPostgameSentences; generatedAt from the verified sources;
+   - postgame: receipt, sources, the official final and a NO_PREGAME_PREDICTION check from the verified
+     result and DATA's postgameFacts (no B-derived quarter, lead or differentials); sentences from renderPostgameSentences; generatedAt from the verified sources;
    - the canonical hash of the rebuilt object must equal the input's, or the file is withheld whole.
    Codex re-review 4 BLOCK 7255780997 / WORLD re-check 3 7255783681:
    - the public manifest carries only fixed reason codes (PUBLIC_REASONS); diff paths, input keys, values
@@ -493,17 +494,8 @@ function rebuildAnalysis(raw, game, { final, box, pin, catalog, verifiedFinals }
       const facts = { away: teamFacts(P.facts && P.facts.away), home: teamFacts(P.facts && P.facts.home) };
       if (P.facts && P.facts.venue && typeof P.facts.venue.name === 'string' && typeof P.facts.venue.city === 'string')
         facts.venue = { name: P.facts.venue.name, city: P.facts.venue.city };
-      let prediction = null;
-      const R = P.researchPrediction;
-      if (R) {
-        const inputs = { away: R.inputs && R.inputs.away === null ? null : wl(R.inputs && R.inputs.away) || null,
-          home: R.inputs && R.inputs.home === null ? null : wl(R.inputs && R.inputs.home) || null };
-        const pick = R.abstainReason === 'SOURCE_CONFLICT' ? { pick: null, reason: 'SOURCE_CONFLICT' } : PA.seasonRecordPick(inputs.away, inputs.home, g);
-        prediction = { label: { en: 'Research prediction', zh: '研究預測' }, rule: 'season-record@1', pick: pick.pick, abstainReason: pick.reason, inputs,
-          baseline: { rule: 'home-court@1', pick: R.baseline && R.baseline.pick === game.home ? game.home : null },
-          lockedAt: String(R.lockedAt), evidence: src(R.evidence) };
-      }
-      const block = { frozenAt: String(P.frozenAt), sources: (Array.isArray(P.sources) ? P.sources : []).map(src), facts, researchPrediction: prediction };
+      // A legacy B research pick in the input is dropped, never recomputed or copied (Founder 2026-12-01).
+      const block = { frozenAt: String(P.frozenAt), sources: (Array.isArray(P.sources) ? P.sources : []).map(src), facts, researchPrediction: null };
       env.pregame = { ...block, sentences: T.renderPregameSentences({ ...block, away: game.away, home: game.home }) };
     }
     if (raw.postgame !== null) {
@@ -519,11 +511,13 @@ function rebuildAnalysis(raw, game, { final, box, pin, catalog, verifiedFinals }
         return fail('POSTGAME_TIME');
       const observed = new Date(Math.max(...sources.map(s => Date.parse(s.observedAt)))).toISOString();
       const block = { generatedAt: observed, receiptRef: final.receiptRef, sources,
-        ...T.postgameFacts(box, final, env.pregame) };
+        ...T.postgameFacts(box, final) };
       env.postgame = { ...block, sentences: T.renderPostgameSentences({ ...block, away: game.away, home: game.home }) };
     }
   } catch (e) { return fail(e.code || 'NOT_REBUILDABLE'); }
-  const given = JSON.parse(C.canonical(raw));
+  // Founder 2026-12-01: legacy B fields in the input (pick, Hit/Miss, quarter, lead, differentials) are blanked
+  // exactly as the rebuild emits them, never compared or copied; every other field must still match.
+  const given = T.blankLegacyB(JSON.parse(C.canonical(raw)));
   if (given.postgame && env.postgame) given.postgame.generatedAt = env.postgame.generatedAt; // replaced, never compared
   const diff = firstDifference(JSON.parse(C.canonical(env)), given);
   if (diff) return { reason: 'NOT_REBUILDABLE', detail: diff }; // detail stays in the local build log
@@ -562,15 +556,11 @@ function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { 
     if (problems.length) { withheld[name] = publicReason(problems[0].code); continue; }
     files.set('data/analysis/' + name, Buffer.from(JSON.stringify(out.doc, null, 2) + '\n'));
     const { pregame, postgame } = out.doc;
-    const prediction = pregame?.researchPrediction;
     const listLines = block => block.sentences.map(({ id, en, zh }) => ({ id, en, zh }));
     index[id] = {
       pregame: pregame !== null,
       postgame: postgame !== null,
-      ...(prediction?.pick ? { pick: prediction.pick } : {}),
-      ...(prediction?.abstainReason ? { abstained: true } : {}),
       ...(pregame?.sentences.length ? { pregameLines: listLines(pregame) } : {}),
-      ...(postgame ? { checkStatus: postgame.predictionCheck.status } : {}),
       ...(postgame?.sentences.length ? { postgameLines: listLines(postgame) } : {})
     };
   }

@@ -423,7 +423,8 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
       assert.equal(await page.locator('.board .card[data-game] .pts').count(), 6);
       assert.equal(await page.getByText(/verified/i).count(), 0);
       assert.equal(await page.locator('.board .ls.has-periods').count(), 3);
-      assert.equal(await page.locator('.lead .ls.has-periods').count(), 1);
+      // No B-picked featured game on the cover (Founder 2026-12-01): focus 3 comes only from A, absent today.
+      assert.equal(await page.locator('.lead, .cover-lines, .cover .ls').count(), 0);
       assert.equal(await page.locator('footer a').count(), 0);
       // Undetermined Cup games belong to schedule browsing, not to Today.
       assert.equal(await page.locator('[aria-labelledby="cup-pending"]').count(), 0);
