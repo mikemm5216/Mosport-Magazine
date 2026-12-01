@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600318",
+  "espnGameId": "401910067",
+  "away": "NOP",
+  "home": "SAC",
+  "awayScore": 113,
+  "homeScore": 105,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/nop-vs-sac-0022600318",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-01T09:29:25.866Z",
+      "url": "https://www.nba.com/game/0022600318/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-01T09:29:25.959Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600318-R1"
+}

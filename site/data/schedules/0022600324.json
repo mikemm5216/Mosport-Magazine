@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-02T02:00:00Z",
+  "game": {
+    "gameId": "0022600324",
+    "away": "LAC",
+    "home": "PHX",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-02T02:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600324-20261201T052817",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/lac-vs-phx-0022600324",
+    "publisher": "NBA",
+    "observedAt": "2026-12-01T05:28:17.873Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "62b9547202cce5781e52c0e5fbd68c7be9468ccb4e37c2301cf881875b633bb4",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

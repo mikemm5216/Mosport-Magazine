@@ -1,0 +1,154 @@
+{
+  "schema": "mosport-media/daily-report@1",
+  "leagueDay": "2026-11-30",
+  "slateDay": "2026-12-01",
+  "timezone": "America/New_York",
+  "generatedAt": "2026-12-01T08:45:56.362Z",
+  "skip": false,
+  "finals": [
+    {
+      "nbaGameId": "0022600312",
+      "away": "WAS",
+      "home": "CHA",
+      "awayScore": 103,
+      "homeScore": 115,
+      "tipoff": "2026-12-01T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/was-vs-cha-0022600312",
+      "receiptRef": "MAG-AUTO-0022600312-R1"
+    },
+    {
+      "nbaGameId": "0022600313",
+      "away": "DEN",
+      "home": "DET",
+      "awayScore": 99,
+      "homeScore": 112,
+      "tipoff": "2026-12-01T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/den-vs-det-0022600313",
+      "receiptRef": "MAG-AUTO-0022600313-R1"
+    },
+    {
+      "nbaGameId": "0022600314",
+      "away": "OKC",
+      "home": "BKN",
+      "awayScore": 109,
+      "homeScore": 101,
+      "tipoff": "2026-12-01T00:30:00Z",
+      "officialUrl": "https://www.nba.com/game/okc-vs-bkn-0022600314",
+      "receiptRef": "MAG-AUTO-0022600314-R1"
+    },
+    {
+      "nbaGameId": "0022600315",
+      "away": "LAL",
+      "home": "HOU",
+      "awayScore": 105,
+      "homeScore": 110,
+      "tipoff": "2026-12-01T00:30:00Z",
+      "officialUrl": "https://www.nba.com/game/lal-vs-hou-0022600315",
+      "receiptRef": "MAG-AUTO-0022600315-R1"
+    },
+    {
+      "nbaGameId": "0022600316",
+      "away": "BOS",
+      "home": "DAL",
+      "awayScore": 125,
+      "homeScore": 101,
+      "tipoff": "2026-12-01T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/bos-vs-dal-0022600316",
+      "receiptRef": "MAG-AUTO-0022600316-R1"
+    },
+    {
+      "nbaGameId": "0022600317",
+      "away": "SAS",
+      "home": "MIL",
+      "awayScore": 125,
+      "homeScore": 132,
+      "tipoff": "2026-12-01T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/sas-vs-mil-0022600317",
+      "receiptRef": "MAG-AUTO-0022600317-R1"
+    }
+  ],
+  "slate": [
+    {
+      "nbaGameId": "0022600319",
+      "away": "IND",
+      "home": "CLE",
+      "tipoff": "2026-12-02T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/ind-vs-cle-0022600319",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022600320",
+      "away": "MEM",
+      "home": "PHI",
+      "tipoff": "2026-12-02T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/mem-vs-phi-0022600320",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022600321",
+      "away": "ATL",
+      "home": "MIA",
+      "tipoff": "2026-12-02T00:30:00Z",
+      "officialUrl": "https://www.nba.com/game/atl-vs-mia-0022600321",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022600322",
+      "away": "NYK",
+      "home": "CHI",
+      "tipoff": "2026-12-02T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/nyk-vs-chi-0022600322",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022600323",
+      "away": "TOR",
+      "home": "HOU",
+      "tipoff": "2026-12-02T01:30:00Z",
+      "officialUrl": "https://www.nba.com/game/tor-vs-hou-0022600323",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022600324",
+      "away": "LAC",
+      "home": "PHX",
+      "tipoff": "2026-12-02T02:00:00Z",
+      "officialUrl": "https://www.nba.com/game/lac-vs-phx-0022600324",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022600326",
+      "away": "UTA",
+      "home": "GSW",
+      "tipoff": "2026-12-02T03:00:00Z",
+      "officialUrl": "https://www.nba.com/game/uta-vs-gsw-0022600326",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022600325",
+      "away": "MIN",
+      "home": "POR",
+      "tipoff": "2026-12-02T04:00:00Z",
+      "officialUrl": "https://www.nba.com/game/min-vs-por-0022600325",
+      "scheduleSource": "pregame"
+    }
+  ],
+  "blocked": [],
+  "copy": {
+    "threads": "MOSPORT daily report · 2026-11-30\nOfficial verified finals (Nov 30, 2026 ET): WAS 103–115 CHA; DEN 99–112 DET; OKC 109–101 BKN; LAL 105–110 HOU; BOS 125–101 DAL; SAS 125–132 MIL.\nTonight: IND@CLE 7:00 PM; MEM@PHI 7:00 PM; ATL@MIA 7:30 PM; NYK@CHI 8:00 PM; TOR@HOU 8:30 PM; LAC@PHX 9:00 PM; UTA@GSW 10:00 PM; MIN@POR 11:00 PM\nhttps://www.mosport.app/daily.html?date=2026-11-30&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-11-30",
+    "instagram": "MOSPORT daily report · 2026-11-30\nOfficial verified finals (Nov 30, 2026 ET):\n• WAS 103–115 CHA\n• DEN 99–112 DET\n• OKC 109–101 BKN\n• LAL 105–110 HOU\n• BOS 125–101 DAL\n• SAS 125–132 MIL\n\nTonight (ET):\n• IND @ CLE · 7:00 PM\n• MEM @ PHI · 7:00 PM\n• ATL @ MIA · 7:30 PM\n• NYK @ CHI · 8:00 PM\n• TOR @ HOU · 8:30 PM\n• LAC @ PHX · 9:00 PM\n• UTA @ GSW · 10:00 PM\n• MIN @ POR · 11:00 PM\n\nFacts only, from official NBA and ESPN agreement. https://www.mosport.app/daily.html?date=2026-11-30&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-11-30\n\n#NBA #MOSPORT",
+    "x": "MOSPORT daily report · 2026-11-30\n6 official verified finals (Nov 30, 2026 ET). Tonight: 8 games.\nhttps://www.mosport.app/daily.html?date=2026-11-30",
+    "threadsUrl": "https://www.mosport.app/daily.html?date=2026-11-30&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-11-30",
+    "instagramUrl": "https://www.mosport.app/daily.html?date=2026-11-30&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-11-30",
+    "xUrl": "https://www.mosport.app/daily.html?date=2026-11-30&utm_source=x&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-11-30",
+    "xPageUrl": "https://www.mosport.app/daily.html?date=2026-11-30"
+  },
+  "card": {
+    "file": "data/daily/2026-11-30-ig.jpg",
+    "sha256": "0870881bc0cf9e499149108a842f23a81abc14e3208d942a6f781e77f6146257",
+    "width": 1080,
+    "height": 1350,
+    "format": "jpeg"
+  },
+  "pagePath": "/daily.html?date=2026-11-30"
+}

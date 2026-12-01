@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-02T01:30:00Z",
+  "game": {
+    "gameId": "0022600323",
+    "away": "TOR",
+    "home": "HOU",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-02T01:30:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600323-20261201T052817",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/tor-vs-hou-0022600323",
+    "publisher": "NBA",
+    "observedAt": "2026-12-01T05:28:17.538Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "d0bdcfb844c3ee0f289ac92665c3272a06b9678bb46608d833f2b34b282ac0d1",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

@@ -586,9 +586,9 @@ const EDITORIAL_REASONS = new Set(['NO_CLOCK', 'EDITORIAL_SHAPE', 'GAME_ID', 'ED
 function editorialGate(games, now, dir, allowlistPath) {
   const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
   const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
-  const files = new Map(), digests = {}, titles = {}, withheld = {};
+  const files = new Map(), digests = {}, titles = {}, approvalDates = {}, withheld = {};
   let other = 0;
-  if (!fs.existsSync(dir)) return { files, digests, titles, withheld };
+  if (!fs.existsSync(dir)) return { files, digests, titles, approvalDates, withheld };
   const allow = JSON.parse(fs.readFileSync(allowlistPath, 'utf8'));
   if (!allow || allow.schema !== 'mosport-b/editorial-allowlist@1' || !Array.isArray(allow.entries)) throw Error('EDITORIAL_ALLOWLIST_INVALID');
   const entries = new Map();
@@ -626,10 +626,11 @@ function editorialGate(games, now, dir, allowlistPath) {
     if (C.canonical(rebuilt) !== C.canonical(raw)) { withheld[name] = 'EDITORIAL_NOT_REBUILDABLE'; continue; }
     files.set('data/editorial/' + name, Buffer.from(JSON.stringify(rebuilt, null, 2) + '\n'));
     digests[id] = { ...entry.articles };
+    approvalDates[id] = new Date(entry.approval.at).toISOString();
     const article = rebuilt.editorial.postgame?.overall || rebuilt.editorial.pregame?.main;
     if (article) titles[id] = { zh: article.zh.title, en: article.en.title };
   }
-  return { files, digests, titles, withheld };
+  return { files, digests, titles, approvalDates, withheld };
 }
 function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, editorialDir = EDITORIAL_DIR, editorialAllowlist = EDITORIAL_ALLOWLIST, log = null } = {}) {
   const destination = path.resolve(outDir);
@@ -652,7 +653,8 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   // The same switch covers the editorial originals; the index carries their digests for the browser to re-check.
   const editorial = publicAnalysis ? editorialGate(releasedGames, new Date().toISOString(), editorialDir, editorialAllowlist) : { files: new Map(), digests: {}, withheld: {} };
   for (const [id, articles] of Object.entries(editorial.digests))
-    analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), editorial: articles, editorialTitle: editorial.titles[id] };
+    analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), editorial: articles, editorialTitle: editorial.titles[id],
+      editorialApprovalAt: editorial.approvalDates[id] };
   const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output

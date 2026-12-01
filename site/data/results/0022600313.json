@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600313",
+  "espnGameId": "401910062",
+  "away": "DEN",
+  "home": "DET",
+  "awayScore": 99,
+  "homeScore": 112,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/den-vs-det-0022600313",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-01T02:55:43.251Z",
+      "url": "https://www.nba.com/game/0022600313/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-01T02:55:42.515Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600313-R1"
+}
