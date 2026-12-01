@@ -283,7 +283,8 @@
     fetch('data/research/' + id + '.json', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (raw) {
-        var view = raw && raw.nbaGameId === id && R.view(raw, f.research, { now: new Date().toISOString() });
+        // researchPreview is set only by the local preview build (A's PREVIEW_ONLY state); the public build never sets it.
+        var view = raw && raw.nbaGameId === id && R.view(raw, f.research, { now: new Date().toISOString(), preview: f.researchPreview === true });
         if (view) { rbCache[id].view = view; onDone(); }
       }, function () {});
     return null;

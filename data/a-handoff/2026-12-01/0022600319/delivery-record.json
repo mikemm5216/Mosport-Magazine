@@ -1,0 +1,28 @@
+{
+  "delivery": "Real 0319 pre-tipoff research-display",
+  "publicationEligibility": "PREVIEW_ONLY",
+  "aCommit": "3b6cc73bec21294a7334363ec7fd0a3ecfa13270",
+  "archiveCommit": "054ee2bdbc0233d1b50c0c6d45ae05cd37ad400a",
+  "projectionPath": "data/a-handoff/2026-12-01/0022600319/research-display.json",
+  "deliveryReceipt": {
+    "nbaGameId": "0022600319",
+    "initialDigest": "7695d8205c36d7a06f13f4174bc8e2e022894db55f001f809ba650e1cd946f8c",
+    "explorationDigest": "21cd29421a063270e80a128ba0ee0036cffc9bec0ad0968a2e7fa69766b83775",
+    "projectionDigest": "c7735353b4234360bb35eb4ded36a81765544f322deb63155246b98db4713eab"
+  },
+  "trigger": "MANUAL",
+  "triggerSource": "Elon operator dispatch on draft PR #199",
+  "triggerSourceUrl": "https://github.com/mikemm5216/Mosport-NBA/pull/199#issuecomment-7305367037",
+  "triggerEventAt": "2026-12-01T08:28:34Z",
+  "initialAttemptStartedAt": "2026-12-01T08:29:40.404Z",
+  "runId": "ee473376-1360-4916-9df4-0767157034ad",
+  "nbaObservedAt": "2026-12-01T08:32:08.131Z",
+  "espnObservedAt": "2026-12-01T08:29:40.473Z",
+  "lockedAt": "2026-12-01T08:32:41.867Z",
+  "filedAt": "2026-12-01T08:32:57.213Z",
+  "filingCutoffAt": "2026-12-01T23:45:00.000Z",
+  "tipoffAt": "2026-12-02T00:00:00.000Z",
+  "bCallAt": "not-run",
+  "bExit": "not-run",
+  "bReadbackCommit": "not-run"
+}

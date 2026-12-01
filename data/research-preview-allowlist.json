@@ -1,0 +1,17 @@
+{
+  "schema": "mosport-b/research-display-preview-allowlist@1",
+  "note": "LOCAL PREVIEW ONLY. Read only by build({ researchPreview: true }) / --research-preview, which refuses to run on Vercel or CI. Never the public allowlist (site/data/research-display-allowlist.json stays empty), never deployed, never merged to main without the Founder. Each pin is A's projectionDigest and aCommit copied from A's delivery record on Mosport-NBA #199; a hash beside the file is not a qualification. The file stays PREVIEW_ONLY. approval.at is the time B recorded this intake; the exact timestamp of the Founder's t127u message is not recorded here.",
+  "entries": [
+    {
+      "nbaGameId": "0022600319",
+      "date": "2026-12-01",
+      "sha256": "c7735353b4234360bb35eb4ded36a81765544f322deb63155246b98db4713eab",
+      "aCommit": "3b6cc73bec21294a7334363ec7fd0a3ecfa13270",
+      "approval": {
+        "by": "Michael Mo (Founder), t127u 「1. 同意」 — 0319 same-game A→B step, L1; local preview only",
+        "at": "2026-12-01T08:41:11Z",
+        "ref": "https://github.com/mikemm5216/Mosport-NBA/pull/199#issuecomment-7305489407"
+      }
+    }
+  ]
+}

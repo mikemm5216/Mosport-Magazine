@@ -25,8 +25,10 @@
   }
   function fixed(v, precision) { return v.toFixed(precision); }
   function recordText(c, r) { return tr(c, r.wins + '–' + r.losses, r.wins + ' 勝 ' + r.losses + ' 敗'); }
+  /* A's WIN_LOSS_RECORD rows carry { wins, losses } per side. A has published no other display unit yet; a numeric
+     unit would be printed at A's precision. */
   function valueText(c, x, side) {
-    return x.unit === 'record' ? recordText(c, x.record[side]) : fixed(x[side + 'Value'], x.displayPrecision);
+    return x.unit === 'WIN_LOSS_RECORD' ? recordText(c, x[side + 'Value']) : fixed(x[side + 'Value'], x.displayPrecision);
   }
   function nick(c, code) { return c.esc(c.teamName(code, 'nick')); }
   function logo(c, code, size) { return '<mo-team-logo code="' + c.esc(code) + '" size="' + size + '"></mo-team-logo>'; }
@@ -42,7 +44,7 @@
   /* Season record: one cell per game played, solid for a win and hollow for a loss. */
   function recordCard(c, x, g, pal) {
     return svg(c.esc(tr(c, 'Season record, one cell per game', '本季戰績，一格一場')), lanes(function (side, y) {
-      var r = x.record[side], n = r.wins + r.losses, cell = Math.max(3, Math.min(13, Math.floor(304 / Math.max(n, 1)) - 2)), out = '';
+      var r = x[side + 'Value'], n = r.wins + r.losses, cell = Math.max(3, Math.min(13, Math.floor(304 / Math.max(n, 1)) - 2)), out = '';
       for (var i = 0; i < n; i++) {
         var px = 86 + i * (cell + 2), py = y + (LANE - cell) / 2;
         out += i < r.wins ? '<rect x="' + px + '" y="' + py + '" width="' + cell + '" height="' + cell + '" fill="' + pal[side] + '"/>'
@@ -151,8 +153,10 @@
         }).join('') + '</span></div>';
     };
     var all = [].concat.apply(p.mosport ? p.mosport.sources.slice() : [], p.rows.map(function (r) { return r.sources; }));
-    return '<section class="rb" id="research-board" aria-label="' + tr(c, 'Pregame research', '賽前研究') + '">' +
+    return '<section class="rb' + (view.preview ? ' rb-is-preview' : '') + '" id="research-board" aria-label="' + tr(c, 'Pregame research', '賽前研究') + '">' +
       '<p class="rb-kicker">' + tr(c, 'Pregame research', '賽前研究') + '</p>' +
+      // A's PREVIEW_ONLY file (local preview build only) is always labelled; it is not a publication.
+      (view.preview ? '<p class="rb-preview">' + tr(c, 'Preview only · not published', '僅供預覽 · 尚未公開') + '</p>' : '') +
       '<div class="rb-standing">' + standing('away') + standing('home') + '</div>' +
       (p.mosport ? '<p class="rb-verdict">' + tr(c, 'Mosport picks the ' + nick(c, pickCode(g, p.mosport)) + '.', 'Mosport 選' + nick(c, pickCode(g, p.mosport)) + '。') + '</p>' : '') +
       (p.mosport ? rowHtml(c, p.mosport, g, pal, true) : '') +

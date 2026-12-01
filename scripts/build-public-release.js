@@ -21,6 +21,9 @@ const EDITORIAL_DIR = path.join(sourceRoot, 'data/editorial');
 const EDITORIAL_ALLOWLIST = path.join(sourceRoot, 'data/editorial-allowlist.json');
 const RESEARCH_HANDOFF_DIR = path.join(root, 'data/a-handoff');
 const RESEARCH_ALLOWLIST = path.join(sourceRoot, 'data/research-display-allowlist.json');
+/* Local preview only: A files marked PREVIEW_ONLY, pinned here from A's delivery record. Never read by the public
+   (Vercel) build, never copied into any output, and refused when the build runs on Vercel. */
+const RESEARCH_PREVIEW_ALLOWLIST = path.join(root, 'data/research-preview-allowlist.json');
 /* Every saved per-game schedule observation beyond the first release game, in id order.
    Each one still passes the same schedule, result-pin and box gates below; a new game is
    published by its reviewed data files and pin alone, without editing this script. */
@@ -649,14 +652,17 @@ function editorialGate(games, now, dir, allowlistPath) {
    whitelisted re-emit is canonically identical. The public-analysis@1 files, their pregame pins, the daily writer
    and the postgame append are not read or changed by this gate. Nothing is computed or back-filled. */
 const RESEARCH_REASONS = new Set(['NO_CLOCK', 'RESEARCH_SHAPE', 'GAME_ID', 'RESEARCH_TEAMS', 'RESEARCH_TIME', 'RESEARCH_FILED_LATE',
-  'RESEARCH_FROM_THE_FUTURE', 'RESEARCH_NOT_ELIGIBLE', 'RESEARCH_GAME_MISMATCH', 'RESEARCH_DESK', 'RESEARCH_OFFICIAL']);
-function researchGate(games, now, handoffDir, allowlistPath) {
+  'RESEARCH_FROM_THE_FUTURE', 'RESEARCH_NOT_ELIGIBLE', 'RESEARCH_PREVIEW_ONLY', 'RESEARCH_GAME_MISMATCH', 'RESEARCH_DESK']);
+/* preview: the local preview build (build({ researchPreview: true })) reads the separate preview allowlist and also
+   accepts A's PREVIEW_ONLY state; the public build never sets it, so a PREVIEW_ONLY file is withheld there. */
+function researchGate(games, now, handoffDir, allowlistPath, { preview = false } = {}) {
   const RD = require(path.join(sourceRoot, 'js/data/research-display.js'));
   const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
   const files = new Map(), digests = {}, withheld = {};
   if (!fs.existsSync(allowlistPath)) return { files, digests, withheld };
   const allow = JSON.parse(fs.readFileSync(allowlistPath, 'utf8'));
-  if (!allow || allow.schema !== 'mosport-b/research-display-allowlist@1' || !Array.isArray(allow.entries)) throw Error('RESEARCH_ALLOWLIST_INVALID');
+  const schema = preview ? 'mosport-b/research-display-preview-allowlist@1' : 'mosport-b/research-display-allowlist@1';
+  if (!allow || allow.schema !== schema || !Array.isArray(allow.entries)) throw Error('RESEARCH_ALLOWLIST_INVALID');
   const seen = new Set();
   for (const e of allow.entries) {
     if (!e || Object.keys(e).sort().join('|') !== 'aCommit|approval|date|nbaGameId|sha256' ||
@@ -676,7 +682,7 @@ function researchGate(games, now, handoffDir, allowlistPath) {
     if (C.sha256(C.canonical(raw)) !== e.sha256) { withheld[name] = 'RESEARCH_DIGEST_MISMATCH'; continue; }
     const game = games.get(id);
     if (!raw || raw.nbaGameId !== id || !game) { withheld[name] = 'GAME_MISMATCH'; continue; }
-    const problems = RD.validate(raw, { now, game: { id: game.id, away: game.away, home: game.home, tipoff: game.tipoff } });
+    const problems = RD.validate(raw, { now, preview, game: { id: game.id, away: game.away, home: game.home, tipoff: game.tipoff } });
     if (problems.length) { withheld[name] = RESEARCH_REASONS.has(problems[0].code) ? problems[0].code : 'RESEARCH_NOT_PUBLISHABLE'; continue; }
     const rebuilt = RD.rebuild(raw);
     if (C.canonical(rebuilt) !== C.canonical(raw)) { withheld[name] = 'RESEARCH_NOT_REBUILDABLE'; continue; }
@@ -685,7 +691,10 @@ function researchGate(games, now, handoffDir, allowlistPath) {
   }
   return { files, digests, withheld };
 }
-function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, editorialDir = EDITORIAL_DIR, editorialAllowlist = EDITORIAL_ALLOWLIST, researchDir = RESEARCH_HANDOFF_DIR, researchAllowlist = RESEARCH_ALLOWLIST, log = null } = {}) {
+function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, editorialDir = EDITORIAL_DIR, editorialAllowlist = EDITORIAL_ALLOWLIST, researchDir = RESEARCH_HANDOFF_DIR, researchAllowlist = RESEARCH_ALLOWLIST,
+  researchPreview = false, researchPreviewAllowlist = RESEARCH_PREVIEW_ALLOWLIST, log = null } = {}) {
+  // A PREVIEW_ONLY research file is for a local preview of this branch and must never reach a deployment.
+  if (researchPreview && (process.env.VERCEL || process.env.CI)) throw Error('RESEARCH_PREVIEW_NOT_DEPLOYABLE');
   const destination = path.resolve(outDir);
   if (destination === sourceRoot || destination === root || destination.startsWith(sourceRoot+path.sep))
     throw Error('UNSAFE_OUTPUT');
@@ -710,9 +719,11 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   for (const [id, articles] of Object.entries(editorial.digests))
     analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), editorial: articles, editorialTitle: editorial.titles[id] };
   // Same switch again for A's research display; the index carries one digest per game for the browser to re-check.
-  const research = publicAnalysis ? researchGate(releasedGames, new Date().toISOString(), researchDir, researchAllowlist) : { files: new Map(), digests: {}, withheld: {} };
+  // researchPreview swaps in the preview allowlist and marks each entry so the browser accepts PREVIEW_ONLY and labels it.
+  const research = publicAnalysis ? researchGate(releasedGames, new Date().toISOString(), researchDir,
+    researchPreview ? researchPreviewAllowlist : researchAllowlist, { preview: researchPreview }) : { files: new Map(), digests: {}, withheld: {} };
   for (const [id, digest] of Object.entries(research.digests))
-    analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), research: digest };
+    analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), research: digest, ...(researchPreview ? { researchPreview: true } : {}) };
   const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output
@@ -762,6 +773,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
       publicGameId: GAME_ID,
       resultReceipt: 'NBA-0022600051-R1',
       gameMode: 'production',
+      ...(researchPreview ? { researchPreview: 'LOCAL_PREVIEW_ONLY_NOT_FOR_DEPLOYMENT' } : {}),
       teamLogos: 'editorial-team-identification',
       teamLogoCount: teamMarkFiles.size,
       publicAnalysis: analysis.index ? { published: analysis.files.size, withheld: analysis.withheld,
@@ -778,11 +790,11 @@ if (require.main === module) {
   try {
     const { positionals, values } = parseArgs({
       allowPositionals: true,
-      options: { 'reader-v3-home': { type: 'boolean' }, 'analysis-dir': { type: 'string' } }
+      options: { 'reader-v3-home': { type: 'boolean' }, 'analysis-dir': { type: 'string' }, 'research-preview': { type: 'boolean' } }
     });
     if (positionals.length > 1) throw Error('EXPECTED_ONE_OUTPUT_DIRECTORY');
     const out = positionals[0] || path.join(root, 'dist-public');
-    const x = build(out, { readerV3Home: values['reader-v3-home'], log: line => console.error(line),
+    const x = build(out, { readerV3Home: values['reader-v3-home'], researchPreview: !!values['research-preview'], log: line => console.error(line),
       ...(values['analysis-dir'] ? { analysisDir: path.resolve(values['analysis-dir']) } : {}) });
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }

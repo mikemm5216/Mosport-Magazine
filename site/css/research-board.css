@@ -27,3 +27,5 @@
 .rb-sources {font-size:calc(14px * var(--fit-up,1));color:var(--ink2);line-height:1.4;overflow-wrap:anywhere;border-top:1px solid var(--rule);padding-top:12px}
 .rb .source {color:inherit;text-decoration:underline;text-underline-offset:2px}
 @media (min-width:760px) {.rb {padding:22px}.rb-row {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:center;column-gap:20px}.rb-row .rb-card {grid-row:1 / span 3}}
+/* PREVIEW_ONLY research (local preview build only) is always marked, like a DEMO mark. */
+.rb-preview {justify-self:start;margin-top:-8px;border:2px dashed var(--orange);color:var(--ink);font:700 max(15px,calc(14px * var(--fit-up,1)))/1 var(--f-cond);letter-spacing:.06em;padding:6px 10px;border-radius:3px}
