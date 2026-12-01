@@ -6,9 +6,9 @@
       "nbaGameId": "0022600274",
       "approval": {
         "by": "Michael Mo (Founder)",
-        "at": "2026-11-29T08:28:00Z",
-        "decision": "0274 私人稿公開當範例",
-        "ref": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563"
+        "at": "2026-12-01T16:43:00Z",
+        "decision": "改寫版核准：刪 World 判讀、鎖定改分析、寫分析者頻道名、刪博彩用語、樣本改比賽、勝率改戰績（對照表第 2 版）",
+        "ref": "https://github.com/mikemm5216/Mosport-Magazine/pull/107#issuecomment-7318377252"
       },
       "sourceRefs": {
         "pregame.main": [
@@ -41,7 +41,15 @@
         "postgame.desks.season-record": "efeba6d62557315cbdaec2458c557f578bf71b849f44c2fbb4d1e344c8f9fc72",
         "postgame.desks.turnovers": "b36699e88f3261fb1162d7044e835bddc2eee7f3864156f8c0287004828573e0",
         "postgame.desks.second-chance": "ccfb73a53e6aacdb94c4a1a30c51fd072c96f245e660bee020b9f018150632e3"
-      }
+      },
+      "previousApprovals": [
+        {
+          "by": "Michael Mo (Founder)",
+          "at": "2026-11-29T08:28:00Z",
+          "decision": "0274 私人稿公開當範例",
+          "ref": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563"
+        }
+      ]
     },
     {
       "nbaGameId": "0022600312",
@@ -128,9 +136,9 @@
       "nbaGameId": "0022600315",
       "approval": {
         "by": "Michael Mo (Founder)",
-        "at": "2026-11-30T18:08:00Z",
-        "decision": "寫好直接合併發佈！（t102u）",
-        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+        "at": "2026-12-01T16:43:00Z",
+        "decision": "改寫版核准：刪 World 判讀、鎖定改分析、寫分析者頻道名、刪博彩用語、樣本改比賽、勝率改戰績（對照表第 2 版）",
+        "ref": "https://github.com/mikemm5216/Mosport-Magazine/pull/107#issuecomment-7318377252"
       },
       "sourceRefs": {
         "pregame.main": [
@@ -153,15 +161,23 @@
         "pregame.desks.season-record": "4f9fe1b2e3374d4268ad898eabec08982b01b40748fe34c0b760408d4e58b098",
         "pregame.desks.turnovers": "5ca339fbb0d1c7968fdaa0a5311a2f0000c86b7c46398324b56879eb8c5893a3",
         "pregame.desks.second-chance": "f103b82b41c3b2a3ab50989082d66fa53bbac6ded623f763e932248ff546e412"
-      }
+      },
+      "previousApprovals": [
+        {
+          "by": "Michael Mo (Founder)",
+          "at": "2026-11-30T18:08:00Z",
+          "decision": "寫好直接合併發佈！（t102u）",
+          "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+        }
+      ]
     },
     {
       "nbaGameId": "0022600316",
       "approval": {
         "by": "Michael Mo (Founder)",
-        "at": "2026-11-30T18:08:00Z",
-        "decision": "寫好直接合併發佈！（t102u）",
-        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+        "at": "2026-12-01T16:43:00Z",
+        "decision": "改寫版核准：刪 World 判讀、鎖定改分析、寫分析者頻道名、刪博彩用語、樣本改比賽、勝率改戰績（對照表第 2 版）",
+        "ref": "https://github.com/mikemm5216/Mosport-Magazine/pull/107#issuecomment-7318377252"
       },
       "sourceRefs": {
         "pregame.main": [
@@ -184,15 +200,23 @@
         "pregame.desks.season-record": "620f3345bc5a5f9a7fc1b275cbcc54e7553313cc6625c1af637f088ce3ca7763",
         "pregame.desks.turnovers": "557cd1f947839af1fd9acfa0b1a630ba9b121add25e2a927b609bd50633c8bf9",
         "pregame.desks.second-chance": "60e12bdc399a24e5336803b58e860959e07566ef8ca9fe0d0c197206d360d69b"
-      }
+      },
+      "previousApprovals": [
+        {
+          "by": "Michael Mo (Founder)",
+          "at": "2026-11-30T18:08:00Z",
+          "decision": "寫好直接合併發佈！（t102u）",
+          "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+        }
+      ]
     },
     {
       "nbaGameId": "0022600317",
       "approval": {
         "by": "Michael Mo (Founder)",
-        "at": "2026-11-30T18:08:00Z",
-        "decision": "寫好直接合併發佈！（t102u）",
-        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+        "at": "2026-12-01T16:43:00Z",
+        "decision": "改寫版核准：刪 World 判讀、鎖定改分析、寫分析者頻道名、刪博彩用語、樣本改比賽、勝率改戰績（對照表第 2 版）",
+        "ref": "https://github.com/mikemm5216/Mosport-Magazine/pull/107#issuecomment-7318377252"
       },
       "sourceRefs": {
         "pregame.main": [
@@ -215,15 +239,23 @@
         "pregame.desks.season-record": "73ecc84f083a99379d2638d111433050b7a821632d898d07819dfcc3196f866f",
         "pregame.desks.turnovers": "7c949cfa814d85691205b70b1901e6b785d90ecaa11b2f4eae7b70c5655c997b",
         "pregame.desks.second-chance": "99da59a3ecd73f731d5787816359c8e5386a00f08d2ae22e06052b88af8e41d0"
-      }
+      },
+      "previousApprovals": [
+        {
+          "by": "Michael Mo (Founder)",
+          "at": "2026-11-30T18:08:00Z",
+          "decision": "寫好直接合併發佈！（t102u）",
+          "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+        }
+      ]
     },
     {
       "nbaGameId": "0022600318",
       "approval": {
         "by": "Michael Mo (Founder)",
-        "at": "2026-11-30T18:08:00Z",
-        "decision": "寫好直接合併發佈！（t102u）",
-        "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+        "at": "2026-12-01T16:43:00Z",
+        "decision": "改寫版核准：刪 World 判讀、鎖定改分析、寫分析者頻道名、刪博彩用語、樣本改比賽、勝率改戰績（對照表第 2 版）",
+        "ref": "https://github.com/mikemm5216/Mosport-Magazine/pull/107#issuecomment-7318377252"
       },
       "sourceRefs": {
         "pregame.main": [
@@ -246,7 +278,15 @@
         "pregame.desks.season-record": "8b99d927865b1a49a3344fde46ed8fd4ddd97c6ec9601a1646028eceea796863",
         "pregame.desks.turnovers": "0b6a9388cef0bcba24fb8ca43e924aadaafe338e1e335df449801ba55a7eba61",
         "pregame.desks.second-chance": "650e41481c441845a428e34c3d95b3ef303467a6fb09993caf13d5b589a3fd03"
-      }
+      },
+      "previousApprovals": [
+        {
+          "by": "Michael Mo (Founder)",
+          "at": "2026-11-30T18:08:00Z",
+          "decision": "寫好直接合併發佈！（t102u）",
+          "ref": "https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7288420194"
+        }
+      ]
     }
   ]
 }
