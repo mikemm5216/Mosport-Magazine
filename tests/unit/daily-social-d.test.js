@@ -1,6 +1,7 @@
 'use strict';
-/* Design D zh-TW daily social templates (scripts/daily-social-d.js, scripts/render-daily-social-d.js).
- * Fixture: the published https://www.mosport.app/data/daily/2026-11-30.json, byte-identical (sha256 pinned). */
+/* Design D zh-TW daily social templates (scripts/daily-social-d.js, scripts/render-daily-social-d.js),
+ * layout per the review spec relayed 2026-12-01. Fixture: the published
+ * https://www.mosport.app/data/daily/2026-11-30.json, byte-identical (sha256 pinned). */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -17,36 +18,59 @@ const FIXTURE_SHA = '98ea07b35bd3ed6103f9a2682186424956e27a69d7b374661262c91d840
 const bytes = fs.readFileSync(FIXTURE);
 const load = () => JSON.parse(bytes.toString('utf8'));
 const URL = 'https://www.mosport.app/daily.html?date=2026-11-30';
-const BANNED = /%|％|勝率|機率|預測|winProb|probability/i;
-const allCards = facts => D.cardPlan(facts).map(c => D.cardHtml(facts, c));
+const MARK = 'MOSPORT daily report · 2026-11-30';
+// The review spec's banned list plus CONTROL note 6. Every term must be caught by the generator's guard.
+const BANNED_TERMS = ['%', '％', '勝率', '機率', '投注', '下注', '賭', '賠率', '盤口', '讓分', '棄權', '鎖定時間', '原研究票', '重鎖',
+  '與 World 不同調', '內部研究', '預測傾向', '偏向', '預測', 'winProb', 'probability'];
+const BANNED = /%|％|勝率|機率|投注|下注|賭|賠率|盤口|讓分|棄權|鎖定|原研究票|重鎖|不同調|內部研究|預測|傾向|偏向|winProb|probability/i;
+const allCards = (facts, mode) => D.cardPlan(facts).map(c => D.cardHtml(facts, { ...c, logoMode: mode }));
+const NICK_SCORES = ['巫師 103–115 黃蜂', '金塊 99–112 活塞', '雷霆 109–101 籃網', '湖人 105–110 火箭', '塞爾提克 125–101 獨行俠', '馬刺 125–132 公鹿'];
 
 test('fixture is the verified published JSON', () => {
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), FIXTURE_SHA);
   assert.equal(load().schema, 'mosport-media/daily-report@1');
 });
 
-test('every copy carries the marker; X and Threads carry the canonical daily link', () => {
+test('X: marker, count line, at most two scores chosen by weight, canonical link, ≤280 weighted', () => {
   const copy = D.buildCopy(D.factsFrom(load()));
-  for (const k of ['x', 'threads', 'instagram']) assert.ok(copy[k].includes('MOSPORT daily report · 2026-11-30'), k);
-  assert.ok(copy.x.split('\n').includes(URL));
-  assert.equal(copy.xUrl, URL);
-  assert.ok(copy.threads.includes(URL));
-  // Instagram captions do not link (as in draft PR #84); the daily page is in the profile.
-  assert.doesNotMatch(copy.instagram, /https?:\/\//);
-  assert.match(copy.instagram, /Link in bio/);
-});
-
-test('X stays within 280 weighted, Threads within 500, Instagram within 2200', () => {
-  const copy = D.buildCopy(D.factsFrom(load()));
-  assert.ok(weightedLength(copy.x) <= 280, String(weightedLength(copy.x)));
+  const lines = copy.x.split('\n');
+  assert.equal(lines[0], MARK);
+  assert.equal(lines[1], '昨夜 6 場終場、今晚 8 場');
+  assert.deepEqual(lines.slice(2, -1), NICK_SCORES.slice(0, 2));
+  assert.equal(lines[lines.length - 1], URL);
+  assert.equal(copy.xScores, 2);
+  assert.ok(weightedLength(copy.x) <= 280);
   assert.equal(copy.counts.x.weighted, weightedLength(copy.x));
-  assert.ok(copy.threads.length <= 500 && [...copy.threads].length <= 500);
-  assert.ok(copy.instagram.length <= 2200);
-  // The 2026-11-30 X post keeps the zh-TW names next to the tricodes.
-  assert.match(copy.x, /巫師 WAS 103–115 CHA 黃蜂/);
 });
 
-test('a heavy night (15 finals, 13 next games) still fits every limit and paginates the cards', () => {
+test('X drops to one or zero scores when two would pass the weight limit', () => {
+  const facts = D.factsFrom(load());
+  const w = n => weightedLength([MARK, '昨夜 6 場終場、今晚 8 場', ...NICK_SCORES.slice(0, n), URL].join('\n'));
+  assert.equal(D.xText(facts, w(2)).split('\n').length, 5);
+  assert.equal(D.xText(facts, w(2) - 1).split('\n').length, 4);
+  assert.equal(D.xText(facts, w(1) - 1).split('\n').length, 3);
+  assert.throws(() => D.xText(facts, w(0) - 1), /X_TOO_LONG/);
+  for (const n of [2, 1, 0]) assert.ok(w(n) <= 280);
+});
+
+test('Threads: marker, one score line per final, ONE slate line, link, ≤500 chars', () => {
+  const copy = D.buildCopy(D.factsFrom(load()));
+  const lines = copy.threads.split('\n');
+  assert.equal(lines[0], MARK);
+  assert.deepEqual(lines.slice(1, 7), NICK_SCORES);
+  assert.equal(lines.length, 9);
+  assert.match(lines[7], /^今晚（美東 12\/1）8 場，台灣時間 12\/2 08:00 起/);
+  assert.match(lines[8], /^https:\/\/www\.mosport\.app\/daily\.html\?date=2026-11-30(&|$)/);
+  assert.ok(copy.threads.length <= 500 && [...copy.threads].length <= 500);
+});
+
+test('IG caption: marker, one score line per final, link, #NBA #MOSPORT', () => {
+  const copy = D.buildCopy(D.factsFrom(load()));
+  assert.equal(copy.instagram, [MARK, ...NICK_SCORES, URL, '#NBA #MOSPORT'].join('\n'));
+  assert.ok(copy.instagram.length <= 2200);
+});
+
+test('a heavy night (15 finals, 13 next games) still fits every limit; results paginate 3–4 per page', () => {
   const r = load();
   const codes = ['ATL', 'BOS', 'BKN', 'CHA', 'CHI', 'CLE', 'DAL', 'DEN', 'DET', 'GSW', 'HOU', 'IND', 'LAC', 'LAL', 'MEM', 'MIA', 'MIL', 'MIN', 'NOP', 'NYK', 'OKC', 'ORL', 'PHI', 'PHX', 'POR', 'SAC', 'SAS', 'TOR', 'UTA', 'WAS'];
   r.finals = Array.from({ length: 15 }, (_, i) => ({ nbaGameId: '0022600' + (900 + i), away: codes[2 * i], home: codes[2 * i + 1], awayScore: 99 + i, homeScore: 120 - i, tipoff: '2026-12-01T00:00:00Z' }));
@@ -55,47 +79,75 @@ test('a heavy night (15 finals, 13 next games) still fits every limit and pagina
   const copy = D.buildCopy(facts);
   assert.ok(weightedLength(copy.x) <= 280);
   assert.ok(copy.threads.length <= 500);
-  for (const k of ['x', 'threads', 'instagram']) assert.ok(copy[k].includes('MOSPORT daily report · 2026-11-30'), k);
+  for (const k of ['x', 'threads', 'instagram']) assert.ok(copy[k].includes(MARK), k);
   const plan = D.cardPlan(facts);
-  assert.deepEqual(plan.map(c => c.id), ['ig-card-01', 'ig-card-02', 'ig-card-03', 'ig-card-04', 'ig-card-05', 'square-card-01', 'square-card-02']);
-  assert.equal(plan.filter(c => c.kind === 'finals' && c.format === 'portrait').reduce((n, c) => n + c.items.length, 0), 15);
-  assert.equal(plan.filter(c => c.kind === 'slate').reduce((n, c) => n + c.items.length, 0), 13);
+  assert.deepEqual(plan.map(c => c.kind), ['cover', 'results', 'results', 'results', 'results', 'slate', 'slate', 'closing']);
+  assert.deepEqual(plan.filter(c => c.kind === 'results').map(c => c.items.length), [4, 4, 4, 3]);
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
+    const sizes = D.resultPages(r.finals.slice(0, n)).map(p => p.length);
+    assert.equal(sizes.reduce((a, b) => a + b, 0), n);
+    assert.ok(sizes.every(s => s <= 4), n + ':' + sizes);
+    if (n >= 3 && n !== 5) assert.ok(sizes.every(s => s >= 3), n + ':' + sizes);
+  }
 });
 
-test('no percent, probability or prediction wording in any copy or card text', () => {
+test('carousel for 2026-11-30: cover, results ×2 (3+3), slate, closing; X/Threads attach the first results page', () => {
+  const plan = D.cardPlan(D.factsFrom(load()));
+  assert.deepEqual(plan.map(c => c.id), ['ig-card-01-cover', 'ig-card-02-results', 'ig-card-03-results', 'ig-card-04-slate', 'ig-card-05-closing']);
+  assert.deepEqual(plan.filter(c => c.kind === 'results').map(c => c.items.length), [3, 3]);
+  assert.equal(D.attachmentFor(plan), 'ig-card-02-results');
+});
+
+test('research page 4 is OFF: never planned by default and refused when asked (待 Founder 確認)', () => {
+  assert.equal(D.RESEARCH_PAGE_ENABLED, false);
+  const facts = D.factsFrom(load());
+  assert.ok(!D.cardPlan(facts).some(c => /research/.test(c.kind)));
+  assert.throws(() => D.cardPlan(facts, { researchPage: true }), /RESEARCH_PAGE_NOT_APPROVED/);
+  const src = fs.readFileSync(path.join(__dirname, '../../scripts/daily-social-d.js'), 'utf8') +
+    fs.readFileSync(path.join(__dirname, '../../scripts/render-daily-social-d.js'), 'utf8');
+  assert.doesNotMatch(src, /require\([^)]*research-display/);
+});
+
+test('banned wording: the guard catches every listed term; no copy or card text contains any', () => {
+  for (const w of BANNED_TERMS) assert.ok(D.forbiddenHits('x ' + w + ' y').length, w);
   const facts = D.factsFrom(load());
   const copy = D.buildCopy(facts);
   for (const k of ['x', 'threads', 'instagram']) assert.doesNotMatch(copy[k], BANNED, k);
-  for (const doc of allCards(facts)) {
+  for (const doc of allCards(facts, 'prototype')) {
     const text = D.cardText(doc);
     assert.doesNotMatch(text, BANNED);
     assert.deepEqual(D.forbiddenHits(text), []);
   }
-  // The guard itself catches each banned term.
-  for (const w of ['60%', '６０％', '勝率', '機率', '預測', 'winProb', 'probability']) assert.ok(D.forbiddenHits('x ' + w).length, w);
 });
 
-test('scores in copy and on cards are exactly the JSON finals, with tricodes beside them', () => {
+test('scores in copy and on result cards are exactly the JSON finals', () => {
   const r = load();
   const facts = D.factsFrom(r);
   const copy = D.buildCopy(facts);
-  const expected = r.finals.map(g => g.away + ' ' + g.awayScore + '–' + g.homeScore + ' ' + g.home);
-  assert.deepEqual(expected, ['WAS 103–115 CHA', 'DEN 99–112 DET', 'OKC 109–101 BKN', 'LAL 105–110 HOU', 'BOS 125–101 DAL', 'SAS 125–132 MIL']);
-  for (const k of ['x', 'threads', 'instagram']) {
-    const found = copy[k].match(/[A-Z]{3} \d+–\d+ [A-Z]{3}/g);
-    assert.deepEqual(found, expected, k);
-  }
-  const plan = D.cardPlan(facts);
-  for (const c of plan.filter(p => p.kind === 'finals')) {
+  assert.deepEqual(r.finals.map(g => [g.away, g.awayScore, g.homeScore, g.home]),
+    [['WAS', 103, 115, 'CHA'], ['DEN', 99, 112, 'DET'], ['OKC', 109, 101, 'BKN'], ['LAL', 105, 110, 'HOU'], ['BOS', 125, 101, 'DAL'], ['SAS', 125, 132, 'MIL']]);
+  assert.deepEqual(r.finals.map(D.scoreLine), NICK_SCORES);
+  for (const k of ['threads', 'instagram']) assert.deepEqual(copy[k].match(/\S+ \d+–\d+ \S+/g), NICK_SCORES, k);
+  const seen = [];
+  for (const c of D.cardPlan(facts).filter(p => p.kind === 'results')) {
     const doc = D.cardHtml(facts, c);
-    const games = [...doc.matchAll(/<article class="g" data-game="(\d+)">([\s\S]*?)<\/article>/g)].map(m => {
-      const pts = [...m[2].matchAll(/<span class="pts">(\d+)<\/span>/g)].map(x => Number(x[1]));
-      const codes = [...m[2].matchAll(/<i>([A-Z]{3})<\/i>/g)].map(x => x[1]);
-      return { id: m[1], away: codes[0], home: codes[1], awayScore: pts[0], homeScore: pts[1] };
-    });
-    assert.deepEqual(games, c.items.map(g => ({ id: g.nbaGameId, away: g.away, home: g.home, awayScore: g.awayScore, homeScore: g.homeScore })));
+    for (const m of doc.matchAll(/<article class="rc" data-game="(\d+)" data-away="([A-Z]{3})" data-home="([A-Z]{3})" data-away-score="(\d+)" data-home-score="(\d+)">([\s\S]*?)<\/article>/g)) {
+      const drawn = [...m[6].matchAll(/class="ls"[^>]*>(\d+)</g)].map(x => Number(x[1]));
+      seen.push([m[2], Number(m[4]), Number(m[5]), m[3]]);
+      assert.deepEqual(drawn, [Number(m[4]), Number(m[5])]);
+    }
   }
-  assert.deepEqual(plan.filter(p => p.kind === 'finals' && p.format === 'square').flatMap(p => p.items.map(g => g.nbaGameId)), r.finals.map(g => g.nbaGameId));
+  assert.deepEqual(seen, r.finals.map(g => [g.away, g.awayScore, g.homeScore, g.home]));
+});
+
+test('winner lane is filled with its team colour, loser lane hollow', () => {
+  const facts = D.factsFrom(load());
+  const doc = D.cardHtml(facts, D.cardPlan(facts)[1]);
+  const was = doc.match(/data-game="0022600312"[\s\S]*?<\/article>/)[0];
+  const rects = [...was.matchAll(/<rect [^>]*>/g)].map(x => x[0]);
+  assert.match(rects[0], /fill="#FFFFFF" stroke=/); // WAS 103 lost: hollow
+  assert.match(rects[1], /fill="#1D1160"/); // CHA 115 won: filled with CHA primary
+  assert.doesNotMatch(rects[1], /stroke=/);
 });
 
 test('no highlight in the JSON means no highlight anywhere; a JSON highlight is used once per game', () => {
@@ -103,15 +155,26 @@ test('no highlight in the JSON means no highlight anywhere; a JSON highlight is 
   assert.ok(facts.finals.every(g => !('highlight' in g)));
   for (const doc of allCards(facts)) assert.doesNotMatch(doc, /class="hl"/);
   const copy = D.buildCopy(facts);
-  assert.doesNotMatch(copy.threads + copy.instagram, /　· /);
+  assert.doesNotMatch(copy.threads + copy.instagram, /（[^）]*）\n/);
   const r = load();
   r.finals[0].highlight = '延長賽後決勝負';
   const withH = D.factsFrom(r);
-  const c2 = D.buildCopy(withH);
-  assert.equal(c2.instagram.split('延長賽後決勝負').length - 1, 1);
-  assert.equal((D.cardHtml(withH, D.cardPlan(withH)[0]).match(/class="hl"/g) || []).length, 1);
+  assert.equal(D.buildCopy(withH).instagram.split('延長賽後決勝負').length - 1, 1);
+  assert.equal((D.cardHtml(withH, D.cardPlan(withH)[1]).match(/class="hl"/g) || []).length, 1);
   r.finals[0].highlight = '勝率 70%';
   assert.throws(() => D.factsFrom(r), /HIGHLIGHT_FORBIDDEN/);
+});
+
+test('no slate in the JSON removes the slate page and every slate line (no 0, no placeholder)', () => {
+  const r = load();
+  r.slate = [];
+  const facts = D.factsFrom(r);
+  const copy = D.buildCopy(facts);
+  assert.equal(copy.x.split('\n')[1], '昨夜 6 場終場');
+  assert.doesNotMatch(copy.x + copy.threads + copy.instagram, /今晚/);
+  const plan = D.cardPlan(facts);
+  assert.deepEqual(plan.map(c => c.kind), ['cover', 'results', 'results', 'closing']);
+  for (const doc of plan.map(c => D.cardHtml(facts, c))) assert.doesNotMatch(D.cardText(doc), /今晚/);
 });
 
 test('the English copy field of the report is never used', () => {
@@ -131,46 +194,52 @@ test('invalid input is refused rather than filled in', () => {
   assert.throws(bad(r => { r.slate[0].tipoff = 'soon'; }), /BAD_TIME/);
 });
 
-test('cards use only registry-resolved owned assets, local files and no team logos', () => {
-  const site = path.resolve(__dirname, '../../site');
-  const reg = require('../../site/data/asset-registry.json');
+test('cards use site components and local files only; characters carry the review-spec labels', () => {
   const facts = D.factsFrom(load());
-  for (const doc of allCards(facts)) {
-    const srcs = [...doc.matchAll(/(?:src="|url\(')([^"']+)/g)].map(m => m[1]);
-    for (const s of srcs) assert.match(s, /^(file:\/\/|local\()/, s);
-    const imgs = [...doc.matchAll(/<img[^>]*src="([^"]+)"/g)].map(m => decodeURIComponent(new globalThis.URL(m[1]).pathname));
-    assert.equal(imgs.length, 2);
-    assert.equal(imgs[0], path.join(site, 'assets/brand/mosport-original.png'));
-    assert.match(imgs[1], /assets\/characters\/(anchor|reporter)\.svg$/);
-    assert.doesNotMatch(doc, /mo-team-logo|assets\/marks|assets\/teams|mosport-mark\.svg/);
-    assert.doesNotMatch(doc, /https?:\/\//);
+  for (const mode of ['prototype', 'production']) {
+    for (const doc of allCards(facts, mode)) {
+      assert.match(doc, new RegExp('MOSPORT_CONFIG=\\{mode:"' + mode + '"'));
+      assert.match(doc, /<base href="file:\/\/[^"]+\/site\/">/);
+      assert.doesNotMatch(doc, /https?:\/\//);
+      assert.doesNotMatch(doc, /<img\b/); // every image comes from a registry-resolving component
+      assert.match(doc, /<mo-brand-logo tone="on-light">/);
+    }
   }
-  for (const name of ['anchor', 'reporter']) {
-    const v = reg.logos['character-' + name].versions.find(x => x.id === reg.logos['character-' + name].activeVersion);
-    assert.equal(v.rights.status, 'OWNED');
-    assert.ok(v.provenance.approvedBy);
-  }
+  const docs = allCards(facts);
+  assert.match(docs[1], /<mo-team-logo code="WAS"/);
+  assert.match(docs[3], /<mo-team-logo code="IND"/);
+  assert.deepEqual(D.CAST, { anchor: 'Mosport 主播（官方）', reporter: '@戰績控', fan: '@護球魔人', streetballer: '@二波獵人' });
+  assert.doesNotMatch(docs.join(''), /場邊記者/);
+  D.assertCharacters(path.resolve(__dirname, '../../site'), Object.keys(D.CAST));
 });
 
-test('renders offline: PNG cards at exact pixel sizes, IG JPEG, manifest with input hash', async () => {
+test('renders offline: 1080×1350 PNG + JPEG pages, team logos per policy, manifest with input hash', async () => {
   const { renderPack } = require('../../scripts/render-daily-social-d.js');
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-social-d-'));
-  try {
-    const m = await renderPack(load(), { out, jpeg: true, source: FIXTURE, inputSha256: FIXTURE_SHA });
-    assert.deepEqual(m.cards.map(c => [c.file, c.width, c.height]), [
-      ['ig-card-01-1080x1350.png', 1080, 1350], ['ig-card-02-1080x1350.png', 1080, 1350], ['square-card-01-1080x1080.png', 1080, 1080]
-    ]);
-    for (const c of m.cards) {
-      assert.deepEqual(pngSize(fs.readFileSync(path.join(out, c.file))), [c.width, c.height]);
-      if (c.platform === 'instagram') assert.deepEqual(jpegSize(fs.readFileSync(path.join(out, c.jpeg.file))), [c.width, c.height]);
+  for (const productionAssets of [false, true]) {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-social-d-'));
+    try {
+      const m = await renderPack(load(), { out, jpeg: true, productionAssets, source: FIXTURE, inputSha256: FIXTURE_SHA });
+      assert.deepEqual(m.cards.map(c => c.file), ['ig-card-01-cover-1080x1350.png', 'ig-card-02-results-1080x1350.png',
+        'ig-card-03-results-1080x1350.png', 'ig-card-04-slate-1080x1350.png', 'ig-card-05-closing-1080x1350.png']);
+      for (const c of m.cards) {
+        assert.deepEqual(pngSize(fs.readFileSync(path.join(out, c.file))), [1080, 1350]);
+        assert.deepEqual(jpegSize(fs.readFileSync(path.join(out, c.jpeg.file))), [1080, 1350]);
+      }
+      const logos = m.cards.flatMap(c => c.teamLogos);
+      assert.equal(logos.length, 12 + 16);
+      if (productionAssets) assert.ok(logos.every(l => /:fallback:RIGHTS_UNVERIFIED_NOT_ALLOWED$/.test(l)));
+      else assert.ok(logos.every(l => /:art$/.test(l)));
+      assert.equal(m.teamLogos.rights, 'UNVERIFIED');
+      assert.equal(m.researchPage.enabled, false);
+      assert.equal(m.copy.x.image, 'ig-card-02-results-1080x1350.png');
+      assert.equal(m.copy.threads.image, 'ig-card-02-results-1080x1350.png');
+      assert.equal(m.input.sha256, FIXTURE_SHA);
+      assert.equal(m.input.highlights, 0);
+      assert.equal(fs.readFileSync(path.join(out, 'x-text.txt'), 'utf8'), m.copy.x.text + '\n');
+      assert.ok(!fs.readdirSync(out).some(f => f.endsWith('.html')));
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true });
     }
-    assert.equal(m.input.sha256, FIXTURE_SHA);
-    assert.equal(m.input.highlights, 0);
-    assert.equal(fs.readFileSync(path.join(out, 'x-text.txt'), 'utf8'), m.copy.x.text + '\n');
-    assert.ok(m.copy.x.weighted <= 280 && m.copy.threads.chars <= 500);
-    assert.ok(!fs.readdirSync(out).some(f => f.endsWith('.html')));
-  } finally {
-    fs.rmSync(out, { recursive: true, force: true });
   }
 });
 
@@ -178,14 +247,14 @@ test('a card that asks for any non-file URL is blocked', async () => {
   const { renderPage } = require('../../scripts/render-daily-social-d.js');
   const { chromium } = require('playwright');
   const facts = D.factsFrom(load());
-  const card = D.cardPlan(facts)[0];
+  const card = D.cardPlan(facts)[1];
   const doc = D.cardHtml(facts, card).replace('<main class="page">', '<main class="page"><img src="https://example.invalid/x.png" alt="">');
-  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mo-social-d-')), 'c.html');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-social-d-'));
   const browser = await chromium.launch();
   try {
-    await assert.rejects(renderPage(browser, doc, 1080, 1350, tmp, false), /EXTERNAL_REQUEST/);
+    await assert.rejects(renderPage(browser, doc, path.join(dir, 'c.html'), false), /EXTERNAL_REQUEST/);
   } finally {
     await browser.close();
-    fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

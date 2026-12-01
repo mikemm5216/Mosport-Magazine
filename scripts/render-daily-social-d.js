@@ -1,11 +1,17 @@
 /* Render the Design D zh-TW daily social pack from one verified daily JSON.
  *
- *   node scripts/render-daily-social-d.js --input <daily.json> --out <dir> [--sha256 <hex>] [--jpeg]
- *   node scripts/render-daily-social-d.js --fetch 2026-11-30 --out <dir> [--sha256 <hex>] [--jpeg]
+ *   node scripts/render-daily-social-d.js --input <daily.json> --out <dir> [--sha256 <hex>] [--jpeg] [--production-assets]
+ *   node scripts/render-daily-social-d.js --fetch 2026-11-30 --out <dir> [--sha256 <hex>] [--jpeg] [--production-assets]
  *
  * --fetch reads https://www.mosport.app/data/daily/<date>.json (the only network use; rendering is
- * offline). Writes x-text.txt, threads-text.txt, ig-caption.txt, PNG cards (pixel size checked) and
- * manifest.json. Never posts, never reads social secrets, never writes into site/.
+ * offline). Writes x-text.txt, threads-text.txt, ig-caption.txt, the IG carousel as 1080×1350 PNGs
+ * (and JPEGs with --jpeg), and manifest.json. X and Threads attach the first results page.
+ *
+ * Team logos: by default the draft preview uses the registry's prototype policy, so <mo-team-logo>
+ * shows the UNVERIFIED-rights logos the review spec asks for. --production-assets applies the production
+ * policy (logos refused → tricode badges). Neither mode authorises publishing.
+ * There is no research-page option: page 4 「今晚 Mosport 研究」 is OFF pending a Founder decision.
+ * Never posts, never reads social secrets, never writes into site/.
  */
 'use strict';
 const fs = require('node:fs');
@@ -19,6 +25,7 @@ const { jpegSize } = require('./render-daily-card.js');
 
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex');
 const DAILY_BASE = 'https://www.mosport.app/data/daily/';
+const SITE_ROOT = path.resolve(__dirname, '..', 'site');
 
 function generatorCommit() {
   try {
@@ -29,8 +36,9 @@ function generatorCommit() {
   } catch { return { commit: 'UNKNOWN', dirty: null }; }
 }
 
-/** Render one card page; throws on external request, missing font, overflow or size mismatch. */
-async function renderPage(browser, html, w, h, tmpFile, jpeg) {
+/** Render one 1080×1350 page; throws on external request, missing font/asset, overflow or size mismatch. */
+async function renderPage(browser, html, tmpFile, jpeg) {
+  const w = D.W, h = D.H;
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   const external = [];
   await page.route('**/*', r => {
@@ -38,34 +46,42 @@ async function renderPage(browser, html, w, h, tmpFile, jpeg) {
     if (u.startsWith('file://') || u.startsWith('data:')) r.continue();
     else { external.push(u); r.abort(); }
   });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
   try {
     let k = 1, check = null;
     for (let attempt = 0; attempt < 6; attempt++) {
       fs.writeFileSync(tmpFile, html.replace('--k:1}', '--k:' + k.toFixed(3) + '}'));
       await page.goto('file://' + tmpFile);
-      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => Promise.all(['700 20px MoTC', '800 20px "Barlow Condensed"', '400 20px Anton'].map(f => document.fonts.load(f))).then(() => document.fonts.ready));
+      await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 10000 });
       if (external.length) throw Error('EXTERNAL_REQUEST: ' + external.join(','));
+      if (errors.length) throw Error('PAGE_ERROR: ' + errors.join(' | '));
       check = await page.evaluate(() => {
         const fonts = {};
-        for (const f of document.fonts) fonts[f.family.replace(/["']/g, '') + ' ' + f.weight] = f.status;
+        for (const f of document.fonts) if (f.style === 'normal') fonts[f.family.replace(/["']/g, '') + ' ' + f.weight] = f.status;
         const imgs = [...document.images].map(i => ({ ok: i.complete && i.naturalWidth > 0, src: i.src }));
+        const slot = sel => [...document.querySelectorAll(sel)].map(e => ({ slot: e.dataset.slot, state: e.dataset.state, version: e.dataset.version, reason: e.dataset.reason }));
         const foot = document.querySelector('.foot').getBoundingClientRect();
-        const host = document.querySelector('.host').getBoundingClientRect();
-        const grid = document.querySelector('.grid').getBoundingClientRect();
-        const clipped = [...document.querySelectorAll('[data-fit]')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent);
+        const clipped = [...document.querySelectorAll('[data-fit]')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)
+          .concat([...document.querySelectorAll('text[data-max]')].filter(t => t.getComputedTextLength() > Number(t.dataset.max)).map(t => t.textContent));
+        const blocks = [...document.querySelectorAll('.page > *')].map(e => e.getBoundingClientRect());
+        const overlap = blocks.some((b, i) => i && b.top < blocks[i - 1].bottom - 1);
         return {
-          fonts, imgs, clipped, text: document.body.innerText,
-          overflow: foot.bottom > innerHeight - 20 || host.top < grid.bottom - 1 || document.body.scrollHeight > innerHeight
+          fonts, imgs, clipped, overlap,
+          teamLogos: slot('mo-team-logo'), characters: slot('mo-character'), brand: slot('mo-brand-logo'),
+          text: document.body.innerText + ' ' + [...document.querySelectorAll('svg text, [aria-label]')].map(e => e.textContent + ' ' + (e.getAttribute('aria-label') || '')).join(' '),
+          overflow: foot.bottom > innerHeight - 20 || document.body.scrollHeight > innerHeight
         };
       });
-      if (!check.overflow && !check.clipped.length) break;
+      if (!check.overflow && !check.clipped.length && !check.overlap) break;
       k *= 0.92;
     }
-    if (check.overflow) throw Error('LAYOUT_OVERFLOW');
+    if (check.overflow || check.overlap) throw Error('LAYOUT_OVERFLOW');
     if (check.clipped.length) throw Error('TEXT_CLIPPED: ' + check.clipped.join(','));
-    const need = ['MoTC 700', 'Anton 400', 'Barlow Condensed 800'];
-    for (const f of need) if (check.fonts[f] !== 'loaded') throw Error('FONT_NOT_LOADED: ' + f + '=' + check.fonts[f]);
-    if (check.imgs.some(i => !i.ok)) throw Error('IMAGE_NOT_LOADED');
+    for (const f of ['MoTC 700', 'Barlow Condensed 800', 'Anton 400']) if (check.fonts[f] !== 'loaded') throw Error('FONT_NOT_LOADED: ' + f + '=' + check.fonts[f]);
+    if (check.imgs.some(i => !i.ok)) throw Error('IMAGE_NOT_LOADED: ' + check.imgs.filter(i => !i.ok).map(i => i.src).join(','));
+    if (check.characters.some(c => c.state !== 'art') || check.brand.some(c => c.state !== 'art')) throw Error('OWNED_ASSET_FALLBACK');
     const hits = D.forbiddenHits(check.text);
     if (hits.length) throw Error('FORBIDDEN_WORDING_ON_CARD: ' + hits.join(','));
     const png = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: w, height: h } });
@@ -77,7 +93,7 @@ async function renderPage(browser, html, w, h, tmpFile, jpeg) {
       const [jw, jh] = jpegSize(jpg);
       if (jw !== w || jh !== h) throw Error(`JPEG_SIZE ${jw}x${jh}`);
     }
-    return { png, jpg, scale: k, text: check.text };
+    return { png, jpg, scale: k, teamLogos: check.teamLogos, characters: check.characters, fonts: check.fonts };
   } finally {
     await page.close();
   }
@@ -86,38 +102,44 @@ async function renderPage(browser, html, w, h, tmpFile, jpeg) {
 async function renderPack(report, opts) {
   const outDir = path.resolve(opts.out);
   fs.mkdirSync(outDir, { recursive: true });
+  const logoMode = opts.productionAssets ? 'production' : 'prototype';
   const facts = D.factsFrom(report);
   const copy = D.buildCopy(facts);
+  const plan = D.cardPlan(facts);
+  D.assertCharacters(SITE_ROOT, Object.keys(D.CAST));
+  // Remove an earlier run's card files so the folder matches this manifest.
+  for (const f of fs.readdirSync(outDir)) if (/^(ig-card-|square-card-|x-card|threads-card).*\.(png|jpg)$/.test(f)) fs.unlinkSync(path.join(outDir, f));
   const files = { x: 'x-text.txt', threads: 'threads-text.txt', instagram: 'ig-caption.txt' };
   for (const [k, f] of Object.entries(files)) fs.writeFileSync(path.join(outDir, f), copy[k] + '\n');
   const { chromium } = require('playwright');
   const browser = await chromium.launch();
   const cards = [];
   try {
-    for (const card of D.cardPlan(facts)) {
-      const [w, h] = D.SIZES[card.format];
-      const html = D.cardHtml(facts, { ...card, siteRoot: opts.siteRoot });
+    for (const card of plan) {
+      const html = D.cardHtml(facts, { ...card, logoMode });
       const tmp = path.join(outDir, '.' + card.id + '.html');
-      const r = await renderPage(browser, html, w, h, tmp, opts.jpeg && card.platform === 'instagram');
+      const r = await renderPage(browser, html, tmp, opts.jpeg);
       fs.unlinkSync(tmp);
-      const name = card.id + '-' + w + 'x' + h + '.png';
+      const name = card.id + '-' + D.W + 'x' + D.H + '.png';
       fs.writeFileSync(path.join(outDir, name), r.png);
-      const entry = { id: card.id, platform: card.platform, kind: card.kind, page: card.page, pages: card.pages,
-        file: name, width: w, height: h, format: 'png', sha256: sha256(r.png), layoutScale: Number(r.scale.toFixed(3)),
-        games: card.items.map(g => g.nbaGameId) };
+      const entry = { id: card.id, kind: card.kind, page: card.page, pages: card.pages, file: name, width: D.W, height: D.H,
+        format: 'png', sha256: sha256(r.png), layoutScale: Number(r.scale.toFixed(3)), games: card.items.map(g => g.nbaGameId),
+        teamLogos: r.teamLogos.map(t => t.slot.replace('team-logo:', '') + ':' + t.state + (t.state === 'art' ? '' : ':' + t.reason)),
+        characters: r.characters.map(c => c.slot) };
       if (r.jpg) {
-        const jn = card.id + '-' + w + 'x' + h + '.jpg';
+        const jn = card.id + '-' + D.W + 'x' + D.H + '.jpg';
         fs.writeFileSync(path.join(outDir, jn), r.jpg);
-        entry.jpeg = { file: jn, width: w, height: h, sha256: sha256(r.jpg) };
+        entry.jpeg = { file: jn, width: D.W, height: D.H, sha256: sha256(r.jpg) };
       }
       cards.push(entry);
     }
   } finally {
     await browser.close();
   }
+  const attach = cards.find(c => c.id === D.attachmentFor(plan));
   const gen = generatorCommit();
   const manifest = {
-    schema: 'mosport-media/daily-social-d-preview@1',
+    schema: 'mosport-media/daily-social-d-preview@2',
     leagueDay: facts.leagueDay,
     slateDay: facts.slateDay,
     generatedAt: new Date().toISOString(),
@@ -125,11 +147,20 @@ async function renderPack(report, opts) {
     input: { source: opts.source, sha256: opts.inputSha256, schema: report.schema, finals: facts.finals.length, slate: facts.slate.length,
       highlights: facts.finals.filter(g => g.highlight).length },
     posting: 'NONE — preview only; nothing was posted and no social credential was read',
-    copy: {
-      x: { file: files.x, text: copy.x, weighted: copy.counts.x.weighted, limit: D.X_LIMIT, link: copy.xUrl },
-      threads: { file: files.threads, text: copy.threads, chars: copy.counts.threads.chars, codePoints: copy.counts.threads.codePoints, limit: D.THREADS_LIMIT },
-      instagram: { file: files.instagram, text: copy.instagram, chars: copy.counts.instagram.chars, limit: D.IG_LIMIT }
+    teamLogos: {
+      policy: logoMode,
+      rights: 'UNVERIFIED',
+      note: logoMode === 'prototype'
+        ? 'Draft preview shows team logos per the review spec. Registry rights are UNVERIFIED and the production policy refuses them; public posting with team logos needs a Founder decision.'
+        : 'Production policy: UNVERIFIED team logos refused; mo-team-logo shows tricode badges.'
     },
+    researchPage: { enabled: D.RESEARCH_PAGE_ENABLED, status: 'OFF — not wired to research-display; 待 Founder 確認' },
+    copy: {
+      x: { file: files.x, text: copy.x, weighted: copy.counts.x.weighted, limit: D.X_LIMIT, scoresShown: copy.xScores, link: copy.xUrl, image: attach.file },
+      threads: { file: files.threads, text: copy.threads, chars: copy.counts.threads.chars, codePoints: copy.counts.threads.codePoints, limit: D.THREADS_LIMIT, image: attach.file },
+      instagram: { file: files.instagram, text: copy.instagram, chars: copy.counts.instagram.chars, limit: D.IG_LIMIT, carousel: cards.map(c => c.file) }
+    },
+    forbiddenTerms: D.FORBIDDEN_TERMS,
     cards
   };
   fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -139,7 +170,8 @@ async function renderPack(report, opts) {
 async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
     input: { type: 'string' }, fetch: { type: 'string' }, out: { type: 'string' },
-    sha256: { type: 'string' }, jpeg: { type: 'boolean', default: false }
+    sha256: { type: 'string' }, jpeg: { type: 'boolean', default: false },
+    'production-assets': { type: 'boolean', default: false }
   } });
   if (!values.out || (!values.input === !values.fetch)) throw Error('USAGE: --input <file> | --fetch <YYYY-MM-DD>, and --out <dir>');
   let bytes, source;
@@ -157,10 +189,10 @@ async function main(argv = process.argv.slice(2)) {
   if (values.sha256 && values.sha256.toLowerCase() !== inputSha256) throw Error('INPUT_SHA256_MISMATCH: ' + inputSha256);
   const report = JSON.parse(bytes.toString('utf8'));
   if (values.fetch && report.leagueDay !== values.fetch) throw Error('LEAGUE_DAY_MISMATCH');
-  const m = await renderPack(report, { out: values.out, jpeg: values.jpeg, source, inputSha256 });
+  const m = await renderPack(report, { out: values.out, jpeg: values.jpeg, productionAssets: values['production-assets'], source, inputSha256 });
   console.log(JSON.stringify({ out: path.resolve(values.out), input: { source, sha256: inputSha256 },
-    x: m.copy.x.weighted, threads: m.copy.threads.chars, instagram: m.copy.instagram.chars,
-    cards: m.cards.map(c => c.file + ' ' + c.width + 'x' + c.height) }, null, 2));
+    x: m.copy.x.weighted, xScores: m.copy.x.scoresShown, threads: m.copy.threads.chars, instagram: m.copy.instagram.chars,
+    attach: m.copy.x.image, teamLogoPolicy: m.teamLogos.policy, cards: m.cards.map(c => c.file + ' ' + c.width + 'x' + c.height) }, null, 2));
 }
 
 if (require.main === module) {
