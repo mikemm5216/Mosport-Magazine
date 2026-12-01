@@ -36,6 +36,11 @@ jobs:
           node scripts/nba-daily-results.js "${args[@]}"
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # zh-TW social cards (scripts/render-daily-social-d.js) use MoTC via local()
+      # Noto Sans CJK TC. ubuntu-latest does not ship it; without it document.fonts.load
+      # throws NetworkError and the card tests fail.
+      - name: Install Noto Sans CJK for zh-TW card rendering
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
       - name: Existing tests and M6 public release gate
         run: npm test
       - name: Build exact public-only Vercel artifact

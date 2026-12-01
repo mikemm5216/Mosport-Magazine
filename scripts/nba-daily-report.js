@@ -487,7 +487,7 @@ module.exports = {
   useSiteRoot, buildReport, writeReport, alreadySame, qualifyingFinals, tonightSlate,
   buildCopy, defaultFinalsDay, addEtDays, etDate, pageUrl, SCHEMA, INDEX_SCHEMA,
   emptyIndex, main, Blocked, RECEIPT_PREFIX, officialUrl, cardRel, reportRel, sha256,
-  prTitle, prBody, checkPublish, selectScheduledDay, scheduledSocialDay, resultsDeadline
+  prTitle, prBody, checkPublish, loadTeams, selectScheduledDay, scheduledSocialDay, resultsDeadline
 };
 
 if (require.main === module) {

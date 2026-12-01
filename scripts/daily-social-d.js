@@ -1,0 +1,390 @@
+/* Daily results social templates, Design D, zh-TW (Founder request 2026-12-01 18:26 Asia/Taipei;
+ * layout revised to the Claude side-panel review spec relayed by CONTROL the same evening).
+ *
+ * Pure functions only: copy for X / Threads / Instagram and the card HTML. Rendering lives in
+ * render-daily-social-d.js. Input is one verified `mosport-media/daily-report@1` JSON. Facts only:
+ * teams, final scores, tipoffs and (only when the JSON carries one) a single per-game `highlight`.
+ * The report's English `copy` field is never read. Nothing here posts, reads secrets or deploys.
+ * Missing data removes its block (no 0, no placeholder).
+ *
+ * Cards load the site's own components from local files (no build, no network): <mo-team-logo>,
+ * <mo-character> and <mo-brand-logo> resolve every image through the asset registry. Team colours come
+ * from the research board's palette(). Each result is a Design D thin SVG card (398×96, away / home
+ * lanes, 5px team-colour bar on top, winner lane filled, loser lane hollow).
+ *
+ * Team logos: Founder 2026-12-01 approved showing the 30 NBA marks for team identification only, same
+ * as the website. Rights stay UNVERIFIED. Production mode uses the public editorial-identification
+ * registry (not abbreviation badges).
+ */
+'use strict';
+const path = require('node:path');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const { weightedLength } = require('./x-text.js');
+const Report = require('./nba-daily-report.js');
+const { resolveLogo } = require('../site/js/assets/registry.js');
+
+const SITE = 'https://www.mosport.app';
+const DEFAULT_SITE_ROOT = path.resolve(__dirname, '..', 'site');
+const X_LIMIT = 280, THREADS_LIMIT = 500, IG_LIMIT = 2200;
+const SOURCE_ZH = '官方 NBA 賽果，ESPN 交叉核對';
+const SLATE_SOURCE_ZH = 'NBA 官方賽程';
+const W = 1080, H = 1350;
+
+/* Optional page 4 「今晚 Mosport 研究」 (research board from research-display, gate-passed only).
+ * OFF and unwired: the daily JSON does not carry research, and connecting research-display / A handoff
+ * here awaits a Founder decision (待 Founder 確認). cardPlan() refuses to build it. */
+const RESEARCH_PAGE_ENABLED = false;
+
+/* Never in any copy or card text (review spec list + CONTROL note 6). */
+const FORBIDDEN_TERMS = [
+  '%', '％', '勝率', '機率', '預測', '預估', '看好', '傾向', '偏向', '棄權', '鎖定', '重鎖', '原研究票', '不同調', '內部研究',
+  '投注', '下注', '賭', '賠率', '盤口', '讓分', '大小分', '莊家',
+  'winProb', 'probability', 'predict', 'odds', 'spread', 'betting', 'abstain', 'lock time', 'relock'
+];
+const FORBIDDEN = new RegExp(FORBIDDEN_TERMS.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
+
+/* Characters (registry logos character-<name>) with the review-spec labels. */
+const CAST = {
+  anchor: 'Mosport Coach',
+  reporter: '@戰績控',
+  fan: '@護球魔人',
+  streetballer: '@二波獵人'
+};
+
+class Blocked extends Error {
+  constructor(code, detail) { super(code + (detail ? ': ' + detail : '')); this.code = code; }
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function forbiddenHits(text) {
+  const m = String(text).match(new RegExp(FORBIDDEN.source, 'gi'));
+  return m ? Array.from(new Set(m)) : [];
+}
+
+/* ---------- input ---------- */
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isScore = v => Number.isInteger(v) && v >= 0 && v < 400;
+
+function teamsApi() {
+  if (!teamsApi.cached) teamsApi.cached = Report.loadTeams();
+  return teamsApi.cached;
+}
+
+/** Validate the published daily JSON and return the facts this module may use. Throws Blocked. */
+function factsFrom(report) {
+  if (!report || report.schema !== Report.SCHEMA) throw new Blocked('SCHEMA', report && report.schema);
+  if (report.skip === true) throw new Blocked('REPORT_SKIPPED');
+  if (!DAY_RE.test(report.leagueDay || '')) throw new Blocked('BAD_LEAGUE_DAY', report.leagueDay);
+  if (!Array.isArray(report.finals) || !report.finals.length) throw new Blocked('NO_FINALS');
+  const teams = teamsApi();
+  const team = code => {
+    const t = teams.get(code);
+    if (!t || t.code !== code) throw new Blocked('UNKNOWN_TEAM', String(code));
+    return code;
+  };
+  const time = iso => {
+    if (typeof iso !== 'string' || !Number.isFinite(Date.parse(iso))) throw new Blocked('BAD_TIME', String(iso));
+    return iso;
+  };
+  const finals = report.finals.map(g => {
+    if (!isScore(g.awayScore) || !isScore(g.homeScore)) throw new Blocked('BAD_SCORE', g.nbaGameId);
+    const out = {
+      nbaGameId: String(g.nbaGameId), away: team(g.away), home: team(g.home),
+      awayScore: g.awayScore, homeScore: g.homeScore, tipoff: time(g.tipoff)
+    };
+    // At most one factual highlight per game, and only when the verified JSON itself carries it.
+    if (typeof g.highlight === 'string' && g.highlight.trim()) {
+      const h = g.highlight.trim();
+      if (forbiddenHits(h).length) throw new Blocked('HIGHLIGHT_FORBIDDEN', g.nbaGameId);
+      out.highlight = h;
+    }
+    return out;
+  });
+  const slate = (Array.isArray(report.slate) ? report.slate : []).map(g => ({
+    nbaGameId: String(g.nbaGameId), away: team(g.away), home: team(g.home), tipoff: time(g.tipoff)
+  }));
+  if (slate.length && !DAY_RE.test(report.slateDay || '')) throw new Blocked('BAD_SLATE_DAY', report.slateDay);
+  return { leagueDay: report.leagueDay, slateDay: report.slateDay || null, finals, slate };
+}
+
+/* ---------- wording ---------- */
+const nick = code => teamsApi().get(code).name.zh;
+const md = day => Number(day.slice(5, 7)) + '/' + Number(day.slice(8, 10));
+const fmt = (tz, iso) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+const twTime = iso => fmt('Asia/Taipei', iso);
+const etTime = iso => fmt('America/New_York', iso);
+const twDay = iso => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(iso));
+
+function marker(day) { return 'MOSPORT daily report · ' + day; }
+/** Founder 2026-12-01 19:36: every card and caption link is www.mosport.app only (no daily.html path, no Link in bio). */
+function publicUrl() { return 'www.mosport.app'; }
+function canonicalUrl(day) { return publicUrl(); }
+function shortUrl(day) { return publicUrl(); }
+/** 「巫師 103–115 黃蜂」: away first, the review-spec score line. */
+function scoreLine(g) { return nick(g.away) + ' ' + g.awayScore + '–' + g.homeScore + ' ' + nick(g.home); }
+function countLine(f) {
+  return '昨夜 ' + f.finals.length + ' 場終場' + (f.slate.length ? '、今晚 ' + f.slate.length + ' 場' : '');
+}
+function firstTip(f) {
+  const g = f.slate.reduce((a, b) => (Date.parse(b.tipoff) < Date.parse(a.tipoff) ? b : a));
+  return { day: twDay(g.tipoff), time: twTime(g.tipoff) };
+}
+function slateOneLine(f, withGames) {
+  const t = firstTip(f);
+  const head = '今晚（美東 ' + md(f.slateDay) + '）' + f.slate.length + ' 場，台灣時間 ' + md(t.day) + ' ' + t.time + ' 起';
+  return withGames ? head + '：' + f.slate.map(g => nick(g.away) + '@' + nick(g.home)).join('、') : head;
+}
+
+function firstFit(cands, measure, limit, code) {
+  for (const t of cands) if (measure(t) <= limit) return t;
+  throw new Blocked(code);
+}
+
+/** X: marker + count line + at most two score lines + link. The weight decides 2, 1 or 0 scores. */
+function xText(f, limit = X_LIMIT) {
+  const day = f.leagueDay;
+  return firstFit([2, 1, 0].map(n => [marker(day), countLine(f), ...f.finals.slice(0, n).map(scoreLine), canonicalUrl(day)].join('\n')),
+    weightedLength, limit, 'X_TOO_LONG');
+}
+
+function buildCopy(facts) {
+  const f = facts, day = f.leagueDay, url = publicUrl();
+  const x = xText(f);
+  const finalsLines = f.finals.map(g => scoreLine(g) + (g.highlight ? '（' + g.highlight + '）' : ''));
+  const slateVariants = f.slate.length ? [[slateOneLine(f, true)], [slateOneLine(f, false)]] : [[]];
+  const threadsCands = [];
+  for (const s of slateVariants) threadsCands.push([marker(day), ...finalsLines, ...s, url].join('\n'));
+  threadsCands.push([marker(day), countLine(f), url].join('\n'));
+  const threads = firstFit(threadsCands, t => t.length, THREADS_LIMIT, 'THREADS_TOO_LONG');
+  const instagram = firstFit([
+    [marker(day), ...finalsLines, url, '#NBA #MOSPORT'].join('\n'),
+    [marker(day), countLine(f), url, '#NBA #MOSPORT'].join('\n')
+  ], t => t.length, IG_LIMIT, 'IG_TOO_LONG');
+  const all = { x, threads, instagram };
+  for (const [k, v] of Object.entries(all)) {
+    if (!v.includes(marker(day))) throw new Blocked('MARKER_MISSING', k);
+    const hits = forbiddenHits(v);
+    if (hits.length) throw new Blocked('FORBIDDEN_WORDING', k + ' ' + hits.join(','));
+  }
+  return {
+    x, threads, instagram, xUrl: url, threadsUrl: url,
+    xScores: x.split('\n').length - 3,
+    counts: {
+      x: { weighted: weightedLength(x), limit: X_LIMIT },
+      threads: { chars: threads.length, codePoints: [...threads].length, limit: THREADS_LIMIT },
+      instagram: { chars: instagram.length, codePoints: [...instagram].length, limit: IG_LIMIT }
+    }
+  };
+}
+
+/* ---------- assets ---------- */
+/** Every character a card uses must be an ACTIVE, OWNED, Founder-approved MOSPORT character. */
+function assertCharacters(siteRoot, names) {
+  const registry = JSON.parse(fs.readFileSync(path.join(siteRoot, 'data/asset-registry.json'), 'utf8'));
+  for (const name of names) {
+    const id = 'character-' + name;
+    const res = resolveLogo(registry, id, { mode: 'production', theme: 'light' });
+    const entry = registry.logos[id];
+    const v = entry && entry.versions.find(x => x.id === res.version);
+    if (res.state !== 'art' || res.status !== 'ACTIVE' || res.rights !== 'OWNED' || !v ||
+        !(v.content && v.content.kinds || []).includes('mosport-character') || !(v.provenance && v.provenance.approvedBy))
+      throw new Blocked('CHARACTER_INELIGIBLE', id);
+  }
+}
+
+/* ---------- cards ---------- */
+function palette(away, home) {
+  // The research board's rule: home keeps its primary; the visitor switches to its secondary on a clash.
+  globalThis.MOSPORT_TEAMS = teamsApi();
+  return require('../site/js/pages/research-board.js').palette(away, home);
+}
+/* Same contrast rule as readableOn() in site/js/components.js (not exported there). */
+function readableOn(hex) {
+  const c = [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.36 ? '#0B1220' : '#FFFFFF';
+}
+
+function chunk(list, n) {
+  const out = [];
+  for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
+  return out;
+}
+/** All of the day's finals go on one results card (Founder 2026-12-01 19:36). Kept as a helper for tests. */
+function resultPages(finals) { return finals.length ? [finals] : []; }
+
+/* Results use the same one-row layout as 「今晚賽程」: away left, home right, score on the right
+ * where the slate shows tipoff. The winner's team block is filled with that team's colour. */
+function teamBlock(g, pal, side, won) {
+  const color = pal[side];
+  const style = won
+    ? `background:${color};color:${readableOn(color)}`
+    : `background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 2px ${color}`;
+  const logo = `<mo-team-logo code="${esc(g[side])}" size="md"></mo-team-logo>`;
+  const name = `<b data-fit>${esc(nick(g[side]))}</b><i>${esc(g[side])}</i>`;
+  if (side === 'home') {
+    return `<span class="tm home${won ? ' win' : ''}" style="${style}"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home))}</b>${logo}</span>`;
+  }
+  return `<span class="tm${won ? ' win' : ''}" style="${style}">${logo}${name}</span>`;
+}
+function resultCard(g) {
+  const pal = palette(g.away, g.home);
+  const awayWon = g.awayScore > g.homeScore, homeWon = g.homeScore > g.awayScore;
+  const label = nick(g.away) + ' ' + g.awayScore + '–' + g.homeScore + ' ' + nick(g.home);
+  return `<article class="sr rc" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
+    `<div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
+    teamBlock(g, pal, 'away', awayWon) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon) +
+    `<span class="t score"><b>${esc(g.awayScore + '–' + g.homeScore)}</b></span></div>` +
+    (g.highlight ? `<p class="hl">${esc(g.highlight)}</p>` : '') + '</article>';
+}
+function slateRow(g) {
+  const pal = palette(g.away, g.home);
+  return `<article class="sr" data-game="${esc(g.nbaGameId)}"><div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
+    `<span class="tm"><mo-team-logo code="${esc(g.away)}" size="md"></mo-team-logo><b data-fit>${esc(nick(g.away))}</b><i>${esc(g.away)}</i></span>` +
+    `<span class="vs">@</span>` +
+    `<span class="tm home"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home))}</b><mo-team-logo code="${esc(g.home)}" size="md"></mo-team-logo></span>` +
+    `<span class="t"><b>${esc(twTime(g.tipoff))}</b><small>（ET ${esc(etTime(g.tipoff))}）</small></span></div></article>`;
+}
+function host(name, line) {
+  return `<div class="host"><mo-character name="${name}"></mo-character><div class="say"><span class="chip">${esc(CAST[name])}</span>` +
+    (line ? `<span class="bubble">${esc(line)}</span>` : '') + '</div></div>';
+}
+
+function pageHead(facts, card) {
+  return `<header class="top"><mo-brand-logo tone="on-light"></mo-brand-logo><div class="meta"><span class="kicker">MOSPORT 每日賽報</span>` +
+    `<span class="mark">${esc(marker(facts.leagueDay))}</span><span class="pg">${card.page} / ${card.pages}</span></div></header>`;
+}
+function foot(facts, src) {
+  return `<footer class="foot"><span class="url" data-fit>${esc(shortUrl(facts.leagueDay))}</span><span class="src" data-fit>資料來源：${esc(src)}</span></footer>`;
+}
+
+function pageBody(facts, card) {
+  if (card.kind === 'cover') {
+    return pageHead(facts, card) +
+      `<section class="cover"><p class="cv-day">美東 ${esc(facts.leagueDay)}</p><h1 class="cv-big">昨夜 ${facts.finals.length} 場終場</h1>` +
+      (facts.slate.length ? `<p class="cv-sub">今晚 ${facts.slate.length} 場賽程・往後滑看比分</p>` : '<p class="cv-sub">往後滑看比分</p>') +
+      `<div class="cv-anchor"><mo-character name="anchor"></mo-character><span class="chip">${esc(CAST.anchor)}</span></div></section>` +
+      foot(facts, SOURCE_ZH);
+  }
+  if (card.kind === 'results') {
+    return pageHead(facts, card) +
+      `<h1>昨夜終場<small>美東 ${esc(md(facts.leagueDay))}</small></h1>` +
+      `<section class="list">${card.items.map(resultCard).join('')}</section>` +
+      host('reporter', '昨夜 ' + facts.finals.length + ' 場終場') + foot(facts, SOURCE_ZH);
+  }
+  if (card.kind === 'slate') {
+    return pageHead(facts, card) +
+      `<h1>今晚賽程<small>美東 ${esc(md(facts.slateDay))} · 台灣時間（括號 ET） · 左客右主</small></h1>` +
+      `<section class="list">${card.items.map(slateRow).join('')}</section>` +
+      host('fan', '今晚 ' + facts.slate.length + ' 場') + foot(facts, SLATE_SOURCE_ZH);
+  }
+  // closing
+  return pageHead(facts, card) +
+    `<section class="close"><p class="cl-big" data-fit>www.mosport.app</p><p class="cl-line">只呈現官方核對的事實</p>` +
+    `<p class="cl-url">完整日報 ${esc(publicUrl())}</p>` +
+    `<div class="cast">${Object.keys(CAST).map(n => `<figure><mo-character name="${n}"></mo-character><figcaption>${esc(CAST[n])}</figcaption></figure>`).join('')}</div></section>` +
+    foot(facts, SOURCE_ZH);
+}
+
+function css() {
+  return `@font-face{font-family:MoTC;font-weight:400;src:local('Noto Sans CJK TC'),local('Noto Sans CJK TC Regular'),local('NotoSansCJKtc-Regular')}
+@font-face{font-family:MoTC;font-weight:700;src:local('Noto Sans CJK TC Bold'),local('NotoSansCJKtc-Bold')}
+:root{--f-display:Anton,MoTC,sans-serif;--f-cond:'Barlow Condensed',MoTC,sans-serif;--f-text:Inter,MoTC,sans-serif;--f-tc:MoTC,sans-serif;--k:1}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:${W}px;height:${H}px}
+body{background:var(--paper);color:var(--ink);font-family:var(--f-text);overflow:hidden}
+.page{height:100%;display:flex;flex-direction:column;padding:calc(54px * var(--k)) 60px calc(44px * var(--k));gap:calc(24px * var(--k))}
+.top{display:flex;justify-content:space-between;align-items:center}
+.top mo-brand-logo{--mark:calc(112px * var(--k));background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:6px}
+.meta{display:grid;justify-items:end;gap:10px}
+.kicker{background:var(--navy);color:var(--on);font:700 calc(32px * var(--k))/1 var(--f-cond);letter-spacing:.08em;padding:9px 16px;border-radius:4px}
+.mark{font:800 calc(28px * var(--k))/1 var(--f-cond);letter-spacing:.04em;color:var(--ink2)}
+.pg{font:800 calc(24px * var(--k))/1 var(--f-cond);color:var(--ink3);letter-spacing:.06em}
+h1{font:700 calc(72px * var(--k))/1.05 var(--f-tc)}
+h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var(--k))/1.1 var(--f-cond);color:var(--ink2);letter-spacing:.03em}
+.list{display:grid;gap:calc(18px * var(--k))}
+.k-results .list{flex:1;align-content:center}
+.rc,.sr{background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.bar{height:5px;background:linear-gradient(90deg,var(--a) 0 50%,var(--h) 50% 100%)}
+.hl{border-top:1px solid var(--rule);padding:8px 20px;font:500 calc(24px * var(--k))/1.3 var(--f-text);color:var(--ink2)}
+.sr-in{display:grid;grid-template-columns:1fr auto 1fr calc(220px * var(--k));align-items:center;gap:12px;padding:calc(12px * var(--k)) 18px}
+.tm{display:flex;align-items:center;gap:12px;min-width:0;padding:6px 10px;border-radius:8px}
+.tm.home{justify-content:flex-end}
+.tm mo-team-logo{--logo:calc(56px * var(--k))}
+.tm b{font:700 calc(34px * var(--k))/1.1 var(--f-tc);white-space:nowrap;overflow:hidden}
+.tm i{font:800 calc(24px * var(--k))/1 var(--f-cond);font-style:normal;color:var(--ink2);letter-spacing:.06em}
+.vs{font:800 calc(28px * var(--k))/1 var(--f-cond);color:var(--ink3)}
+.t{display:grid;justify-items:end;background:var(--navy);color:var(--on);border-radius:6px;padding:8px 12px}
+.t b{font:400 calc(44px * var(--k))/1 var(--f-display)}
+.t small{font:700 calc(20px * var(--k))/1.2 var(--f-cond);color:var(--on2);letter-spacing:.04em}
+.host{display:flex;align-items:center;gap:18px;margin-top:auto}
+.host mo-character img{display:block;width:calc(132px * var(--k));height:calc(120px * var(--k));image-rendering:pixelated}
+.say{display:grid;gap:8px;justify-items:start}
+.chip{background:var(--navy);color:var(--on);font:700 calc(26px * var(--k))/1 var(--f-cond);letter-spacing:.04em;padding:8px 14px;border-radius:999px;outline:3px solid var(--orange);outline-offset:-3px}
+.bubble{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:12px 18px;font:700 calc(30px * var(--k))/1.3 var(--f-tc)}
+.cover{flex:1;display:grid;align-content:center;justify-items:center;text-align:center;gap:calc(18px * var(--k))}
+.cv-day{font:800 calc(44px * var(--k))/1 var(--f-cond);letter-spacing:.06em;color:var(--ink2)}
+.cv-big{font:700 calc(132px * var(--k))/1.05 var(--f-tc)}
+.cv-sub{font:700 calc(36px * var(--k))/1.2 var(--f-tc);color:var(--ink2)}
+.cv-anchor{display:grid;justify-items:center;gap:14px;margin-top:calc(16px * var(--k))}
+.cv-anchor mo-character img{display:block;width:calc(396px * var(--k));height:calc(360px * var(--k));image-rendering:pixelated}
+.close{flex:1;display:grid;align-content:center;justify-items:center;text-align:center;gap:calc(20px * var(--k))}
+.cl-big{font:400 calc(96px * var(--k))/1 var(--f-display);letter-spacing:.01em;max-width:100%;white-space:nowrap;overflow:hidden}
+.cl-line{font:700 calc(52px * var(--k))/1.2 var(--f-tc)}
+.cl-url{font:800 calc(34px * var(--k))/1 var(--f-cond);color:var(--ink2);letter-spacing:.03em}
+.cast{display:flex;gap:28px;margin-top:calc(30px * var(--k))}
+.cast figure{display:grid;justify-items:center;gap:10px}
+.cast mo-character img{display:block;width:calc(176px * var(--k));height:calc(160px * var(--k));image-rendering:pixelated}
+.cast figcaption{font:700 calc(24px * var(--k))/1 var(--f-cond);background:var(--navy);color:var(--on);padding:7px 12px;border-radius:999px;white-space:nowrap}
+.foot{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-top:1px solid var(--rule);padding-top:calc(16px * var(--k))}
+.url{flex:none;font:800 calc(30px * var(--k))/1 var(--f-cond);letter-spacing:.03em;white-space:nowrap;overflow:hidden}
+.src{min-width:0;font:500 calc(20px * var(--k))/1.35 var(--f-text);color:var(--ink2);text-align:right;white-space:nowrap;overflow:hidden}`;
+}
+
+/**
+ * One IG carousel page (1080×1350). opt.logoMode: 'prototype' (draft preview) or 'production'
+ * (same editorial team-identification path as the website: MOSPORT_PAGE=today). Team logos show in
+ * both modes; registry rights stay UNVERIFIED. The page loads site CSS/JS from local files through
+ * <base>; the renderer blocks any other request.
+ */
+function cardHtml(facts, opt) {
+  const siteRoot = opt.siteRoot || DEFAULT_SITE_ROOT;
+  const mode = opt.logoMode === 'production' ? 'production' : 'prototype';
+  const base = pathToFileURL(siteRoot + path.sep).href;
+  const scripts = ['js/teams.nba.js', 'data/asset-registry.js', 'js/assets/registry.js', 'js/assets/loader.js', 'js/components.js'];
+  return `<!doctype html><html lang="zh-Hant-TW" data-theme="light"><head><meta charset="utf-8"><base href="${esc(base)}">
+<link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/components.css">
+<style>${css()}</style>
+<script>window.MOSPORT_CONFIG={mode:${JSON.stringify(mode)},assetRegistryUrl:null};window.MOSPORT_PAGE={id:"today"};</script>
+${scripts.map(s => `<script src="${s}"></script>`).join('\n')}
+</head><body class="k-${esc(opt.kind)}"><main class="page">${pageBody(facts, opt)}</main></body></html>`;
+}
+
+/** The IG carousel: cover, one results page with every final, slate (if any), [research: OFF], closing. */
+function cardPlan(facts, opts = {}) {
+  if (opts.researchPage) {
+    if (!RESEARCH_PAGE_ENABLED) throw new Blocked('RESEARCH_PAGE_NOT_APPROVED', '待 Founder 確認');
+  }
+  const pages = [{ kind: 'cover', items: [] }];
+  if (facts.finals.length) pages.push({ kind: 'results', items: facts.finals });
+  chunk(facts.slate, 8).forEach(items => pages.push({ kind: 'slate', items }));
+  pages.push({ kind: 'closing', items: [] });
+  return pages.map((p, i) => Object.assign(p, {
+    id: 'ig-card-' + String(i + 1).padStart(2, '0') + '-' + p.kind, page: i + 1, pages: pages.length, platform: 'instagram'
+  }));
+}
+/** X and Threads attach the first results page (IG page 2). */
+function attachmentFor(plan) { return plan.find(c => c.kind === 'results').id; }
+
+/** Visible text of a card (tags, style and script removed), for wording checks without a browser. */
+function cardText(htmlDoc) {
+  return htmlDoc.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ').trim();
+}
+
+module.exports = {
+  factsFrom, buildCopy, xText, cardHtml, cardPlan, cardText, attachmentFor, forbiddenHits, assertCharacters, canonicalUrl, publicUrl, marker,
+  scoreLine, resultPages, X_LIMIT, THREADS_LIMIT, IG_LIMIT, FORBIDDEN, FORBIDDEN_TERMS, CAST, RESEARCH_PAGE_ENABLED,
+  Blocked, SOURCE_ZH, W, H
+};
