@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600312",
+  "espnGameId": "401910061",
+  "away": "WAS",
+  "home": "CHA",
+  "awayScore": 103,
+  "homeScore": 115,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/was-vs-cha-0022600312",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-01T02:55:42.299Z",
+      "url": "https://www.nba.com/game/0022600312/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-01T02:55:42.515Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600312-R1"
+}
