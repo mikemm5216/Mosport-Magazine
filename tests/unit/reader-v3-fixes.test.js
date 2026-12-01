@@ -214,9 +214,12 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
         body: JSON.stringify({ schema: 'mosport-media/daily-index@1', latest: null, days: [] }) }));
       await page.goto(base + 'daily.html?lang=en&theme=' + theme);
       await page.locator('.daily .empty').waitFor();
-      assert.equal(await page.locator('.daily .empty').innerText(), 'No daily report has been published yet.');
+      assert.equal(await page.locator('.daily .empty').innerText(), 'The next daily report is pending.');
       assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), ['Today', 'Schedule', 'Review']);
       await page.unroute('**/data/daily/index.json');
+      await page.goto(base + 'daily.html?lang=zh&theme=' + theme + '&date=2026-11-26');
+      await page.locator('.daily .empty').waitFor();
+      assert.match(await page.locator('.daily .empty').innerText(), /^這天沒有日報。/);
       await page.goto(base + 'index.html?lang=en&theme=' + theme);
       await page.locator('header.nav').waitFor();
       assert.deepEqual(await page.locator('header.nav nav a').allTextContents(), cfg.daily.days.length ? ['Today', 'Schedule', 'Daily', 'Review'] : ['Today', 'Schedule', 'Review']);

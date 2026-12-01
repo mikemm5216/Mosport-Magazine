@@ -85,10 +85,26 @@
     const pct = Math.round(made[0] / made[1] * 100);
     return lang === 'zh' ? '三分 ' + made[0] + '/' + made[1] + '（' + pct + '%）' : '3PT ' + made[0] + '/' + made[1] + ' (' + pct + '%)';
   };
+  const failedSchedule = model => ['LOAD_FAILED', 'INVALID', 'REFUSED'].includes(model.status);
+
+  function emptyDayMessage(lang, date, hasEditions, failed, seasonDates) {
+    const zh = lang === 'zh';
+    if (failed) return zh ? '無法載入這天的比賽資料。' : 'Game data for this date could not be loaded.';
+    // https://pr.nba.com/2026-27-nba-regular-season-schedule
+    // The NBA lists unassigned games for Dec 4–10 ET and the Cup final on Dec 11 ET.
+    // These dates can run through Dec 12 in Taipei.
+    const cupWindow = date >= '2026-12-04' && date <= '2026-12-12';
+    if (!hasEditions && !cupWindow && date > seasonDates[0] && date < seasonDates[1]) {
+      return zh ? '這天沒有比賽。' : 'No games on this date.';
+    }
+    return hasEditions
+      ? (zh ? '這天有安排比賽，資料尚未提供。' : 'Games are scheduled for this date. Game data is pending.')
+      : (zh ? '這天的賽程尚待確認。' : 'The schedule for this date is pending confirmation.');
+  }
   /** Standings lag the page when a final shown here was confirmed after the standings were observed. */
   const standingsLag = (standings, finals) => !!standings && finals.some(source => source && instant(source.observedAt) &&
     Date.parse(source.observedAt) > Date.parse(standings.observedAt));
-  const api = { shootingLines, threeLine, standingsLag, teamNumbers, readStandings, streakWatch, record, arena, countRows, periodLabel, STAT_ROWS };
+  const api = { shootingLines, threeLine, failedSchedule, emptyDayMessage, standingsLag, teamNumbers, readStandings, streakWatch, record, arena, countRows, periodLabel, STAT_ROWS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_READER_FACTS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -114,6 +130,7 @@
   const defaultId = dayEditions.find(e => Date.parse(e.availableAt) <= openedAt)?.id;
   const activeId = p.get('schedule') || (viewedGame && Date.parse(viewedGame.availableAt) <= openedAt ? viewedGame.id : defaultId);
   const records = new Map();
+  const seasonDates = (config.seasonEditions || []).map(e => dateKey(e.tipoff)).sort();
   // ?view=schedule: the same day board, date picker first and no cover (nav: Schedule).
   const scheduleView = p.get('view') === 'schedule' && !requested;
   let filter = 'all';
@@ -164,20 +181,30 @@
   }
 
   function dayRecords(c, now) {
-    return dayEditions.filter(e => Date.parse(e.availableAt) <= Date.parse(now))
-      .map(({id}) => {
-        if (id === activeId) return record(c.issue, id, c.finalSource);
+    let failed = false;
+    const games = [];
+    for (const { id, availableAt } of dayEditions) {
+      if (Date.parse(availableAt) > Date.parse(now)) continue;
+      let model, finalSource;
+      if (id === activeId) {
+        model = c.issue;
+        finalSource = c.finalSource;
+      } else {
         const capture = records.get(id);
-        if (!capture) return null;
-        const model = root.MOSPORT_PIPELINE.run(capture.raw, {
+        if (!capture) continue;
+        model = root.MOSPORT_PIPELINE.run(capture.raw, {
           mode: 'production', now, pins: root.MOSPORT_RESULT_PINS, result: capture.result, gameBoxes: config.gameBoxes
         }).model;
-        const finalSource = model.reason === 'FINAL' ? {
+        if (model.reason === 'FINAL') finalSource = {
           url: capture.result.officialUrl, observedAt: capture.result.confirmations.nba.observedAt
-        } : null;
-        return record(model, id, finalSource);
-      }).filter(Boolean)
-      .sort((a,b) => Date.parse(a.g.tipoff) - Date.parse(b.g.tipoff) || a.g.gameId.localeCompare(b.g.gameId));
+        };
+      }
+      const entry = record(model, id, finalSource);
+      if (entry) games.push(entry);
+      else if (F.failedSchedule(model)) failed = true;
+    }
+    games.sort((a,b) => Date.parse(a.g.tipoff) - Date.parse(b.g.tipoff) || a.g.gameId.localeCompare(b.g.gameId));
+    return { games, failed };
   }
 
   // Readers see results and times, never the verification state behind them.
@@ -391,7 +418,7 @@
     if (mastCol) swap(mastCol, ':scope > .cover-lines', coverLines(c,games,lead), el => mastCol.append(el));
   }
 
-  function today(c, games, date, currentDay, now) {
+  function today(c, games, date, currentDay, now, failed) {
     const lead = games[0]?.g;
     const categories = { all: tr(c,'All','全部'), live: c.T('live'), final: c.T('final') };
     const matches = (mode,r) => mode === 'all' || (mode === 'final' ? c.isFinal(r.g) : !r.stale && r.g.status === 'LIVE');
@@ -432,7 +459,7 @@
         '<div class="card-analysis" id="' + panel + '" inert aria-hidden="true"><div><div class="card-analysis-content">' + analysis +
         '<a class="action" href="' + pathTo(c,g.gameId) + '">' + A.cardIcon('article') + tr(c,'Read the full analysis','看完整分析') + ' →</a></div></div></div></article>';
     });
-    const message = tr(c,'No games on this date.','這天沒有比賽。');
+    const message = F.emptyDayMessage(c.lang, date, dayEditions.length > 0, failed, [seasonDates[0], seasonDates.at(-1)]);
     const side = sideRail(c,games);
     shownToday = { c, games, lead };
     // Schedule view: no cover; the date picker opens the board.
@@ -441,8 +468,8 @@
     return nav(c,false) + (games.length ? rail(c,games) : '') + '<main' + (scheduleView ? ' class="schedule-view"' : '') + '>' + cover +
       '<section class="board' + (side ? ' has-side' : '') + '"><div class="board-main">' + (scheduleView ? calendar(c,date,currentDay,now) : '') + '<div class="board-head">' +
       heading + filters + '</div>' + (games.length ? '<p class="card-legend">' +
-      tr(c,'Mosport picks a side using a fixed pregame rule. Open a game for the reasoning and postgame review.',
-        'Mosport 依固定賽前規則選邊，點開比賽看依據與賽後檢討。') + '</p>' : '') + (scheduleView ? '' : calendar(c,date,currentDay,now)) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
+      tr(c,'Research prediction: a fixed pregame rule picks a side. Open a game for the reasoning and postgame review.',
+        '研究預測：依固定賽前規則選邊。點開比賽看依據與賽後檢討。') + '</p>' : '') + (scheduleView ? '' : calendar(c,date,currentDay,now)) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
       '</div></div>' + side + '</section>' + (date === currentDay ? '' : cupSchedule(c,now)) + '</main>' + footer(c,games);
   }
 
@@ -501,8 +528,8 @@
       const now = new Date().toISOString();
       const currentDay = dateKey(now);
       if (p.has('fixture') || p.has('issue')) return nav(c,false) + c.stateMessage(c.issue,{ scheduleLink:false });
-      const games = dayRecords(c,now);
-      if (!requested) return today(c,games,date,currentDay,now);
+      const { games, failed } = dayRecords(c,now);
+      if (!requested) return today(c,games,date,currentDay,now,failed);
       const entry = games.find(r => r.g.gameId === requested);
       return entry ? match(c,entry,games,date) : nav(c,true) + '<main class="board"><p role="status">' +
         tr(c,'This matchup is not available.','找不到這場比賽。') +
