@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-02T03:00:00Z",
+  "game": {
+    "gameId": "0022600326",
+    "away": "UTA",
+    "home": "GSW",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-02T03:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600326-20261201T052818",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/uta-vs-gsw-0022600326",
+    "publisher": "NBA",
+    "observedAt": "2026-12-01T05:28:18.281Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "195153bf070c90293d936e90617cb65f79c91b140c4f2ad9c388735c8df7c6fa",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

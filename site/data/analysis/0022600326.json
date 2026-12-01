@@ -1,0 +1,137 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600326",
+  "away": "UTA",
+  "home": "GSW",
+  "tipoffAt": "2026-12-02T03:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-12-01T05:28:18.282Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/uta-vs-gsw-0022600326",
+        "observedAt": "2026-12-01T05:28:18.281Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200",
+        "observedAt": "2026-12-01T05:27:56.349Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/suns/schedule",
+        "observedAt": "2026-11-28T06:03:52.473Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600304/box-score",
+        "observedAt": "2026-11-30T02:39:10.175Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/clippers/schedule",
+        "observedAt": "2026-11-28T06:03:43.317Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600310/box-score",
+        "observedAt": "2026-11-30T04:18:57.347Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 4,
+        "losses": 17,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 11,
+        "losses": 9,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Chase Center",
+        "city": "San Francisco"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "GSW",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 4,
+          "losses": 17
+        },
+        "home": {
+          "wins": 11,
+          "losses": 9
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "GSW"
+      },
+      "lockedAt": "2026-12-01T05:28:18.282Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/uta-vs-gsw-0022600326",
+        "observedAt": "2026-12-01T05:28:18.281Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "UTA season record: 4 wins, 17 losses.",
+        "zh": "UTA 本季戰績為 4 勝 17 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "UTA plays 2 calendar days after its previous game.",
+        "zh": "UTA 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "GSW season record: 11 wins, 9 losses.",
+        "zh": "GSW 本季戰績為 11 勝 9 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "GSW plays 2 calendar days after its previous game.",
+        "zh": "GSW 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Chase Center, San Francisco.",
+        "zh": "場館：San Francisco，Chase Center。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}

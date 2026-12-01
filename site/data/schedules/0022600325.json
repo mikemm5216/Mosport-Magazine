@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-02T04:00:00Z",
+  "game": {
+    "gameId": "0022600325",
+    "away": "MIN",
+    "home": "POR",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-02T04:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600325-20261201T052818",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/min-vs-por-0022600325",
+    "publisher": "NBA",
+    "observedAt": "2026-12-01T05:28:18.649Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "0804eb3de2c8c6e85e8c2f0c6a64efdc1a8a046444bbd1d8a0059ffb80c6a9f5",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
