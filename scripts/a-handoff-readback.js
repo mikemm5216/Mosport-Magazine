@@ -157,9 +157,9 @@ function loadTransfer(file) {
   return { value, sha256: sha256(bytes) };
 }
 
-function readGameHandoff(id, externalDir) {
+function readGameHandoff(id, externalDir, dataDir) {
   if (!matches(gameId)(id)) throw new Error('Usage: node scripts/a-handoff-readback.js <nbaGameId>');
-  const data = path.join(root, 'site/data');
+  const data = dataDir ? path.resolve(dataDir) : path.join(root, 'site/data');
   const schedule = loadJson(path.join(data, 'schedules', id + '.json'));
   const parts = Object.fromEntries(leagueDate.formatToParts(new Date(schedule.game.tipoff))
     .map(({ type, value }) => [type, value]));

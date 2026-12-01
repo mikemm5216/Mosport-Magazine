@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-01T00:00:00Z",
+  "game": {
+    "gameId": "0022600312",
+    "away": "WAS",
+    "home": "CHA",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-01T00:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600312-20261130T052310",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/was-vs-cha-0022600312",
+    "publisher": "NBA",
+    "observedAt": "2026-11-30T05:23:10.779Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "45b741580c787c451b0d42cf5016f5fb7c439e6c8a0500bb338a18e5e82073a5",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
