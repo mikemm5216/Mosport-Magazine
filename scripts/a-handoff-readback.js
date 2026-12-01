@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const { canonical, parseInstant, validateGameResult, validateGameBox, SCHEMAS } = require('../site/js/contracts/contracts.js');
 const { loadPregamePins } = require('./build-public-release.js');
 const resultPins = require('../site/js/data/result-pins.js');
-const { pregameDigest } = require('./nba-daily-results.js');
+const { pregameDigest, teamCode } = require('./nba-daily-results.js');
 const { postgameDocument } = require('./nba-analysis.js');
 
 const root = path.resolve(__dirname, '..');
@@ -18,8 +18,8 @@ const leagueDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'
 });
 
-// B's NBA schedule calls Washington WAS. A's ESPN display code is WSH.
-const scheduleTeam = code => code === 'WSH' ? 'WAS' : code;
+// A's ESPN abbreviations to B's NBA schedule codes. Same map as nba-daily-results.
+const scheduleTeam = teamCode;
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const matches = pattern => value => typeof value === 'string' && pattern.test(value);

@@ -2,7 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readback } = require('../../scripts/a-handoff-readback.js');
+const { readback, scheduleTeam } = require('../../scripts/a-handoff-readback.js');
+const { ESPN_TO_NBA } = require('../../scripts/nba-daily-results.js');
 const { canonical, sha256 } = require('../../site/js/contracts/contracts.js');
 const fixture = require('../fixtures/a-handoff/synthetic.json');
 const schedule = require('../../site/data/schedules/0022600312.json');
@@ -92,4 +93,22 @@ test('joins a pinned final for the same game and preserves B’s verified postga
     source: final.officialUrl
   });
   assert.throws(() => readback(id, projection, receipt, entry, analysis, { ...final, awayScore: 0 }, boxes), /Official final failed/);
+});
+
+test('normalizes ESPN team abbreviations onto B schedule codes', () => {
+  assert.deepEqual(ESPN_TO_NBA, {
+    GS: 'GSW', NO: 'NOP', NY: 'NYK', SA: 'SAS', UTAH: 'UTA', WSH: 'WAS', PHO: 'PHX', BRK: 'BKN'
+  });
+  for (const [espn, nba] of Object.entries(ESPN_TO_NBA)) {
+    assert.equal(scheduleTeam(espn), nba);
+  }
+  assert.equal(scheduleTeam('SAS'), 'SAS');
+  assert.equal(scheduleTeam('NOP'), 'NOP');
+  const report = run(({ projection, schedule }) => {
+    projection.away = 'SA';
+    schedule.game.away = 'SAS';
+  });
+  assert.equal(report.verdict, 'PASS');
+  assert.equal(report.scheduleMatch, true);
+  assert.throws(() => run(({ projection }) => { projection.away = 'SA'; }), /Schedule mismatch/);
 });
