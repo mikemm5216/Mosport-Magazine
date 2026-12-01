@@ -58,7 +58,10 @@ test('public release includes every allowlisted editorial and verifies every art
   const out = path.join(d, 'public');
   const rec = build(out, { readerV3Home: true });
   const entries = readAllow().entries;
-  assert.deepEqual(rec.publicAnalysis.editorial, { published: entries.length, withheld: {} });
+  assert.deepEqual(rec.publicAnalysis.editorial, { published: entries.length, withheld: {
+    '0022600312.json': 'EDITORIAL_NOT_ALLOWLISTED',
+    '0022600313.json': 'EDITORIAL_NOT_ALLOWLISTED'
+  } });
   assert.deepEqual(fs.readdirSync(path.join(out, 'data/editorial')).sort(), entries.map(e => e.nbaGameId + '.json').sort());
   const cfg = fs.readFileSync(path.join(out, 'js/production-config.js'), 'utf8');
   const index = JSON.parse(cfg.slice(cfg.indexOf('publicAnalysis: ') + 16, cfg.lastIndexOf(' };')));
