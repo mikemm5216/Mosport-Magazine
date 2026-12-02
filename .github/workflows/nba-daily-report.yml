@@ -155,6 +155,11 @@ jobs:
             --jq '[.[] | select(.isCrossRepository == false and (.headRefName | test("^bot/nba-daily-report/[0-9]{8}T[0-9]{6}$"))) | .files[].path | select(test("^site/data/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}[.]json$")) | split("/")[-1][0:10]] | unique | .[]')
           pending=()
           if [ -n "$open" ]; then mapfile -t pending <<< "$open"; fi
+          # ET day files of social columns that an open bot PR already carries (not merged yet): the generate
+          # step must not build them again, so a retry slot never opens a second PR for the same file.
+          open_social=$(gh pr list --base main --state open --limit 100 --json headRefName,isCrossRepository,files \
+            --jq '[.[] | select(.isCrossRepository == false and (.headRefName | test("^bot/nba-daily-report/[0-9]{8}T[0-9]{6}$"))) | .files[].path | select(test("^site/data/social/[0-9]{4}-[0-9]{2}-[0-9]{2}[.]json$")) | split("/")[-1][0:10]] | unique | join(" ")')
+          echo "social_pending=$open_social" >> "$GITHUB_OUTPUT"
           day=$(node scripts/nba-daily-report.js scheduled-day "${pending[@]}" 2>"$RUNNER_TEMP/report-gaps")
           cat "$RUNNER_TEMP/report-gaps" >> "$GITHUB_STEP_SUMMARY"
           if [ -z "$day" ]; then
@@ -171,6 +176,7 @@ jobs:
         env:
           DRY: ${{ steps.mode.outputs.dry }}
           DATE: ${{ steps.scheduled_day.outputs.day || steps.mode.outputs.date }}
+          SOCIAL_PENDING: ${{ steps.scheduled_day.outputs.social_pending }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           mkdir -p "$RUNNER_TEMP/out"
@@ -179,6 +185,9 @@ jobs:
           args=()
           if [ "$EVENT_NAME" = schedule ]; then
             if [ -n "$DATE" ]; then args+=(--scheduled --ensure-schedule); else args+=(--schedule-only); fi
+            for d in $SOCIAL_PENDING; do
+              [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && args+=(--pending-social "$d")
+            done
           fi
           [ -n "$DATE" ] && args+=(--date "$DATE")
           if [ "$DRY" = true ]; then
@@ -423,6 +432,7 @@ jobs:
       skipped: ${{ steps.post.outputs.skipped }}
       failed: ${{ steps.post.outputs.failed }}
       column: ${{ steps.column.outputs.column }}
+      alert_key: ${{ steps.post.outputs.alert_key || steps.key.outputs.alert_key }}
     steps:
       # 06:30 Taipei slot → 「今日賽程」; 17:30 / 17:52 slots → 「昨日賽果」; manual → the chosen column.
       # Resolved first so a failure anywhere later can still be alerted per column.
@@ -449,6 +459,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      # Alert key = the task's target Taipei date + column (not the runner's clock). This first value comes from
+      # the slot; the posting step replaces it once it knows which ET day file it posts from.
+      - name: Resolve the alert key
+        id: key
+        env:
+          COLUMN: ${{ steps.column.outputs.column }}
+          DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
+        run: |
+          key_args=(--alert-key --column "$COLUMN")
+          [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && key_args+=(--date "$DATE")
+          echo "alert_key=$(node scripts/nba-daily-social.js "${key_args[@]}")" >> "$GITHUB_OUTPUT"
       # Dry run: no secrets in env, no network, posts nothing. Reads only the checked-out site/data/daily and
       # site/data/social and prints, per column, the text each platform would send with its sha256.
       - name: Dry run (no secrets, no network)
@@ -545,6 +566,8 @@ jobs:
             echo "failed=true" >> "$GITHUB_OUTPUT"
             exit 1
           fi
+          # The alert key of this task: its own target Taipei date (from the file it posts) + column.
+          echo "alert_key=$(node scripts/nba-daily-social.js --alert-key --column "$column" --date "$date")" >> "$GITHUB_OUTPUT"
           social="site/data/social/${date}.json"
           report="site/data/daily/${date}.json"
           if [ ! -f "$social" ]; then
@@ -617,16 +640,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COLUMN: ${{ needs.social.outputs.column }}
+          ALERT_KEY: ${{ needs.social.outputs.alert_key }}
         run: |
           body="$RUNNER_TEMP/issue.md"
-          # One alert per target Taipei date + column: 「昨日賽果」 17:30 and the next 「今日賽程」 06:30 fall on the
-          # same UTC day but get separate entries; a retry of the same column on the same day is deduped.
+          # One alert per target Taipei date + column, taken from the task itself (the social job output), not
+          # from this runner's clock: 「昨日賽果」 17:30 and the next 「今日賽程」 06:30 fall on the same UTC day but
+          # get separate entries; a retry or a late rerun of the same column for the same target date is deduped.
           case "$COLUMN" in all|results|schedule) ;; *) COLUMN=unknown ;; esac
-          key="<!-- mosport-daily-social-failure:$(TZ=Asia/Taipei date +%F):$COLUMN -->"
+          if ! [[ "$ALERT_KEY" =~ ^mosport-daily-social-failure:[0-9]{4}-[0-9]{2}-[0-9]{2}:(all|results|schedule|unknown)$ ]]; then
+            # The social job stopped before it could name its task (e.g. checkout failed): fall back to the slot.
+            ALERT_KEY="mosport-daily-social-failure:$(TZ=Asia/Taipei date +%F):$COLUMN"
+          fi
+          target=$(cut -d: -f2 <<< "$ALERT_KEY")
+          key="<!-- $ALERT_KEY -->"
           {
             echo '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。'
             echo
-            echo "**每日社群發文未完成（欄目：$COLUMN，台北 $(TZ=Asia/Taipei date +%F)）。** 至少一個必發平台沒有送達本版文案；已送達的平台保留收據，補跑只補缺的平台，不會重發。請查看執行紀錄（不會包含 token）。"
+            echo "**每日社群發文未完成（欄目：$COLUMN，目標台北日 $target）。** 至少一個必發平台沒有送達本版文案；已送達的平台保留收據，補跑只補缺的平台，不會重發。請查看執行紀錄（不會包含 token）。"
             echo "執行紀錄：$RUN_URL"
             echo "$key"
           } > "$body"

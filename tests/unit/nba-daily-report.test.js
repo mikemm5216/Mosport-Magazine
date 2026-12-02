@@ -368,11 +368,21 @@ test('no finals last night: the scheduled run still writes the 今日賽程 soci
     const again = await R.main(['--schedule-only', '--write', '--now', '2026-11-30T08:57:00Z']);
     assert.equal(again.publish, false);
     assert.equal(calls.length, 1);
+    // An open, not yet merged bot PR already carries this file: the retry slot builds nothing, so no second PR.
+    fs.rmSync(path.join(site, 'data/social'), { recursive: true });
+    const pending = await R.main(['--schedule-only', '--write', '--now', '2026-11-30T08:57:00Z', '--pending-social', '2026-11-29']);
+    assert.equal(pending.publish, false);
+    assert.equal(calls.length, 1);
+    assert.ok(!fs.existsSync(path.join(site, 'data/social')));
+    assert.deepEqual(await R.ensureScheduleSocial('2026-11-30T08:57:00Z', ['2026-11-29']), { day: '2026-11-29', slateDay: '2026-11-30', files: [], pending: true });
+    // A pending file for another day does not hide this one.
+    assert.equal((await R.ensureScheduleSocial('2026-11-30T08:57:00Z', ['2026-11-28'])).files.length, 2);
+    assert.equal(calls.length, 2);
     // A dry run writes nothing.
     fs.rmSync(path.join(site, 'data/social'), { recursive: true });
     const dry = await R.main(['--schedule-only', '--now', NOW]);
     assert.equal(dry.publish, false);
-    assert.equal(calls.length, 1);
+    assert.equal(calls.length, 2);
   } finally {
     Social.writeSocial = real;
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -411,6 +421,10 @@ test('workflow: scheduled report runs always reach the generate step and ask for
   const verify = yaml.slice(yaml.indexOf('\n  report_verify:\n'), yaml.indexOf('\n  report_publish:\n'));
   assert.ok(verify.includes("if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'"));
   assert.ok(verify.includes('if [ -n "$DATE" ]; then args+=(--scheduled --ensure-schedule); else args+=(--schedule-only); fi'));
+  // Social files carried by an open bot PR are passed on so they are not built (and PR'd) twice.
+  assert.ok(verify.includes('select(test("^site/data/social/[0-9]{4}-[0-9]{2}-[0-9]{2}[.]json$"))'));
+  assert.ok(verify.includes('echo "social_pending=$open_social" >> "$GITHUB_OUTPUT"'));
+  assert.ok(verify.includes('args+=(--pending-social "$d")'));
   const social = yaml.slice(yaml.indexOf('\n  social:\n'), yaml.indexOf('\n  social_alert:\n'));
   // The 今日賽程 slot selects its file from the official schedule, not from the daily report index.
   assert.ok(social.includes('date=$(node scripts/daily-social-columns.js scheduled-schedule-day) || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }'));

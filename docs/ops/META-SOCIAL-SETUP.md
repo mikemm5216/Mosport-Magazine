@@ -128,7 +128,7 @@ Michael sets it (repository variable, his decision; no agent changes it):
 ## 6. Dedupe, corrections, and receipts
 
 - Each column dedupes and corrects on its own. The column marker (`MOSPORT 今日賽程 · 台北 YYYY-MM-DD` / `MOSPORT 昨日賽果 · 美東 YYYY-MM-DD`) and the latest receipt for `platform:account:column` prevent duplicate posts; one column's post never counts as the other's, and a legacy `MOSPORT daily report · …` post or receipt counts for neither. The column content hash covers the column marker, its text and the facts it states (results: games, teams, final scores; schedule: games, teams, tipoffs). Re-rendering the card with identical facts keeps the same hash. The card digest is still verified separately before publishing.
-- A changed hash can publish a correction on the same league day. When the existing post predates content hashes or the cache is missing, an operator can dispatch `step=social` with the ET `date`, `correction=true` and `dry_run=false` after checking the corrected report is live. The flag can also send one correction for an unchanged revision. It cannot bypass account verification, the live-page check, or dedupe. A new report with no prior post publishes normally.
+- A changed version never publishes a correction by itself (2026-12-02): the run reports `OLD_POST_FOUND_VERSION_UNCONFIRMED` and fails. To publish the correction, an operator dispatches `step=social` with the ET `date`, the `column`, `correction=true` and `dry_run=false` after checking the corrected report is live. The flag can also send one correction for an unchanged revision. It cannot bypass account verification, the live-page check, or dedupe. A new report with no prior post publishes normally.
 - A correction is a new post headed `Correction [revision] · <column marker>`. Its text is the same on every platform: if the heading pushes the column text past X's weighted limit, every platform gets the heading, the marker and `www.mosport.app`. A retry of the latest correction for the same revision is deduped using its marker or receipt. If the platform timeline is unavailable when the job needs it to dedupe, that platform skips publishing and the job reports a failure.
 - The job reads a newly published post by ID and records the platform, account ID and handle, post ID, permalink, platform timestamp, and landing URL. Threads and Instagram supply the actual permalink. If readback fails, the job reports `PUBLISHED_READBACK_PENDING` and preserves the acknowledged ID. Use that ID for follow-up. A rerun with the receipt retries readback before considering a new post. Workflow logs and the Actions cache hold the receipts. Cache recovery is best effort.
 - `SOCIAL_RECEIPTS_INVALID` stops publishing for the affected run and prevents the restored file from being saved again. To recover, the controller deletes the `mosport-social-receipts-v2-*` caches in GitHub Actions and reruns the social step. If the job restored a legacy `mosport-x-receipts-v1-*` cache, delete the corrupt legacy entry too. The rerun checks platform timelines for same-day posts.
@@ -145,6 +145,14 @@ Before any live post, the job uses the Threads publishing credentials to read `G
   the social job fails and the alert issue gets an entry. The other platform still posts and keeps its receipt.
   Rerun the same slot (`workflow_dispatch`, `step=social`, the ET `date`, the `column`, `dry_run=false`) after fixing
   the cause: only the missing platform is posted. No Meta secret at all also fails the job (`SECRETS_MISSING`).
+- **An account that fails verification closes only its own platform.** The other platform posts and keeps its
+  receipt; the run fails with `CREDENTIAL_ACCOUNT_MISMATCH` / `CREDENTIAL_ACCOUNT_UNVERIFIED` for the closed one
+  (`accounts` in the run output). Fix the credential or handle, then rerun: only the missing platform is posted.
+- **A rerun reuses the version text already delivered.** If one platform carries this version as a correction, the
+  rerun sends that same correction text to the other platform (and the X draft is that text); if it carries the
+  plain text, the rerun sends the plain text.
+- The target date in the alert key comes from the task (the column's `taipeiDate` in the file it posts), not from
+  the clock, so a rerun after midnight stays in the same entry.
 - **Alert entries are per target Taipei date and column** (`mosport-daily-social-failure:<Taipei date>:<column>`), in
   the existing alert issue. 「昨日賽果」 17:30 and the next morning's 「今日賽程」 06:30 get separate entries even though
   they fall on the same UTC day; the 17:52 retry of the same column adds nothing new.

@@ -275,7 +275,9 @@ async function verifyAccounts(fetchImpl, sec, out) {
       return me?.data?.id === sec.x.userId && matchesHandle(me.data.username, sec.x.handle);
     }]
   ];
-  let failure;
+  // Per platform: an account that cannot be verified is closed for this run (nothing is ever posted to it),
+  // the other platform still posts and keeps its receipts, and the run fails so the alert opens.
+  const blocked = {};
   for (const [platform, ready, verify] of checks) {
     if (!ready) continue;
     let status;
@@ -285,15 +287,12 @@ async function verifyAccounts(fetchImpl, sec, out) {
       status = 'CREDENTIAL_ACCOUNT_UNVERIFIED';
     }
     if (status) {
+      blocked[platform] = status;
       out[platform] = { state: status };
       out.errors.push(platform + ':' + status);
-      if (!failure || status === 'CREDENTIAL_ACCOUNT_MISMATCH') failure = status;
     }
   }
-  if (failure) {
-    out.reason = failure;
-    throw Object.assign(new Error(failure), { result: out });
-  }
+  return blocked;
 }
 
 async function recentPosts(fetchImpl, platform, creds) {
@@ -374,9 +373,10 @@ const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
  *   { done: result }                       nothing to send (this version is confirmed there, or it cannot be decided)
  *   { publish: true, isCorrection: bool }  this platform still needs this version
  * "Delivered" means this version: a receipt with this content hash, or a live post whose text equals this
- * version's text (plain or correction). An older post with the same marker is NOT this version: without a
- * changed-hash receipt or the explicit --correction flag it is reported as OLD_POST_FOUND_VERSION_UNCONFIRMED
- * and nothing is posted (no duplicate, no silent "already posted").
+ * version's whole text (plain or correction). An older post with the same marker, or a receipt for another
+ * version, is NOT this version: without the explicit --correction flag it is reported as
+ * OLD_POST_FOUND_VERSION_UNCONFIRMED and nothing is posted (no duplicate, no silent "already posted", no
+ * automatic correction).
  */
 async function inspectPlatform({ fetchImpl, platform, creds, col, correction, file, cache, day }) {
   const text = col.entry.text;
@@ -425,26 +425,33 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   const sameMarker = posts.filter(post => post.id && Social.parseMarker(post.text || post.caption)?.marker === col.entry.marker);
   const latest = sameMarker[0];
   const latestText = normText(latest && (latest.text || latest.caption));
-  const isThisCorrection = Boolean(latest) && latestText.startsWith(tag);
-  const isThisPlain = Boolean(latest) && latestText === normText(text);
+  // Whole-text comparison only: a post is this version if it is exactly this version's plain text or exactly
+  // this version's correction text. A matching marker or correction prefix alone proves nothing.
+  const plainText = normText(text);
+  const fixText = normText(correctionText(text, col.entry.marker, tag, col.entry.link));
+  const isThisCorrection = Boolean(latest) && latestText === fixText;
+  const isThisPlain = Boolean(latest) && latestText === plainText;
   if (isThisCorrection || (isThisPlain && !correction)) {
     const receipt = {
       ...identity, id: String(latest.id), ...postFields(platform, creds, latest),
-      contentHash: hash, correction: isThisCorrection, via: 'api'
+      contentHash: hash, correction: isThisCorrection, textSha256: textSha(isThisCorrection ? fixText : plainText), via: 'api'
     };
     save(receipt);
     return { ...ctx, done: { ...receipt, state: 'ALREADY_POSTED' } };
   }
   const hasPrior = Boolean(prior?.id || sameMarker.length);
   if (!hasPrior) return { ...ctx, publish: true, isCorrection: false };
-  const changedByReceipt = Boolean(prior?.contentHash && prior.contentHash !== hash);
-  if (changedByReceipt || correction) return { ...ctx, publish: true, isCorrection: true };
+  // Corrections are explicit: only the operator's correction=true publishes over an earlier post. A receipt
+  // for another version (changed facts) is reported like any other old post; it never corrects by itself.
+  if (correction) return { ...ctx, publish: true, isCorrection: true };
+  const otherVersionReceipt = Boolean(prior?.contentHash && prior.contentHash !== hash);
   // An older post exists, but nothing shows it is this version. Do not post again and do not call it delivered.
   const found = latest
     ? { id: String(latest.id), ...postFields(platform, creds, latest) }
     : { id: prior.id, permalink: prior.permalink || null, publishedAt: prior.publishedAt || null };
   return { ...ctx, done: {
     ...identity, ...found, contentHash: null, versionConfirmed: false,
+    ...(otherVersionReceipt ? { receiptVersion: prior.contentHash, detail: 'RECEIPT_IS_ANOTHER_VERSION' } : {}),
     state: 'OLD_POST_FOUND_VERSION_UNCONFIRMED', error: 'OLD_POST_FOUND_VERSION_UNCONFIRMED',
     hint: 'An earlier post with this column marker exists but its text is not this version. Nothing was posted. Check it, then dispatch step=social with correction=true to publish this version as a correction.'
   } };
@@ -657,7 +664,8 @@ async function run(opts) {
     throw Object.assign(new Error(out.reason), { result: out });
   }
   out.receiptsValid = true;
-  await verifyAccounts(fetchImpl, sec, out);
+  const blocked = await verifyAccounts(fetchImpl, sec, out);
+  if (Object.keys(blocked).length) out.accounts = blocked;
   const day = live.social.day;
   const platforms = [
     ['threads', sec.threads, (text, col) => publishThreads(fetchImpl, sec.threads, text, col.imageUrl)],
@@ -681,6 +689,11 @@ async function run(opts) {
         fail(platform, 'REQUIRED_PLATFORM_NOT_CONFIGURED', { state: 'NOT_DELIVERED' });
         continue;
       }
+      if (blocked[platform]) {
+        // The credentials did not prove to be the expected account: never post there, not even to dedupe.
+        fail(platform, blocked[platform], { state: 'NOT_DELIVERED' });
+        continue;
+      }
       try {
         const plan = await inspectPlatform({ fetchImpl, platform, creds, col, correction: opts.correction, file, cache, day });
         if (plan.done) {
@@ -692,16 +705,29 @@ async function run(opts) {
         fail(platform, redact(err.message));
       }
     }
-    // 2) One text for this column in this run. If any platform needs a correction, every platform that
-    //    posts now sends that same correction text, and the manual X draft is that text too.
-    const toSend = plans.filter(p => p.publish);
-    const isCorrection = toSend.length
-      ? toSend.some(p => p.isCorrection)
-      : plans.some(p => p.done && p.done.correction === true);
-    const text = isCorrection
-      ? correctionText(col.entry.text, col.entry.marker, correctionTag(col.contentHash), col.entry.link)
-      : col.entry.text;
-    const sha256 = textSha(text);
+    // 2) One text for this column, across runs too. A platform that already carries this version fixes the
+    //    form (plain or correction): a later run that fills a gap sends that very text, never the other form.
+    //    With nothing delivered yet, the form is a correction only if a platform must correct now.
+    const plain = col.entry.text;
+    const fix = correctionText(col.entry.text, col.entry.marker, correctionTag(col.contentHash), col.entry.link);
+    const formSha = { plain: textSha(plain), correction: textSha(fix) };
+    const deliveredForm = p => (p.done.textSha256 === formSha.correction || (!p.done.textSha256 && p.done.correction === true) ? 'correction' : 'plain');
+    const have = plans.filter(p => p.done && p.done.state === 'ALREADY_POSTED' && !p.done.error && p.done.contentHash === col.contentHash);
+    const haveForms = [...new Set(have.map(deliveredForm))];
+    let toSend = plans.filter(p => p.publish);
+    const wantCorrection = toSend.some(p => p.isCorrection);
+    let conflict = null;
+    if (haveForms.length > 1) conflict = 'PLATFORM_TEXT_DIVERGED';
+    else if (haveForms.length === 1 && toSend.length && wantCorrection && haveForms[0] !== 'correction') conflict = 'VERSION_TEXT_CONFLICT';
+    const isCorrection = haveForms.length ? haveForms.includes('correction') && haveForms.length === 1 : wantCorrection;
+    const text = isCorrection ? fix : plain;
+    const sha256 = isCorrection ? formSha.correction : formSha.plain;
+    if (conflict) {
+      // The platforms already disagree about this version's text. Posting more would add a third state: stop and report.
+      for (const plan of toSend) fail(plan.platform, conflict, { state: 'NOT_DELIVERED' });
+      if (!toSend.length) out.errors.push(col.column + ':' + conflict);
+      toSend = [];
+    }
     // 3) Post where this version is missing. A failure on one platform never holds back the other.
     for (const plan of toSend) {
       try {
@@ -717,7 +743,17 @@ async function run(opts) {
         fail(plan.platform, redact(err.message));
       }
     }
-    result.version = { correction: isCorrection, text, sha256, contentHash: col.contentHash };
+    // 4) Evidence: the sha256 of the text each platform actually carries for this version must be one value.
+    const sentSha = {};
+    for (const [platform] of platforms) {
+      const r = result[platform];
+      if (!r || r.error || !['PUBLISHED', 'CORRECTION_PUBLISHED', 'ALREADY_POSTED'].includes(r.state)) continue;
+      sentSha[platform] = r.textSha256 || (r.correction ? formSha.correction : formSha.plain);
+    }
+    const distinct = [...new Set(Object.values(sentSha))];
+    if (distinct.length > 1 && !conflict) out.errors.push(col.column + ':PLATFORM_TEXT_DIVERGED');
+    result.version = { correction: isCorrection, text, sha256, contentHash: col.contentHash, sentSha256: sentSha,
+      identicalOnPlatforms: distinct.length <= 1 && (!distinct.length || distinct[0] === sha256), ...(conflict ? { conflict } : {}) };
     // X: manual. The draft is the very text of this run (plain or correction) plus the column card URL.
     result.x = { state: 'MANUAL_DRAFT', text, sha256, attach: col.imageUrl };
     const delivered = new Set(['PUBLISHED', 'CORRECTION_PUBLISHED', 'ALREADY_POSTED']);
@@ -735,11 +771,30 @@ async function run(opts) {
   return out;
 }
 
-/** Alert dedupe key: target Taipei date + column. Two columns on one UTC day never share a key; a retry of the same column does. */
-function alertKey(column, nowIso) {
+/**
+ * Alert dedupe key: the task's own target Taipei date + column, never the clock of the runner that reports it.
+ * `day` is the ET day file the task posts from. The target date is that column's `taipeiDate` in the checked-out
+ * social file; without the file it is derived from the day (昨日賽果: day + 1; 今日賽程: day + 2, the Taipei
+ * morning of the ET slate), and without a day from the slot the clock falls in. Two columns never share a key;
+ * a rerun of the same column for the same target date (even after midnight) keeps its key.
+ */
+function alertKey(column, opts = {}) {
+  if (typeof opts === 'string') opts = { now: opts };
+  const Report = require('./nba-daily-report.js');
   const c = COLUMN_CHOICES[column] ? column : 'unknown';
-  const taipei = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(nowIso || Date.now()));
-  return 'mosport-daily-social-failure:' + taipei + ':' + c;
+  const now = opts.now || new Date().toISOString();
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(opts.day || '') ? opts.day : Report.addEtDays(Report.etDate(now), -1);
+  let target = null;
+  if (c === 'results' || c === 'schedule') {
+    try {
+      const siteRoot = path.resolve(opts.siteRoot || path.join(__dirname, '..', 'site'));
+      const doc = JSON.parse(fs.readFileSync(path.join(siteRoot, Social.socialRel(day)), 'utf8'));
+      const t = doc.columns && doc.columns[c] && doc.columns[c].taipeiDate;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t || '')) target = t;
+    } catch { /* derived below */ }
+  }
+  if (!target) target = Report.addEtDays(day, c === 'schedule' ? 2 : 1);
+  return 'mosport-daily-social-failure:' + target + ':' + c;
 }
 
 async function main(argv = process.argv.slice(2)) {
@@ -758,7 +813,7 @@ async function main(argv = process.argv.slice(2)) {
     }
   });
   if (values['alert-key']) {
-    console.log(alertKey(values.column, values.now));
+    console.log(alertKey(values.column, { day: values.date, now: values.now }));
     return;
   }
   if (values['expiry-summary']) {

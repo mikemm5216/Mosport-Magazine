@@ -139,16 +139,25 @@ in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any colum
 ## Versions, corrections and what counts as delivered
 
 - A column **version** = marker + text + facts (`columnContentHash`). The first post of a version is the plain `text`.
-- A correction is decided once per column per run. If any platform needs a correction (its receipt holds another
-  version, or the operator passed `correction=true`), **every** platform that posts in that run sends the same
-  correction text (`Correction [<16 hex of the version hash>] · ` + text, or the short fallback when that would pass
-  X's limit), and the manual X draft in the run output is that same text with the same sha256
-  (`columns.<column>.version` and `.x`).
-- A platform has this version only if a receipt holds this version hash or a live post's text equals this version's
-  text. An older post with the same marker but another text is reported as `OLD_POST_FOUND_VERSION_UNCONFIRMED`:
+- **Corrections are explicit.** Only the operator's `correction=true` publishes over an earlier post. A receipt for
+  another version (the facts changed) never corrects by itself: it is reported as `OLD_POST_FOUND_VERSION_UNCONFIRMED`
+  (`detail: RECEIPT_IS_ANOTHER_VERSION`), nothing is posted and the run fails.
+- **One text per version, across runs.** The correction text is `Correction [<16 hex of the version hash>] · ` + text
+  (or the short fallback when that would pass X's limit). Once a platform carries this version, its form (plain or
+  correction) is the form: a later run that fills a gap on the other platform sends that very text, and the manual
+  X draft in the run output is that text too. With nothing delivered yet, the form is a correction only when
+  `correction=true` makes a platform correct in that run.
+- Evidence: `columns.<column>.version.sentSha256` lists the sha256 of the text each platform actually carries for
+  this version (from its receipt or the matched live post), and `identicalOnPlatforms` says they are one value equal
+  to the X draft's sha256. Platforms that already carry different texts for one version are reported as
+  `PLATFORM_TEXT_DIVERGED` (run fails, nothing more is posted).
+- A platform has this version only if a receipt holds this version hash or a live post's **whole** text equals this
+  version's plain text or its correction text (a matching marker or correction prefix is not enough). An older post with the same marker but another text is reported as `OLD_POST_FOUND_VERSION_UNCONFIRMED`:
   nothing is posted, no delivery receipt is written, and the run fails so someone looks. Publishing over it needs the
   explicit `correction=true` dispatch.
 - Threads and Instagram are both required (`REQUIRED_PLATFORMS`). A platform without credentials
-  (`REQUIRED_PLATFORM_NOT_CONFIGURED`), a failed post or an unconfirmed old post makes the run
+  (`REQUIRED_PLATFORM_NOT_CONFIGURED`), an account that fails verification (`CREDENTIAL_ACCOUNT_MISMATCH` /
+  `CREDENTIAL_ACCOUNT_UNVERIFIED`: that platform alone is closed, nothing is read from or posted to it), a failed
+  post or an unconfirmed old post makes the run
   `SOCIAL_PARTIAL_OR_FAILED` (`partial: true` when the other platform delivered). The delivered platform keeps its
   receipt; a rerun only posts where the version is missing. One platform never waits for the other.

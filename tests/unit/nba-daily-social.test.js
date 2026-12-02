@@ -428,30 +428,43 @@ test('a Threads timeline failure leaves dedupe unverified: no POST, Instagram st
   assert.ok(!calls.some(c => c.includes('api.x.com')));
 });
 
-test('blocks all publishing when an account is mismatched or unverified', async () => {
+test('an unverified or mismatched account is closed for the run; the other platform still posts, keeps its receipt, and the run fails', async t => {
   const cases = [
-    ['threads', 'graph.threads.net', jsonRes({ id: '99', username: 'mosport.app' })],
-    ['threads', 'graph.threads.net', jsonRes({ id: '1', username: 'other' })],
-    ['instagram', 'graph.facebook.com', jsonRes({ username: 'other' })],
-    ['instagram', 'graph.facebook.com', jsonRes({ error: {} }, 403), 'CREDENTIAL_ACCOUNT_UNVERIFIED']
+    ['threads', 'graph.threads.net', '/v1.0/me', jsonRes({ id: '99', username: 'mosport.app' }), 'CREDENTIAL_ACCOUNT_MISMATCH'],
+    ['threads', 'graph.threads.net', '/v1.0/me', jsonRes({ id: '1', username: 'other' }), 'CREDENTIAL_ACCOUNT_MISMATCH'],
+    ['instagram', 'graph.facebook.com', '/v27.0/2', jsonRes({ username: 'other' }), 'CREDENTIAL_ACCOUNT_MISMATCH'],
+    ['instagram', 'graph.facebook.com', '/v27.0/2', jsonRes({ error: {} }, 403), 'CREDENTIAL_ACCOUNT_UNVERIFIED']
   ];
-  const env = { ...xEnv, ...metaEnv };
-  for (const [platform, host, response, reason = 'CREDENTIAL_ACCOUNT_MISMATCH'] of cases) {
-    // X credentials are present but never verified or used (X stays manual).
-    const writes = [];
-    const fetch = async (url, opts) => {
-      if (opts.method === 'POST') writes.push(new URL(url).hostname);
-      const live = site(url);
-      if (live) return live;
-      if (new URL(url).hostname === host) return response;
-      return verifiedIdentity(url, opts);
+  for (const [platform, host, pathName, response, reason] of cases) {
+    const other = platform === 'threads' ? 'instagram' : 'threads';
+    const file = tmpReceipts(t);
+    const fake = platformFake();
+    const touched = [];
+    const fetch = async (url, opts = {}) => {
+      const u = new URL(url);
+      if (u.hostname === host) touched.push((opts.method || 'GET') + ' ' + u.pathname);
+      if (u.hostname === host && u.pathname === pathName && (opts.method || 'GET') === 'GET' && !u.searchParams.get('fields')?.includes('status')) return response;
+      return fake.fetch(url, opts);
     };
-    await assert.rejects(runAt({ fetch, env }), err => {
-      assert.equal(err.result.reason, reason);
-      assert.equal(err.result[platform].state, reason);
+    // X credentials are present but never verified or used (X stays manual).
+    await assert.rejects(runAt({ column: 'results', fetch, env: { ...xEnv, ...bothEnv(file) } }), err => {
+      const c = err.result.columns.results;
+      assert.deepEqual(c[platform], { state: 'NOT_DELIVERED', error: reason });
+      assert.equal(c[other].state, 'PUBLISHED');
+      assert.deepEqual(c.delivered, [other]);
+      assert.deepEqual(c.notDelivered, [platform]);
+      assert.equal(err.result.partial, true);
+      assert.deepEqual(err.result.accounts, { [platform]: reason });
+      assert.ok(err.result.errors.includes('results:' + platform + ':' + reason));
       return true;
     });
-    assert.deepEqual(writes, []);
+    // Nothing but the identity check ever reached the unverified account: no timeline read, no post.
+    assert.deepEqual(touched, ['GET ' + pathName], platform);
+    assert.equal(fake.sent[platform].length, 0);
+    assert.equal(fake.sent[other].length, 1);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts;
+    assert.deepEqual(Object.keys(saved).map(k => k.split(':')[0]), [other]);
+    assert.deepEqual(fake.xCalls, []);
   }
 });
 
@@ -535,13 +548,26 @@ function correctionFixture(t, column = 'results') {
   };
 }
 
-test('dedupes stable reports and posts same-day corrections by content hash or manual dispatch', async t => {
+test('a changed version never corrects by itself: only the explicit correction flag publishes over an earlier post', async t => {
   const fx = correctionFixture(t);
   assert.equal(fx.state(await fx.run()).state, 'PUBLISHED');
   fx.setReport({ ...report, generatedAt: '2026-11-30T09:31:00Z' });
   assert.equal(fx.state(await fx.run()).state, 'ALREADY_POSTED');
+  // The final score changes: a new version. Without correction=true nothing is posted and the run fails.
   fx.setReport({ ...report, finals: [{ ...report.finals[0], awayScore: 113 }] });
-  const corrected = fx.state(await fx.run());
+  await assert.rejects(fx.run(), err => {
+    const r = fx.state(err.result);
+    assert.equal(r.state, 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+    assert.equal(r.detail, 'RECEIPT_IS_ANOTHER_VERSION');
+    assert.equal(r.contentHash, null);
+    return true;
+  });
+  assert.equal(fx.posts.length, 1);
+  // The old receipt is kept as it was (still the earlier version), not rewritten as this version.
+  const kept = JSON.parse(fs.readFileSync(fx.file, 'utf8')).days['2026-11-29'].accounts['threads:1:results'];
+  assert.equal(kept.id, 'p1');
+  assert.notEqual(kept.contentHash, S.columnContentHash('results', socialFor({ ...report, finals: [{ ...report.finals[0], awayScore: 113 }] }).columns.results));
+  const corrected = fx.state(await fx.run({ correction: true }));
   assert.equal(corrected.state, 'CORRECTION_PUBLISHED');
   assert.equal(corrected.landingUrl, landingUrl);
   assert.equal(corrected.permalink, 'https://www.threads.com/@mosport.app/post/p2');
@@ -549,8 +575,10 @@ test('dedupes stable reports and posts same-day corrections by content hash or m
   assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT 昨日賽果 · 美東 2026-11-29\n/);
   assert.match(fx.posts[0].text, /熱火 113–108 騎士/);
   assert.equal(fx.state(await fx.run({ correction: true })).state, 'ALREADY_POSTED');
+  assert.equal(fx.state(await fx.run()).state, 'ALREADY_POSTED');
   fs.rmSync(fx.file);
   assert.equal(fx.state(await fx.run({ correction: true })).state, 'ALREADY_POSTED');
+  assert.equal(fx.state(await fx.run()).state, 'ALREADY_POSTED');
   assert.equal(fx.posts.length, 2);
 
   const manual = correctionFixture(t);
@@ -562,7 +590,7 @@ test('dedupes stable reports and posts same-day corrections by content hash or m
   assert.equal(manual.posts.length, 2);
 });
 
-test('each column is corrected on its own: a changed slate corrects 今日賽程 only', async t => {
+test('each column is corrected on its own: a changed slate touches 今日賽程 only, and only with the flag', async t => {
   const fx = correctionFixture(t, 'schedule');
   const res = correctionFixture(t, 'results');
   assert.equal(fx.state(await fx.run()).state, 'PUBLISHED');
@@ -570,7 +598,9 @@ test('each column is corrected on its own: a changed slate corrects 今日賽程
   const moved = { ...report, slate: [{ ...report.slate[0], tipoff: '2026-11-30T00:30:00Z' }] };
   fx.setReport(moved);
   res.setReport(moved);
-  assert.equal(fx.state(await fx.run()).state, 'CORRECTION_PUBLISHED');
+  await assert.rejects(fx.run(), err => fx.state(err.result).state === 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+  assert.equal(fx.posts.length, 1);
+  assert.equal(fx.state(await fx.run({ correction: true })).state, 'CORRECTION_PUBLISHED');
   assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT 今日賽程 · 台北 2026-11-30\n/);
   assert.equal(res.state(await res.run()).state, 'ALREADY_POSTED');
   assert.equal(res.posts.length, 1);
@@ -596,7 +626,9 @@ test('dedupes a rerender with identical facts and detects changes to card inputs
   assert.equal(fx.posts.length, 1);
 
   fx.setReport({ ...report, finals: [{ ...report.finals[0], homeScore: 109 }] }, { results: rerendered, schedule: schedJpeg });
-  assert.equal(fx.state(await fx.run()).state, 'CORRECTION_PUBLISHED');
+  await assert.rejects(fx.run(), err => fx.state(err.result).state === 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+  assert.equal(fx.posts.length, 1);
+  assert.equal(fx.state(await fx.run({ correction: true })).state, 'CORRECTION_PUBLISHED');
   assert.equal(fx.posts.length, 2);
 });
 
@@ -736,25 +768,100 @@ test('correction with different platform states: same text on both, no duplicate
   const first = platformFake();
   await assert.rejects(runAt({ column: 'results', fetch: first.fetch, env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't', SOCIAL_POST_RECEIPTS_FILE: file } }));
   assert.equal(first.sent.threads.length, 1);
-  // v2 (a corrected final) arrives; both platforms are configured now.
+  // v2 (a corrected final) arrives; both platforms are configured now. Without the flag: nothing goes out anywhere new as a correction.
   const fake = platformFake({ site: liveSite({ report: v2, social: socialFor(v2) }), threads: first.timelines.threads });
-  const out = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) });
+  await assert.rejects(runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) }), err => {
+    assert.equal(err.result.columns.results.threads.state, 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+    return true;
+  });
+  assert.equal(fake.sent.threads.length, 0);
+  // The operator confirms the correction: both platforms send one text, once each.
+  const out = await runAt({ column: 'results', correction: true, fetch: fake.fetch, env: bothEnv(file) });
   const c = out.columns.results;
   assert.equal(c.threads.state, 'CORRECTION_PUBLISHED');
-  assert.equal(c.instagram.state, 'CORRECTION_PUBLISHED');
   assert.equal(fake.sent.threads.length, 1);
-  assert.equal(fake.sent.instagram.length, 1);
-  assert.equal(fake.sent.threads[0].text, fake.sent.instagram[0].caption);
+  assert.equal(fake.sent.threads[0].text, fake.sent.instagram.at(-1).caption);
   assert.equal(c.x.text, fake.sent.threads[0].text);
   assert.match(c.x.text, /^Correction \[.{16}\] · /);
   assert.match(c.x.text, /熱火 113–108 騎士/);
+  assert.equal(c.version.identicalOnPlatforms, true);
   // Rerun of the same version: nothing is posted again and the X draft is still that same correction text.
+  const n = fake.sent.threads.length + fake.sent.instagram.length;
   const again = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) });
   assert.equal(again.columns.results.threads.state, 'ALREADY_POSTED');
   assert.equal(again.columns.results.instagram.state, 'ALREADY_POSTED');
-  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, 2);
+  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, n);
   assert.equal(again.columns.results.x.text, c.x.text);
   assert.equal(again.columns.results.x.sha256, c.x.sha256);
+});
+
+test('a later rerun reuses the confirmed version text: Threads has the correction, Instagram missed it, Instagram and the X draft get that same correction', async t => {
+  // DOT case (913710a): Threads already carries this version as a correction; Instagram did not send last time and has no post.
+  const hash = S.columnContentHash('results', social.columns.results);
+  const fixText = S.correctionText(resultsText, social.columns.results.marker, S.correctionTag(hash), 'www.mosport.app');
+  for (const withReceipt of [true, false]) {
+    const file = tmpReceipts(t);
+    if (withReceipt) fs.writeFileSync(file, JSON.stringify({ days: { '2026-11-29': { accounts: { 'threads:1:results': {
+      platform: 'threads', column: 'results', id: 'th-fix', contentHash: hash, correction: true, textSha256: sha(Buffer.from(fixText, 'utf8')),
+      permalink: 'https://www.threads.com/@mosport.app/post/th-fix', publishedAt, readbackPending: false } } } } }));
+    const fake = platformFake({ threads: [{ id: 'th-fix', text: fixText, permalink: 'https://www.threads.com/@mosport.app/post/th-fix' }] });
+    const out = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) });
+    const c = out.columns.results;
+    assert.equal(c.threads.state, 'ALREADY_POSTED');
+    assert.equal(c.instagram.state, 'CORRECTION_PUBLISHED');
+    assert.equal(fake.sent.threads.length, 0);
+    assert.deepEqual(fake.sent.instagram.map(b => b.caption), [fixText]);
+    assert.equal(c.x.text, fixText);
+    // Evidence is the text each platform actually carries, not just this run's draft.
+    const want = sha(Buffer.from(fixText, 'utf8'));
+    assert.deepEqual(c.version.sentSha256, { threads: want, instagram: want });
+    assert.equal(c.x.sha256, want);
+    assert.equal(c.version.identicalOnPlatforms, true);
+  }
+  // The mirror case: Threads has the plain version, Instagram missed it → Instagram gets the plain text.
+  const fake = platformFake({ threads: [{ id: 'th-plain', text: resultsText, permalink: 'https://www.threads.com/@mosport.app/post/th-plain' }] });
+  const out = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) });
+  assert.deepEqual(fake.sent.instagram.map(b => b.caption), [resultsText]);
+  assert.equal(out.columns.results.x.text, resultsText);
+  assert.equal(out.columns.results.version.identicalOnPlatforms, true);
+});
+
+test('platforms that already carry different texts for one version are reported, never called OK', async t => {
+  const hash = S.columnContentHash('results', social.columns.results);
+  const fixText = S.correctionText(resultsText, social.columns.results.marker, S.correctionTag(hash), 'www.mosport.app');
+  const fake = platformFake({
+    threads: [{ id: 'th-fix', text: fixText, permalink: 'https://www.threads.com/@mosport.app/post/th-fix' }],
+    instagram: [{ id: 'ig-plain', caption: resultsText, permalink: 'https://www.instagram.com/p/ig-plain/' }]
+  });
+  await assert.rejects(runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) }), err => {
+    assert.deepEqual(err.result.errors, ['results:PLATFORM_TEXT_DIVERGED']);
+    assert.equal(err.result.columns.results.version.identicalOnPlatforms, false);
+    return true;
+  });
+  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, 0);
+});
+
+test('an old correction post with the same prefix but another body is not this version (whole-text match only)', async t => {
+  // DOT case (913710a): same "Correction [..] · " prefix, different text after it.
+  const hash = S.columnContentHash('results', social.columns.results);
+  const tag = S.correctionTag(hash);
+  const fake = platformFake({
+    threads: [{ id: 'th-odd', text: tag + resultsText.replace('112', '111'), permalink: 'https://www.threads.com/@mosport.app/post/th-odd' }],
+    instagram: [{ id: 'ig-ok', caption: tag + resultsText, permalink: 'https://www.instagram.com/p/ig-ok/' }]
+  });
+  const file = tmpReceipts(t);
+  await assert.rejects(runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) }), err => {
+    const c = err.result.columns.results;
+    assert.equal(c.threads.state, 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+    assert.equal(c.threads.contentHash, null);
+    assert.equal(c.instagram.state, 'ALREADY_POSTED');
+    assert.equal(c.instagram.contentHash, hash);
+    return true;
+  });
+  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, 0);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts;
+  assert.equal(saved['threads:1:results'], undefined);
+  assert.equal(saved['instagram:2:results'].contentHash, hash);
 });
 
 test('a required platform that is not configured: the other still posts and keeps its receipt, the run fails as partial, the rerun fills only the gap', async t => {
@@ -829,24 +936,43 @@ test('an older post with the same marker is not this version: no repost, reporte
   assert.equal(fake.sent.threads.length, 1);
 });
 
-test('alert key: target Taipei date + column; two columns on one UTC day differ, a retry of one column does not', () => {
+test('alert key: the task\'s target Taipei date + column; two columns differ, a retry or a late rerun of one task does not', t => {
   // 昨日賽果 17:30 Taipei 12/2 and 今日賽程 06:30 Taipei 12/3 both fall on UTC 2026-12-02.
-  const results = S.alertKey('results', '2026-12-02T09:30:00Z');
-  const retry = S.alertKey('results', '2026-12-02T09:52:00Z');
-  const schedule = S.alertKey('schedule', '2026-12-02T22:30:00Z');
+  const results = S.alertKey('results', { now: '2026-12-02T09:30:00Z' });
+  const retry = S.alertKey('results', { now: '2026-12-02T09:52:00Z' });
+  const schedule = S.alertKey('schedule', { now: '2026-12-02T22:30:00Z' });
   assert.equal(results, 'mosport-daily-social-failure:2026-12-02:results');
   assert.equal(schedule, 'mosport-daily-social-failure:2026-12-03:schedule');
   assert.equal(retry, results);
   assert.notEqual(schedule, results);
-  assert.equal(S.alertKey('nonsense', '2026-12-02T09:30:00Z'), 'mosport-daily-social-failure:2026-12-02:unknown');
-  // The workflow builds the same key and keeps the existing issue + comment dedupe (no new alert pipeline).
+  assert.equal(S.alertKey('nonsense', { now: '2026-12-02T09:30:00Z' }), 'mosport-daily-social-failure:2026-12-02:unknown');
+  // DOT case (913710a): the 12/2 昨日賽果 task rerun after Taipei midnight (and days later) keeps the 12/2 key,
+  // because the date comes from the task's file (taipeiDate), not from the clock.
+  for (const now of ['2026-12-02T16:30:00Z', '2026-12-03T03:00:00Z', '2026-12-05T10:00:00Z']) {
+    assert.equal(S.alertKey('results', { day: '2026-12-01', now }), results, now);
+    assert.equal(S.alertKey('schedule', { day: '2026-12-01', now }), schedule, now);
+  }
+  // Without a social file the date is derived from the task's ET day, still not from the clock.
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'social-key-'));
+  t.after(() => fs.rmSync(empty, { recursive: true, force: true }));
+  assert.equal(S.alertKey('results', { day: '2026-12-01', now: '2026-12-09T00:00:00Z', siteRoot: empty }), results);
+  assert.equal(S.alertKey('schedule', { day: '2026-12-01', now: '2026-12-09T00:00:00Z', siteRoot: empty }), schedule);
+  // A file whose first tipoff lands on another Taipei date wins over the derived date.
+  fs.mkdirSync(path.join(empty, 'data/social'), { recursive: true });
+  fs.writeFileSync(path.join(empty, 'data/social/2026-12-01.json'), JSON.stringify({ columns: { schedule: { taipeiDate: '2026-12-04' } } }));
+  assert.equal(S.alertKey('schedule', { day: '2026-12-01', siteRoot: empty }), 'mosport-daily-social-failure:2026-12-04:schedule');
+
+  // The workflow takes the key from the social job (the task), keeps the existing issue + comment dedupe, and
+  // only falls back to the clock when the job could not name its task at all.
   const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
   const alert = yaml.slice(yaml.indexOf('\n  social_alert:\n'), yaml.indexOf('\n  token_check:\n'));
-  assert.ok(alert.includes('key="<!-- mosport-daily-social-failure:$(TZ=Asia/Taipei date +%F):$COLUMN -->"'));
-  assert.ok(alert.includes('COLUMN: ${{ needs.social.outputs.column }}'));
+  assert.ok(alert.includes('ALERT_KEY: ${{ needs.social.outputs.alert_key }}'));
+  assert.ok(alert.includes('key="<!-- $ALERT_KEY -->"'));
   assert.ok(alert.includes('if ! grep -qF "$key" <<< "$seen"; then gh issue comment'));
   assert.doesNotMatch(alert, /date -u \+%F/);
   const job = yaml.slice(yaml.indexOf('\n  social:\n'), yaml.indexOf('\n  social_alert:\n'));
+  assert.ok(job.includes('alert_key: ${{ steps.post.outputs.alert_key || steps.key.outputs.alert_key }}'));
+  assert.ok(job.includes('echo "alert_key=$(node scripts/nba-daily-social.js --alert-key --column "$column" --date "$date")" >> "$GITHUB_OUTPUT"'));
   assert.match(job, /column: \$\{\{ steps\.column\.outputs\.column \}\}/);
   // No shell pre-check that could turn a missing required platform into a quiet skip.
   assert.doesNotMatch(job, /threads_ready|ig_ready|SECRETS_MISSING/);

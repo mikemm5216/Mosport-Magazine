@@ -374,12 +374,15 @@ function socialRel(day) { return 'data/social/' + day + '.json'; }
  *  - a daily JSON exists for <key> → build both columns from its exact bytes;
  *  - no daily JSON (no finals last night, or the report is not out yet) → build the schedule column from the
  *    verified official schedule alone;
- *  - the official schedule has no game that ET day → nothing (normal).
+ *  - the official schedule has no game that ET day → nothing (normal);
+ *  - an open bot PR already carries the file (`pending`) → nothing, so a retry never opens a duplicate PR.
  * Returns { day, slateDay, files } (site-relative files written, possibly none).
  */
-async function ensureScheduleSocial(nowIso) {
+async function ensureScheduleSocial(nowIso, pending = []) {
   const Social = require('./daily-social-columns.js');
   const day = defaultFinalsDay(nowIso), slateDay = addEtDays(day, 1);
+  // An open (not yet merged) bot PR already carries this file: do not build it again, no second PR.
+  if (pending.includes(day)) return { day, slateDay, files: [], pending: true };
   const file = path.join(siteRoot, socialRel(day));
   if (fs.existsSync(file)) {
     try {
@@ -441,7 +444,9 @@ async function main(argv = process.argv.slice(2)) {
       // After the report step, also make sure the 今日賽程 social column for today's ET slate exists.
       'ensure-schedule': { type: 'boolean', default: false },
       // No report this run (no completed unpublished ET day): only the 今日賽程 social column.
-      'schedule-only': { type: 'boolean', default: false }
+      'schedule-only': { type: 'boolean', default: false },
+      // ET day social files already carried by an open bot PR (repeatable); they are not built again.
+      'pending-social': { type: 'string', multiple: true }
     }
   });
   if (values['check-publish']) {
@@ -450,7 +455,7 @@ async function main(argv = process.argv.slice(2)) {
   const nowIso = values.now || new Date().toISOString();
   const ran = values['schedule-only'] ? scheduleOnlyRun(values, nowIso) : await reportRun(values);
   if ((values['ensure-schedule'] || values['schedule-only']) && values.write) {
-    const ensured = await ensureScheduleSocial(nowIso);
+    const ensured = await ensureScheduleSocial(nowIso, values['pending-social'] || []);
     if (ensured.files.length) {
       const summary = ran.summary;
       const add = ensured.files.map(f => 'site/' + f);
