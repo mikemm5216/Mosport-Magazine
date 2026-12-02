@@ -1,0 +1,169 @@
+# Daily social columns — `mosport-media/daily-social@1`
+
+本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
+
+Founder basis: Magazine #35 comment 7333067200 (2026-12-02 10:39 Asia/Taipei) approved two fixed daily
+columns, 「今日賽程」 and 「昨日賽果」, in Design D, with platform receipts recorded per post; Michael (t154u):
+「X還是手動但是內容要跟其他兩個一樣啊」. Generator: `scripts/daily-social-columns.js`. Validator:
+`validateDocument()` / `checkAgainstSource()` in the same file. Tests: `tests/unit/daily-social-columns.test.js`.
+
+## Public location
+
+| What | Repository path | Public URL |
+|---|---|---|
+| Columns | `site/data/social/YYYY-MM-DD.json` | `https://www.mosport.app/data/social/YYYY-MM-DD.json` |
+| 「今日賽程」 card | `site/data/social/YYYY-MM-DD-schedule.jpg` | `https://www.mosport.app/data/social/YYYY-MM-DD-schedule.jpg` |
+| 「昨日賽果」 card | `site/data/social/YYYY-MM-DD-results.jpg` | `https://www.mosport.app/data/social/YYYY-MM-DD-results.jpg` |
+
+`site/data/social/README.md` is a repository note only; the public build never ships it.
+
+## Date mapping (read this before using a file)
+
+`YYYY-MM-DD` in the file name is the **ET league day** (`leagueDay`) of the source daily report
+`site/data/daily/YYYY-MM-DD.json` — the night whose finals the report carries ("last night" in ET).
+Each column states its own Taipei date:
+
+| Column | Facts | `taipeiDate` | `publishTargetTaipei` |
+|---|---|---|---|
+| `results` 「昨日賽果」 | the report's finals: ET `leagueDay` | `leagueDay + 1` — the Taipei day the daily report publishes | `<taipeiDate>T17:30:00+08:00` |
+| `schedule` 「今日賽程」 | the report's slate: ET `slateDay` = `leagueDay + 1` | Taipei calendar date of the first tipoff | `<taipeiDate>T07:00:00+08:00` |
+
+Worked example, `2026-12-01.json`:
+
+- 「昨日賽果」 = the 8 ET 2026-12-01 finals; `taipeiDate` 2026-12-02, target 17:30 Taipei on 12/2.
+- 「今日賽程」 = the 11 ET 2026-12-02 games; first tipoff 2026-12-03T00:00:00Z = 08:00 Taipei on 12/3;
+  `taipeiDate` 2026-12-03, target 07:00 Taipei on 12/3.
+
+So on Taipei 12/3 the 07:00 「今日賽程」 post comes from `2026-12-01.json`, and the 17:30 「昨日賽果」 post
+comes from `2026-12-02.json` (ET 12/2 finals). `publishTargetTaipei` is documentation; only the workflow
+slot decides when anything runs (the 「今日賽程」 cron is `30 22 * * *` UTC = 06:30 Taipei, a buffer before the 07:00 target), and the publisher refuses 「今日賽程」 once its first game has started.
+
+## Document
+
+```json
+{
+  "schema": "mosport-media/daily-social@1",
+  "day": "2026-12-01",
+  "dateBasis": "day = ET league day of the source daily report (leagueDay); each column states its own taipeiDate",
+  "generatedAt": "2026-12-02T08:31:00.000Z",
+  "source": { "kind": "daily-report", "path": "data/daily/2026-12-01.json", "sha256": "<64 hex>", "url": "https://www.mosport.app/data/daily/2026-12-01.json" },
+  "posting": "Threads, Instagram and the manual X draft use each column text byte for byte",
+  "columns": { "schedule": { ... }, "results": { ... } }
+}
+```
+
+Every column object:
+
+| Field | Meaning |
+|---|---|
+| `column` | `schedule` or `results` (must equal its key) |
+| `title` | `今日賽程` / `昨日賽果` |
+| `marker` | `MOSPORT 今日賽程 · 台北 <taipeiDate>` / `MOSPORT 昨日賽果 · 美東 <leagueDay>`; the first line of `text`; dedupe key |
+| `leagueDay` | equals `day` |
+| `slateDay`, `firstTipoff` | `schedule` only: ET slate day and earliest tipoff (ISO) |
+| `taipeiDate`, `publishTargetTaipei` | see Date mapping |
+| `text` | the one shared post text |
+| `link` | `www.mosport.app` (Founder 2026-12-01 19:36: the only link) |
+| `x_weighted_length` | `weightedLength(text)` from `scripts/x-text.js`; ≤ 280 |
+| `x_weighted_length_autolink` | the same count with the bare `www.` link weighted as a URL (23), as X does once it auto-links; ≤ 280 |
+| `threads_length`, `threads_code_points` | `text.length` and code points; ≤ 500 |
+| `ig_length` | `text.length`; ≤ 2200 |
+| `games` | NBA game IDs the column covers, in source order |
+| `facts_sha256` | sha256 of the facts the column states (results: game, teams, final scores; schedule: game, teams, tipoffs). The same value whichever source built the column; the publisher's version hash is `sha256([column, marker, text, facts_sha256])` |
+| `image` | `{ url, file, sha256, width, height, format: "jpeg" }` — the Design D column card |
+| `generatedAt` | ISO time of generation |
+| `source` | `{ kind, path, sha256 }` of the exact daily JSON bytes, or `{ kind, slateDay, sha256 }` for a schedule-only file (see Sources) |
+
+A column is **absent** when the source has no data for it (no finals → no `results`, no slate → no
+`schedule`); with neither, no file is written. Nothing is filled with 0, a placeholder or a default.
+
+## Text rules
+
+- One `text` per column. Threads, the Instagram caption and the manual X draft use it **byte for byte**.
+  No per-platform truncation, extra wording or platform-only hashtags (`#NBA #MOSPORT` is part of the
+  shared text).
+- 「今日賽程」: marker, 「美東 M/D 共 N 場（NBA 官方賽程）」, 「台灣時間 M/D HH:MM 首場開打」 (first tipoff in Taipei),
+  a pointer to the card, link, hashtags. No 「今晚」: the post goes out on the Taiwan morning of the ET evening games.
+- 「昨日賽果」: marker, the final count with the source wording (官方 NBA 賽果，ESPN 交叉核對), the first three
+  finals in source order as Design D score lines (「溜馬 124–107 騎士」, away first), 「其餘 N 場比分見圖」 when
+  there are more, link, hashtags. The card shows every final.
+- Facts only (teams, final scores, tipoffs, counts, link). `FORBIDDEN_TERMS` from `daily-social-d.js`
+  applies. No picks, probabilities, analysis, highlights the source does not carry, or focus games.
+- If a text would pass any limit the build fails (`X_TOO_LONG`, `THREADS_TOO_LONG`, `IG_TOO_LONG`); the
+  generator never switches to shorter wording.
+
+## Cards
+
+Design D (`daily-social-d.js` `cardHtml`) rendered offline by `render-daily-social-d.js renderPage`
+(local files only, font/overflow/clipping checks) with the public editorial team-identification registry.
+1080×1350 JPEG (Instagram does not accept PNG). One card per column, titled with the column name (今日賽程 / 昨日賽果); more than 8 rows switch to the compact
+two-column layout. Threads and Instagram attach the column card; X attaches it manually.
+
+## Producers and consumers
+
+- Producer: `nba-daily-report.js --write` writes the columns in the same bot PR as the daily JSON
+  (`writeReport` → `daily-social-columns.js writeSocial`). Every scheduled report run also calls
+  `ensureScheduleSocial()` (`--ensure-schedule`, or `--schedule-only` when no report is written), see Sources. If the daily JSON is unchanged but the social
+  file is missing, a manual report run adds only the social files (`SOCIAL_ADDED`).
+- Public build: `build-public-release.js socialGate` ships a daily-report file only if its day is in the daily index and
+  `checkAgainstSource()` passes against the exact daily bytes; a schedule-only file only if its day is **not** in the
+  daily index and `checkAgainstSchedule()` passes against the repository's official schedule. In both cases it checks (schema, hash, texts the generator would
+  produce), and each JPEG's hash and size match. Any other file in `site/data/social` stops the build.
+- Publisher: `nba-daily-social.js --column schedule|results|all` (see `docs/ops/META-SOCIAL-SETUP.md`).
+- Manual X: the CONTROL routine 「Mosport daily X post draft」 (see `docs/ops/X-SOCIAL-SETUP.md`).
+
+## Later entry for MOSPORT-A focus content (not wired)
+
+Focus games, analysis and postgame review come only from MOSPORT-A (Mosport-NBA #200 / #201) and only
+after a separate decision. They would be a new column key with its own validator; `RESEARCH_PAGE_ENABLED`
+in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any column key other than
+`schedule` and `results` until then.
+
+## Sources: 「今日賽程」 does not depend on last night's results
+
+| `source.kind` | When | Columns | `source` |
+|---|---|---|---|
+| `daily-report` | a daily report exists for the ET day `day` | `results` and/or `schedule` | `path`, `sha256` of the daily JSON bytes, `url` |
+| `official-schedule` | no daily report for `day` (no finals last night, or the report is not out yet) | `schedule` only | `slateDay` (= `day` + 1), `sha256` = the schedule column's `facts_sha256` |
+
+- Every scheduled report run (16:30 / 16:57 Taipei) makes sure the file for today's ET slate has a schedule column:
+  from the daily JSON if one exists for that day, otherwise from the verified official schedule
+  (`nba-daily-report.js tonightSlate`: season catalog + saved schedule observations). No game on the schedule → no file.
+- When the daily report for that day is published later, the file is rebuilt from it (both columns). The schedule
+  column keeps the same marker, text and `facts_sha256`, so it is not a new version and is not posted twice.
+- A schedule-only file never carries 「昨日賽果」; the validator refuses it.
+- The 06:30 slot picks its file with `daily-social-columns.js scheduled-schedule-day`: the file whose schedule column
+  covers today's ET slate. It does not read the daily report index. No game that ET day → skip (normal). Games on the
+  schedule but no such file → `SCHEDULE_FILE_MISSING`, the job fails and the alert opens.
+
+## Versions, corrections and what counts as delivered
+
+- A column **version** = marker + text + facts (`columnContentHash`). The first post of a version is the plain `text`.
+- **Corrections are explicit.** Only the operator's `correction=true` publishes over an earlier post. A receipt for
+  another version (the facts changed) never corrects by itself: it is reported as `OLD_POST_FOUND_VERSION_UNCONFIRMED`
+  (`detail: RECEIPT_IS_ANOTHER_VERSION`), nothing is posted and the run fails.
+- **One text per version, across runs.** The correction text is `Correction [<16 hex of the version hash>] · ` + text
+  (or the short fallback when that would pass X's limit). Once a platform carries this version, its form (plain or
+  correction) is the form: a later run that fills a gap on the other platform sends that very text, and the manual
+  X draft in the run output is that text too. With nothing delivered yet, the form is a correction only when
+  `correction=true` makes a platform correct in that run.
+- **Delivered means read back.** After a post is accepted, the job reads it back including its text (Threads `text`,
+  Instagram `caption`) and compares the whole text with the version it sent. Only a match is delivered and gets
+  `textSha256` / `readbackTextSha256`. Another text → `PUBLISHED_TEXT_MISMATCH` (`POST_READBACK_TEXT_MISMATCH`, with
+  `expectedTextSha256` and `readbackTextSha256`); no text in the readback → `PUBLISHED_TEXT_UNCONFIRMED`
+  (`POST_READBACK_TEXT_MISSING`). In both cases the post id is kept (receipt stays `readbackPending`), the platform is
+  not delivered, the run fails, and a rerun reads again and never posts again.
+- Evidence: `columns.<column>.version.sentSha256` lists the sha256 of the text each platform actually carries for
+  this version (confirmed by readback, or the matched live post), and `identicalOnPlatforms` says they are one value equal
+  to the X draft's sha256. Platforms that already carry different texts for one version are reported as
+  `PLATFORM_TEXT_DIVERGED` (run fails, nothing more is posted).
+- A platform has this version only if a receipt holds this version hash or a live post's **whole** text equals this
+  version's plain text or its correction text (a matching marker or correction prefix is not enough). An older post with the same marker but another text is reported as `OLD_POST_FOUND_VERSION_UNCONFIRMED`:
+  nothing is posted, no delivery receipt is written, and the run fails so someone looks. Publishing over it needs the
+  explicit `correction=true` dispatch.
+- Threads and Instagram are both required (`REQUIRED_PLATFORMS`). A platform without credentials
+  (`REQUIRED_PLATFORM_NOT_CONFIGURED`), an account that fails verification (`CREDENTIAL_ACCOUNT_MISMATCH` /
+  `CREDENTIAL_ACCOUNT_UNVERIFIED`: that platform alone is closed, nothing is read from or posted to it), a failed
+  post or an unconfirmed old post makes the run
+  `SOCIAL_PARTIAL_OR_FAILED` (`partial: true` when the other platform delivered). The delivered platform keeps its
+  receipt; a rerun only posts where the version is missing. One platform never waits for the other.

@@ -336,6 +336,61 @@ function dailyGate() {
   return files;
 }
 
+/* zh-TW social columns (docs/contracts/DAILY_SOCIAL_V1.md). Optional per indexed daily day: a day without
+   data/social/<day>.json simply publishes none. A present file must satisfy mosport-media/daily-social@1, name
+   the exact bytes of its daily JSON, carry the texts the generator produces from those bytes, and point at
+   JPEGs whose hash and size match. Anything else in data/social stops the build. */
+function socialGate(dailyDays, from = sourceRoot, slateFor = null) {
+  const read = rel => {
+    if (!/^[a-zA-Z0-9._/-]+$/.test(rel) || rel.split('/').includes('..')) throw Error('INVALID_SOURCE_PATH');
+    const p = path.join(from, rel);
+    if (!fs.statSync(p).isFile() || fs.lstatSync(p).isSymbolicLink()) throw Error('NOT_REGULAR_SOURCE: ' + rel);
+    return fs.readFileSync(p);
+  };
+  const dir = path.join(from, 'data/social');
+  if (!fs.existsSync(dir)) return [];
+  const Social = require(path.join(__dirname, 'daily-social-columns.js'));
+  const { jpegSize } = require(path.join(__dirname, 'render-daily-card.js'));
+  const files = [];
+  const expected = new Set();
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (name === 'README.md') continue;
+    const m = /^(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
+    if (!m) continue;
+    const day = m[1];
+    const rel = Social.socialRel(day);
+    let doc;
+    try { doc = JSON.parse(read(rel).toString('utf8')); } catch { throw Error('SOCIAL_JSON_INVALID: ' + day); }
+    let errors;
+    if (doc && doc.source && doc.source.kind === Social.KIND_SCHEDULE) {
+      // 今日賽程 only, built from the verified official schedule because no daily report exists for this ET day.
+      // Once that day's daily report is published the file must be rebuilt from it (both columns).
+      if (dailyDays.has(day)) throw Error('SOCIAL_SCHEDULE_ONLY_BUT_DAILY_EXISTS: ' + day);
+      const slate = (slateFor || require(path.join(__dirname, 'nba-daily-report.js')).tonightSlate)(doc.source.slateDay);
+      errors = Social.checkAgainstSchedule(doc, slate);
+    } else {
+      if (!dailyDays.has(day)) throw Error('SOCIAL_DAY_NOT_INDEXED: ' + day);
+      errors = Social.checkAgainstSource(doc, read('data/daily/' + day + '.json'));
+    }
+    if (errors.length) throw Error('SOCIAL_INVALID: ' + day + ':' + errors.join(','));
+    files.push(rel);
+    expected.add(name);
+    for (const c of Object.values(doc.columns)) {
+      const bytes = read(c.image.file);
+      if (hash(bytes) !== c.image.sha256) throw Error('SOCIAL_IMAGE_HASH: ' + c.image.file);
+      if (bytes[0] !== 0xFF || bytes[1] !== 0xD8 || bytes[2] !== 0xFF) throw Error('SOCIAL_IMAGE_NOT_JPEG: ' + c.image.file);
+      const [w, h] = jpegSize(bytes);
+      if (w !== c.image.width || h !== c.image.height) throw Error('SOCIAL_IMAGE_SIZE: ' + c.image.file);
+      files.push(c.image.file);
+      expected.add(path.basename(c.image.file));
+    }
+  }
+  for (const name of fs.readdirSync(dir)) {
+    if (name !== 'README.md' && !expected.has(name)) throw Error('SOCIAL_STRAY_FILE: ' + name);
+  }
+  return files;
+}
+
 function officialGate(catalog, teams) {
   const C = require(path.join(sourceRoot, 'js/contracts/contracts.js'));
   // A saved per-game file must be a pregame observation valid exactly until tip-off, never a season row.
@@ -711,6 +766,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const dailyFiles = dailyGate();
   // The reader lists Daily only when at least one report shipped.
   const dailyIndex = JSON.parse(read('data/daily/index.json'));
+  const socialFiles = socialGate(new Set(dailyIndex.days));
   const releasedGames = new Map([...editions, ...season.seasonEditions].map(e => [e.id, e]));
   const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
     new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes,
@@ -726,7 +782,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
     researchPreview ? researchPreviewAllowlist : researchAllowlist, { preview: researchPreview }) : { files: new Map(), digests: {}, withheld: {} };
   for (const [id, digest] of Object.entries(research.digests))
     analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), research: digest, ...(researchPreview ? { researchPreview: true } : {}) };
-  const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...fonts, ...activeAssets];
+  const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...socialFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output
   const eligible = new Set([...sourceFiles, 'data/asset-registry.json',
@@ -801,4 +857,4 @@ if (require.main === module) {
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }
 }
-module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, researchGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };
+module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, socialGate, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, researchGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };

@@ -354,7 +354,51 @@ async function writeReport(report, opts) {
   const latest = days[days.length - 1];
   const next = { schema: INDEX_SCHEMA, latest, days };
   fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(next, null, 2) + '\n');
-  return { report, wrote: true, reason: 'WRITTEN', files: [reportRel(day), next.latest && cardMeta ? cardRel(day) : null, 'data/daily/index.json'].filter(Boolean) };
+  // Same bot PR: the zh-TW social columns (site/data/social/<day>.json + cards) from these exact bytes.
+  const social = opts.skipCard || opts.skipSocial ? [] : await writeSocialFor(report, body);
+  return { report, wrote: true, reason: 'WRITTEN', files: [reportRel(day), next.latest && cardMeta ? cardRel(day) : null, 'data/daily/index.json', ...social].filter(Boolean) };
+}
+
+/** site/data/social for one written daily JSON (scripts/daily-social-columns.js). Returns site-relative files. */
+async function writeSocialFor(report, dailyBytes) {
+  const Social = require('./daily-social-columns.js');
+  return (await Social.writeSocial(report, dailyBytes, { siteRoot })).files;
+}
+
+function socialRel(day) { return 'data/social/' + day + '.json'; }
+
+/**
+ * 「今日賽程」 must not depend on last night's results. For the ET slate day of `nowIso` (file key = the ET day
+ * before it), make sure site/data/social/<key>.json carries a schedule column:
+ *  - already there → nothing;
+ *  - a daily JSON exists for <key> → build both columns from its exact bytes;
+ *  - no daily JSON (no finals last night, or the report is not out yet) → build the schedule column from the
+ *    verified official schedule alone;
+ *  - the official schedule has no game that ET day → nothing (normal);
+ *  - an open bot PR already carries the file (`pending`) → nothing, so a retry never opens a duplicate PR.
+ * Returns { day, slateDay, files } (site-relative files written, possibly none).
+ */
+async function ensureScheduleSocial(nowIso, pending = []) {
+  const Social = require('./daily-social-columns.js');
+  const day = defaultFinalsDay(nowIso), slateDay = addEtDays(day, 1);
+  // An open (not yet merged) bot PR already carries this file: do not build it again, no second PR.
+  if (pending.includes(day)) return { day, slateDay, files: [], pending: true };
+  const file = path.join(siteRoot, socialRel(day));
+  if (fs.existsSync(file)) {
+    try {
+      const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (doc.columns && doc.columns.schedule && doc.columns.schedule.slateDay === slateDay) return { day, slateDay, files: [] };
+    } catch { /* rebuilt below */ }
+  }
+  const dailyPath = path.join(siteRoot, reportRel(day));
+  if (fs.existsSync(dailyPath)) {
+    const bytes = fs.readFileSync(dailyPath);
+    return { day, slateDay, files: await writeSocialFor(JSON.parse(bytes.toString('utf8')), bytes) };
+  }
+  const slate = tonightSlate(slateDay);
+  if (!slate.length) return { day, slateDay, files: [] };
+  const made = await Social.writeSocial(Social.scheduleOnlyReport(day, slate), null, { siteRoot });
+  return { day, slateDay, slate: slate.length, files: made.files };
 }
 
 function alreadySame(report) {
@@ -396,12 +440,54 @@ async function main(argv = process.argv.slice(2)) {
       'skip-card': { type: 'boolean', default: false },
       'out-report': { type: 'string' },
       'check-publish': { type: 'string' },
-      'publish-base': { type: 'string' }
+      'publish-base': { type: 'string' },
+      // After the report step, also make sure the 今日賽程 social column for today's ET slate exists.
+      'ensure-schedule': { type: 'boolean', default: false },
+      // No report this run (no completed unpublished ET day): only the 今日賽程 social column.
+      'schedule-only': { type: 'boolean', default: false },
+      // ET day social files already carried by an open bot PR (repeatable); they are not built again.
+      'pending-social': { type: 'string', multiple: true }
     }
   });
   if (values['check-publish']) {
     return checkPublish(values['check-publish'], values['publish-base']);
   }
+  const nowIso = values.now || new Date().toISOString();
+  const ran = values['schedule-only'] ? scheduleOnlyRun(values, nowIso) : await reportRun(values);
+  if ((values['ensure-schedule'] || values['schedule-only']) && values.write) {
+    const ensured = await ensureScheduleSocial(nowIso, values['pending-social'] || []);
+    if (ensured.files.length) {
+      const summary = ran.summary;
+      const add = ensured.files.map(f => 'site/' + f);
+      summary.wrote = true;
+      summary.publish = true;
+      if (!ran.publish) summary.reason = 'SOCIAL_SCHEDULE_ADDED';
+      summary.files = [...new Set([...(summary.files || []), ...ensured.files])];
+      summary.publishFiles = [...new Set([...summary.publishFiles, ...add])];
+      summary.scheduleSocial = { day: ensured.day, slateDay: ensured.slateDay,
+        sha256: sha256(fs.readFileSync(path.join(siteRoot, socialRel(ensured.day)))) };
+      console.log(JSON.stringify(summary, null, 2));
+      if (values['out-report']) fs.writeFileSync(values['out-report'], JSON.stringify(summary, null, 2) + '\n');
+      return { ...ran, publish: true };
+    }
+  }
+  return ran;
+}
+
+/** --schedule-only: no report is built or written; the summary only frames the 今日賽程 social step. */
+function scheduleOnlyRun(values, nowIso) {
+  const day = defaultFinalsDay(nowIso);
+  const summary = {
+    schema: 'mosport-media/daily-report-run@1', leagueDay: day, slateDay: addEtDays(day, 1), skip: true,
+    reason: values.write ? 'NO_REPORT_THIS_RUN' : 'DRY_RUN', finals: 0, slate: tonightSlate(addEtDays(day, 1)).length,
+    blocked: [], wrote: false, publish: false, publishFiles: []
+  };
+  console.log(JSON.stringify(summary, null, 2));
+  if (values['out-report']) fs.writeFileSync(values['out-report'], JSON.stringify(summary, null, 2) + '\n');
+  return { code: 0, publish: false, summary, report: null };
+}
+
+async function reportRun(values) {
   const built = await buildReport({ date: values.date, now: values.now, scheduled: values.scheduled });
   const summary = {
     schema: 'mosport-media/daily-report-run@1',
@@ -431,6 +517,24 @@ async function main(argv = process.argv.slice(2)) {
     return { code: 0, publish: false, summary, report: built.report };
   }
   if (alreadySame(built.report) && fs.existsSync(path.join(siteRoot, cardRel(built.report.leagueDay)))) {
+    const day = built.report.leagueDay;
+    if (!values['skip-card'] && !fs.existsSync(path.join(siteRoot, socialRel(day)))) {
+      // The published daily JSON is unchanged; add only its missing social columns from the committed bytes.
+      const bytes = fs.readFileSync(path.join(siteRoot, reportRel(day)));
+      const files = await writeSocialFor(JSON.parse(bytes.toString('utf8')), bytes);
+      if (files.length) {
+        summary.wrote = true;
+        summary.publish = true;
+        summary.reason = 'SOCIAL_ADDED';
+        summary.files = files;
+        summary.publishFiles = files.map(f => 'site/' + f);
+        summary.reportSha256 = sha256(bytes);
+        summary.socialSha256 = sha256(fs.readFileSync(path.join(siteRoot, socialRel(day))));
+        console.log(JSON.stringify(summary, null, 2));
+        writeOut();
+        return { code: 0, publish: true, summary, report: built.report };
+      }
+    }
     summary.reason = 'UNCHANGED';
     console.log(JSON.stringify(summary, null, 2));
     writeOut();
@@ -444,10 +548,15 @@ async function main(argv = process.argv.slice(2)) {
   summary.publishFiles = written.files.map(f => 'site/' + f);
   summary.reportSha256 = sha256(fs.readFileSync(path.join(siteRoot, reportRel(written.report.leagueDay))));
   if (written.report.card) summary.cardSha256 = written.report.card.sha256;
+  if (fs.existsSync(path.join(siteRoot, socialRel(written.report.leagueDay))))
+    summary.socialSha256 = sha256(fs.readFileSync(path.join(siteRoot, socialRel(written.report.leagueDay))));
   console.log(JSON.stringify(summary, null, 2));
   writeOut();
   return { code: 0, publish: true, summary, report: written.report };
 }
+
+/** Every path a daily-report bot PR may touch (the workflow's patch allowlist mirrors it). */
+const PUBLISH_PATH_RE = /^site\/data\/(daily\/index\.json|daily\/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg)|social\/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-(results|schedule)\.jpg))$/;
 
 function checkPublish(reportPath, base) {
   // Used by the publish job: the staged tree must contain exactly the report's daily files.
@@ -456,16 +565,31 @@ function checkPublish(reportPath, base) {
     throw new Blocked('PUBLISH_REPORT_INVALID');
   const allowed = new Set(run.publishFiles);
   // validated by the workflow path allowlist too
-  if (![...allowed].every(f => /^site\/data\/daily\/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg)$/.test(f) || f === 'site/data/daily/index.json'))
+  if (![...allowed].every(f => PUBLISH_PATH_RE.test(f)))
     throw new Blocked('PUBLISH_PATH_NOT_ALLOWED');
   console.log('PUBLISH_CHECK_OK base=' + (base || '') + ' files=' + run.publishFiles.length);
   return { code: 0 };
 }
 
 function prTitle(summary) {
+  if (summary.reason === 'SOCIAL_SCHEDULE_ADDED')
+    return 'Social 今日賽程 column for ET slate ' + summary.scheduleSocial.slateDay + ' (no daily report in this run)';
   return 'Daily report ' + summary.leagueDay + ' (' + summary.finals + ' official finals)';
 }
 function prBody(summary) {
+  if (summary.reason === 'SOCIAL_SCHEDULE_ADDED') {
+    return [
+      '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。',
+      '',
+      'Automated zh-TW social column 「今日賽程」 for ET slate day **' + summary.scheduleSocial.slateDay + '**. No daily report was written in this run; the column comes from the verified official schedule or from the already published daily JSON.',
+      '',
+      '- Social columns (site/data/social/' + summary.scheduleSocial.day + '.json) sha256 `' + summary.scheduleSocial.sha256 + '`',
+      '',
+      'Facts only (teams and tipoffs). Posts go out only from the scheduled social job, never from this PR.',
+      '',
+      'Allow: https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7250825504'
+    ].join('\n');
+  }
   const lines = [
     '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。',
     '',
@@ -475,6 +599,8 @@ function prBody(summary) {
     '- Tonight slate (ET ' + summary.slateDay + '): ' + summary.slate,
     summary.reportSha256 ? '- Report sha256 `' + summary.reportSha256 + '`' : '',
     summary.cardSha256 ? '- Card sha256 `' + summary.cardSha256 + '`' : '',
+    summary.socialSha256 ? '- Social columns (site/data/social/' + summary.leagueDay + '.json) sha256 `' + summary.socialSha256 + '`' : '',
+    summary.scheduleSocial ? '- 今日賽程 column for ET slate ' + summary.scheduleSocial.slateDay + ' (site/data/social/' + summary.scheduleSocial.day + '.json) sha256 `' + summary.scheduleSocial.sha256 + '`' : '',
     '',
     'Facts only. No analysis, quotes or World probabilities. Social posts go out only after this page is live on www.mosport.app, from the scheduled social job, and never from this PR.',
     '',
@@ -487,7 +613,8 @@ module.exports = {
   useSiteRoot, buildReport, writeReport, alreadySame, qualifyingFinals, tonightSlate,
   buildCopy, defaultFinalsDay, addEtDays, etDate, pageUrl, SCHEMA, INDEX_SCHEMA,
   emptyIndex, main, Blocked, RECEIPT_PREFIX, officialUrl, cardRel, reportRel, sha256,
-  prTitle, prBody, checkPublish, loadTeams, selectScheduledDay, scheduledSocialDay, resultsDeadline
+  prTitle, prBody, checkPublish, loadTeams, selectScheduledDay, scheduledSocialDay, resultsDeadline,
+  socialRel, PUBLISH_PATH_RE, ensureScheduleSocial
 };
 
 if (require.main === module) {

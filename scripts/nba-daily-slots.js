@@ -18,7 +18,9 @@ const slots = {
     '30 8 * * *': 'report',
     '57 8 * * *': 'report',
     '30 9 * * *': 'social',
-    '52 9 * * *': 'social'
+    '52 9 * * *': 'social',
+    // 06:30 Asia/Taipei slot (target 07:00) 「今日賽程」 column (scripts/daily-social-columns.js); gated like the other social slots.
+    '30 22 * * *': 'social'
   }
 };
 

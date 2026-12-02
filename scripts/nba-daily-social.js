@@ -1,6 +1,14 @@
-/* Post the daily report to Threads, Instagram (Meta) and X.
- * Never prints access tokens. Skips cleanly when secrets are absent.
- * Dedupe and corrections use the ET league day.
+/* Post the daily social columns 「今日賽程」 / 「昨日賽果」 to Threads and Instagram (Meta). X is manual: this job
+ * never posts to X; it reports the X draft (the same text, with its sha256).
+ * Source: the public https://www.mosport.app/data/social/<leagueDay>.json (mosport-media/daily-social@1,
+ * docs/contracts/DAILY_SOCIAL_V1.md). Every platform uses that column's `text` byte for byte, with the
+ * column card (`image.url`) on Threads and Instagram. --dry-run reads no secret and no network (local files only). The daily JSON's English `copy` is never posted:
+ * a missing or invalid social file skips with SOCIAL_COLUMN_MISSING / SOCIAL_COLUMN_INVALID (a failure
+ * the workflow alert sees), never a fallback.
+ * Never prints access tokens. Threads and Instagram are both required: a platform without credentials, a failed
+ * post or an older post whose version cannot be confirmed fails the run (alert); the other platform still posts.
+ * Dedupe and corrections are per column, keyed by the column marker and the ET league day file. A correction is
+ * decided once per column per run, so every platform (and the X draft) uses one text.
  * Publishing failures are isolated after the account checks pass.
  */
 'use strict';
@@ -10,13 +18,18 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { authorizationHeader } = require('./x-oauth1.js');
 const { weightedLength, fitsX } = require('./x-text.js');
+const Social = require('./daily-social-columns.js');
 
 const THREADS_BASE = 'https://graph.threads.net/v1.0';
 // Instagram API with Facebook Login (Unified login): the Mosport Daily app issues a
 // non-expiring System User token (EAA…), which is served by graph.facebook.com, not
 // graph.instagram.com. IG_USER_ID is the Instagram professional account ID (1784…).
 const IG_BASE = 'https://graph.facebook.com/v27.0';
+/* Legacy English daily marker (posts made before the social columns). Kept for reading old timelines. */
 const MARKER_RE = /MOSPORT daily report · (\d{4}-\d{2}-\d{2})/;
+const SITE = 'https://www.mosport.app';
+const LANDING_URL = SITE + '/';
+const COLUMN_CHOICES = { all: ['schedule', 'results'], schedule: ['schedule'], results: ['results'] };
 const THREADS_QUOTA = 250;
 const IG_QUOTA = 50;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -158,11 +171,10 @@ async function waitContainer(fetchImpl, base, id, token, field) {
   return { status: 'UNKNOWN' };
 }
 
-async function publishThreads(fetchImpl, creds, text) {
+async function publishThreads(fetchImpl, creds, text, imageUrl) {
   await checkThreadsQuota(fetchImpl, creds);
-  const container = await api(fetchImpl, 'POST', THREADS_BASE + '/' + creds.userId + '/threads', creds.token, {
-    media_type: 'TEXT', text
-  });
+  const container = await api(fetchImpl, 'POST', THREADS_BASE + '/' + creds.userId + '/threads', creds.token,
+    imageUrl ? { media_type: 'IMAGE', image_url: imageUrl, text } : { media_type: 'TEXT', text });
   if (!container || !container.id) throw new Error('THREADS_CONTAINER_MISSING');
   await waitContainer(fetchImpl, THREADS_BASE, container.id, creds.token, 'status');
   const pub = await api(fetchImpl, 'POST', THREADS_BASE + '/' + creds.userId + '/threads_publish', creds.token, {
@@ -263,7 +275,9 @@ async function verifyAccounts(fetchImpl, sec, out) {
       return me?.data?.id === sec.x.userId && matchesHandle(me.data.username, sec.x.handle);
     }]
   ];
-  let failure;
+  // Per platform: an account that cannot be verified is closed for this run (nothing is ever posted to it),
+  // the other platform still posts and keeps its receipts, and the run fails so the alert opens.
+  const blocked = {};
   for (const [platform, ready, verify] of checks) {
     if (!ready) continue;
     let status;
@@ -273,15 +287,12 @@ async function verifyAccounts(fetchImpl, sec, out) {
       status = 'CREDENTIAL_ACCOUNT_UNVERIFIED';
     }
     if (status) {
+      blocked[platform] = status;
       out[platform] = { state: status };
       out.errors.push(platform + ':' + status);
-      if (!failure || status === 'CREDENTIAL_ACCOUNT_MISMATCH') failure = status;
     }
   }
-  if (failure) {
-    out.reason = failure;
-    throw Object.assign(new Error(failure), { result: out });
-  }
+  return blocked;
 }
 
 async function recentPosts(fetchImpl, platform, creds) {
@@ -326,7 +337,10 @@ async function readback(fetchImpl, platform, creds, id) {
     if (post?.author_id !== creds.userId) throw new Error('POST_READBACK_ACCOUNT_MISMATCH');
   } else {
     const base = platform === 'threads' ? THREADS_BASE : IG_BASE;
-    post = await api(fetchImpl, 'GET', base + '/' + encodedId + '?fields=id,username,permalink,timestamp',
+    // The post's own text is read back too (Threads `text`, Instagram `caption`): delivery is judged on what
+    // the platform actually carries, not on what was requested.
+    const textField = platform === 'threads' ? 'text' : 'caption';
+    post = await api(fetchImpl, 'GET', base + '/' + encodedId + '?fields=id,username,permalink,timestamp,' + textField,
       creds.token);
     if (!matchesHandle(post?.username, creds.handle)) throw new Error('POST_READBACK_ACCOUNT_MISMATCH');
   }
@@ -335,32 +349,62 @@ async function readback(fetchImpl, platform, creds, id) {
   if (!fields.permalink || !Number.isFinite(Date.parse(fields.publishedAt))) {
     throw new Error('POST_READBACK_INCOMPLETE');
   }
-  return fields;
+  const body = platform === 'threads' ? post.text : platform === 'instagram' ? post.caption : post.text;
+  return { ...fields, text: typeof body === 'string' ? body : null };
 }
 
-function correctionText(text, day, tag, platform, landingUrl) {
-  const marker = 'MOSPORT daily report · ' + day;
+/** One correction text for every platform (X's limit is the strictest), so the platforms stay identical. */
+function correctionText(text, marker, tag, link) {
   if (!text.startsWith(marker)) throw new Error('COPY_MARKER_MISSING');
   const corrected = tag + text;
-  const fits = platform === 'x' ? fitsX : value => value.length <= (platform === 'threads' ? 500 : 2200);
-  return fits(corrected) ? corrected : tag + marker + '\n' + landingUrl;
+  const fits = value => fitsX(value) && Social.xAutolinkLength(value) <= 280;
+  return fits(corrected) ? corrected : tag + marker + '\n' + link;
 }
 
-async function publishOrSkip({ fetchImpl, platform, creds, text, live, correction, file, cache, publish }) {
-  const day = live.report.leagueDay;
+/* X stays manual (Michael t154u 「X還是手動但是內容要跟其他兩個一樣」; Magazine #35). This job never posts to X,
+ * even when X secrets exist; it reports the X draft (the same text this run uses, byte for byte) instead. */
+const X_AUTOMATION = false;
+/* Both Meta platforms must carry every column. A platform that is not configured, fails, or only has an
+ * older post is reported as not delivered and fails the run (so the alert opens); the other platform still
+ * posts and keeps its receipt, and a rerun only fills in what is missing. */
+const REQUIRED_PLATFORMS = ['threads', 'instagram'];
+const textSha = t => createHash('sha256').update(String(t), 'utf8').digest('hex');
+const normText = t => String(t || '').normalize('NFC').replace(/\r\n/g, '\n').trim();
+const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
+
+/**
+ * Look at one platform for one column without writing a post. Returns
+ *   { done: result }                       nothing to send (this version is confirmed there, or it cannot be decided)
+ *   { publish: true, isCorrection: bool }  this platform still needs this version
+ * "Delivered" means this version: a receipt with this content hash, or a live post whose text equals this
+ * version's whole text (plain or correction). An older post with the same marker, or a receipt for another
+ * version, is NOT this version: without the explicit --correction flag it is reported as
+ * OLD_POST_FOUND_VERSION_UNCONFIRMED and nothing is posted (no duplicate, no silent "already posted", no
+ * automatic correction).
+ */
+async function inspectPlatform({ fetchImpl, platform, creds, col, correction, file, cache, day }) {
+  const text = col.entry.text;
   if (!text) throw new Error(platform.toUpperCase() + '_COPY_MISSING');
-  const key = platform + ':' + creds.userId;
-  const dayRecords = cache.days[day];
-  const legacy = platform === 'x' && dayRecords?.accountId === creds.userId ? dayRecords : null;
-  let prior = dayRecords?.accounts?.[key] || legacy;
-  const hash = live.contentHash;
-  const tag = 'Correction [' + hash.slice(0, 16) + '] · ';
+  const key = platform + ':' + creds.userId + ':' + col.column;
+  let prior = cache.days[day]?.accounts?.[key];
+  const hash = col.contentHash;
+  const tag = correctionTag(hash);
   const identity = {
-    platform, accountId: creds.userId, accountHandle: creds.handle, landingUrl: live.landingUrl
+    platform, column: col.column, marker: col.entry.marker, accountId: creds.userId, accountHandle: creds.handle,
+    landingUrl: LANDING_URL
   };
   const save = receipt => saveReceipt(file, cache, day, key, receipt);
-
-  async function confirm(receipt, confirmedState) {
+  // Whole-text comparison only: a post is this version if it is exactly this version's plain text or exactly
+  // this version's correction text. A matching marker or correction prefix alone proves nothing.
+  const plainText = normText(text);
+  const fixRaw = correctionText(text, col.entry.marker, tag, col.entry.link);
+  const fixText = normText(fixRaw);
+  /**
+   * Read the post back and compare its whole text with `expectedText`. Only a match makes it delivered and
+   * records textSha256. A different text, or no text in the readback, keeps the post id for reconciliation
+   * (receipt stays readbackPending, so a rerun reads again and never posts again) and is reported as an error.
+   */
+  const confirm = async (receipt, confirmedState, expectedText) => {
     let fields;
     try {
       fields = await readback(fetchImpl, platform, creds, receipt.id);
@@ -368,19 +412,34 @@ async function publishOrSkip({ fetchImpl, platform, creds, text, live, correctio
       const error = /^POST_READBACK_[A-Z_]+$/.test(err.message) ? err.message : 'POST_READBACK_UNAVAILABLE';
       return { ...receipt, state: 'PUBLISHED_READBACK_PENDING', error };
     }
-    const confirmed = { ...receipt, ...fields, readbackPending: false };
+    const { text: got, ...meta } = fields;
+    const expectedSha = textSha(expectedText);
+    if (typeof got !== 'string' || !got.trim()) {
+      save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha });
+      return { ...receipt, ...meta, state: 'PUBLISHED_TEXT_UNCONFIRMED', error: 'POST_READBACK_TEXT_MISSING', expectedTextSha256: expectedSha };
+    }
+    const readSha = textSha(normText(got));
+    if (normText(got) !== normText(expectedText)) {
+      save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha, readbackTextSha256: readSha });
+      return { ...receipt, ...meta, state: 'PUBLISHED_TEXT_MISMATCH', error: 'POST_READBACK_TEXT_MISMATCH',
+        expectedTextSha256: expectedSha, readbackTextSha256: readSha };
+    }
+    const confirmed = { ...receipt, ...meta, readbackPending: false, textSha256: expectedSha, readbackTextSha256: readSha };
+    delete confirmed.expectedTextSha256;
     save(confirmed);
     return { ...confirmed, state: confirmedState };
-  }
+  };
+  const ctx = { identity, save, confirm, hash, tag };
 
   if (prior?.readbackPending) {
-    const checked = await confirm(prior, 'ALREADY_POSTED');
-    if (checked.readbackPending) return checked;
+    // An acknowledged post whose text is not confirmed yet: read it again against the form it was sent in.
+    const checked = await confirm(prior, 'ALREADY_POSTED', prior.correction ? fixRaw : text);
+    if (checked.readbackPending) return { ...ctx, done: checked };
     prior = checked;
   }
-  if (prior?.id && (!prior.contentHash || prior.contentHash === hash) && (!correction || prior.correction)) {
+  if (prior?.id && prior.contentHash === hash && (!correction || prior.correction)) {
     const permalink = platform === 'x' ? xPermalink(creds, prior.id) : prior.permalink;
-    return { ...prior, ...identity, permalink, state: 'ALREADY_POSTED', via: 'receipt' };
+    return { ...ctx, done: { ...prior, ...identity, permalink, state: 'ALREADY_POSTED', via: 'receipt' } };
   }
 
   // Consult the platform before any new write, including recovery after a cache miss.
@@ -390,84 +449,235 @@ async function publishOrSkip({ fetchImpl, platform, creds, text, live, correctio
   } catch (err) {
     throw new Error(platform.toUpperCase() + '_DEDUPE_UNAVAILABLE: ' + redact(err.message));
   }
-  const sameDay = posts.filter(post => post.id && markerDay(post.text || post.caption) === day);
-  const latest = sameDay[0];
-  const matchingCorrection = (latest?.text || latest?.caption || '').startsWith(tag) ? latest : null;
-  const existing = matchingCorrection || (!prior?.contentHash && !correction ? sameDay[0] : null);
-  if (existing) {
+  // Same column and same day only: the other column's marker never counts as a duplicate.
+  const sameMarker = posts.filter(post => post.id && Social.parseMarker(post.text || post.caption)?.marker === col.entry.marker);
+  const latest = sameMarker[0];
+  const latestText = normText(latest && (latest.text || latest.caption));
+  const isThisCorrection = Boolean(latest) && latestText === fixText;
+  const isThisPlain = Boolean(latest) && latestText === plainText;
+  if (isThisCorrection || (isThisPlain && !correction)) {
     const receipt = {
-      ...identity, id: String(existing.id), ...postFields(platform, creds, existing),
-      contentHash: matchingCorrection ? hash : null, correction: Boolean(matchingCorrection), via: 'api'
+      ...identity, id: String(latest.id), ...postFields(platform, creds, latest),
+      contentHash: hash, correction: isThisCorrection, textSha256: textSha(isThisCorrection ? fixRaw : text), readbackTextSha256: textSha(latestText), via: 'api'
     };
     save(receipt);
-    return { ...receipt, state: 'ALREADY_POSTED' };
+    return { ...ctx, done: { ...receipt, state: 'ALREADY_POSTED' } };
   }
-
-  const isCorrection = Boolean(prior?.id || sameDay.length);
-  const id = await publish(isCorrection ? correctionText(text, day, tag, platform, live.landingUrl) : text);
-  const receipt = {
-    ...identity, id, contentHash: hash, correction: isCorrection, via: 'publish',
-    permalink: null, publishedAt: null, readbackPending: true
-  };
-  save(receipt);
-  return confirm(receipt, isCorrection ? 'CORRECTION_PUBLISHED' : 'PUBLISHED');
+  const hasPrior = Boolean(prior?.id || sameMarker.length);
+  if (!hasPrior) return { ...ctx, publish: true, isCorrection: false };
+  // Corrections are explicit: only the operator's correction=true publishes over an earlier post. A receipt
+  // for another version (changed facts) is reported like any other old post; it never corrects by itself.
+  if (correction) return { ...ctx, publish: true, isCorrection: true };
+  const otherVersionReceipt = Boolean(prior?.contentHash && prior.contentHash !== hash);
+  // An older post exists, but nothing shows it is this version. Do not post again and do not call it delivered.
+  const found = latest
+    ? { id: String(latest.id), ...postFields(platform, creds, latest) }
+    : { id: prior.id, permalink: prior.permalink || null, publishedAt: prior.publishedAt || null };
+  return { ...ctx, done: {
+    ...identity, ...found, contentHash: null, versionConfirmed: false,
+    ...(otherVersionReceipt ? { receiptVersion: prior.contentHash, detail: 'RECEIPT_IS_ANOTHER_VERSION' } : {}),
+    state: 'OLD_POST_FOUND_VERSION_UNCONFIRMED', error: 'OLD_POST_FOUND_VERSION_UNCONFIRMED',
+    hint: 'An earlier post with this column marker exists but its text is not this version. Nothing was posted. Check it, then dispatch step=social with correction=true to publish this version as a correction.'
+  } };
 }
 
-async function productionLive(fetchImpl, leagueDay, expectedSha) {
-  const jsonUrl = 'https://www.mosport.app/data/daily/' + leagueDay + '.json';
-  const imgUrl = 'https://www.mosport.app/data/daily/' + leagueDay + '-ig.jpg';
-  const res = await fetchImpl(jsonUrl, { redirect: 'manual' });
-  if (res.status !== 200) return { live: false, reason: 'PAGE_HTTP_' + res.status, jsonUrl, imgUrl };
-  const buf = Buffer.from(await res.arrayBuffer());
-  const sha = createHash('sha256').update(buf).digest('hex');
-  if (expectedSha && sha !== expectedSha) return { live: false, reason: 'PAGE_SHA_MISMATCH', jsonUrl, imgUrl };
-  const report = JSON.parse(buf.toString('utf8'));
-  if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== leagueDay || report.skip)
-    return { live: false, reason: 'PAGE_SCHEMA', jsonUrl, imgUrl };
-  const img = await fetchImpl(imgUrl, { redirect: 'manual' });
-  if (img.status !== 200) return { live: false, reason: 'IMAGE_HTTP_' + img.status, jsonUrl, imgUrl, report };
-  const imgBuf = Buffer.from(await img.arrayBuffer());
-  if (imgBuf[0] !== 0xFF || imgBuf[1] !== 0xD8)
-    return { live: false, reason: 'IMAGE_NOT_JPEG', jsonUrl, imgUrl, report };
-  const imgSha = createHash('sha256').update(imgBuf).digest('hex');
-  if (report.card?.sha256 && imgSha !== report.card.sha256)
-    return { live: false, reason: 'IMAGE_SHA_MISMATCH', jsonUrl, imgUrl, report };
-  const landingUrl = 'https://www.mosport.app/daily.html?date=' + leagueDay;
-  const contentHash = createHash('sha256').update(JSON.stringify([
-    report.leagueDay, report.copy.threads, report.copy.instagram, report.copy.x,
-    (report.finals || []).map(({ away, home, awayScore, homeScore }) => [away, home, awayScore, homeScore]),
-    (report.slate || []).map(({ away, home, tipoff }) => [away, home, tipoff])
-  ])).digest('hex');
-  return { live: true, report, jsonUrl, imgUrl, sha, landingUrl, contentHash };
+async function fetchBytes(fetchImpl, url) {
+  const res = await fetchImpl(url, { redirect: 'manual' });
+  if (res.status !== 200) return { status: res.status, buf: null };
+  return { status: 200, buf: Buffer.from(await res.arrayBuffer()) };
+}
+const shaOf = buf => createHash('sha256').update(buf).digest('hex');
+
+/** Whether a column has source data at all (no finals → no 昨日賽果, no slate → no 今日賽程). */
+function sourceHasColumn(report, column) {
+  return column === 'results' ? (report.finals || []).length > 0 : (report.slate || []).length > 0;
+}
+/** What the publisher hashes for dedupe and corrections: the column text and the facts it states. */
+function columnContentHash(column, entry) {
+  return shaOf(JSON.stringify([column, entry.marker, entry.text, entry.facts_sha256]));
+}
+
+/**
+ * The social file is live on www.mosport.app (matching `expected.social` when given) and each requested
+ * column card is a live JPEG with the recorded sha. When the file was built from the daily report, that
+ * daily JSON must be live too and be exactly the bytes the file names (and `expected.daily` when given).
+ * A schedule-only file (source.kind official-schedule) needs no daily JSON: 「今日賽程」 does not depend on
+ * last night's results. Never falls back to the daily JSON's English copy.
+ */
+async function productionLive(fetchImpl, leagueDay, expected, columns = COLUMN_CHOICES.all) {
+  const want = typeof expected === 'string' ? { daily: expected } : (expected || {});
+  const jsonUrl = SITE + '/data/daily/' + leagueDay + '.json';
+  const socialUrl = SITE + '/' + Social.socialRel(leagueDay);
+  const base = { jsonUrl, socialUrl };
+  const socialRes = await fetchBytes(fetchImpl, socialUrl);
+  if (socialRes.status !== 200)
+    return { ...base, live: false, reason: 'SOCIAL_COLUMN_MISSING', detail: 'SOCIAL_HTTP_' + socialRes.status };
+  if (want.social && shaOf(socialRes.buf) !== want.social) return { ...base, live: false, reason: 'PAGE_SHA_MISMATCH', detail: 'social' };
+  let social;
+  try { social = JSON.parse(socialRes.buf.toString('utf8')); } catch {
+    return { ...base, live: false, reason: 'SOCIAL_COLUMN_INVALID', detail: 'NOT_JSON' };
+  }
+  const scheduleOnly = social && social.source && social.source.kind === Social.KIND_SCHEDULE;
+  let report, sha = null, errors;
+  if (scheduleOnly) {
+    errors = Social.validateDocument(social);
+    report = { leagueDay, finals: [], slate: (social.columns?.schedule?.games || []).map(id => ({ nbaGameId: id })) };
+  } else {
+    const page = await fetchBytes(fetchImpl, jsonUrl);
+    if (page.status !== 200) return { ...base, live: false, reason: 'PAGE_HTTP_' + page.status };
+    sha = shaOf(page.buf);
+    if (want.daily && sha !== want.daily) return { ...base, live: false, reason: 'PAGE_SHA_MISMATCH' };
+    report = JSON.parse(page.buf.toString('utf8'));
+    if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== leagueDay || report.skip)
+      return { ...base, live: false, reason: 'PAGE_SCHEMA' };
+    errors = Social.validateDocument(social, { sourceSha256: sha });
+  }
+  if (social.day !== leagueDay) errors.push('DAY_MISMATCH');
+  if (errors.length) return { ...base, live: false, reason: 'SOCIAL_COLUMN_INVALID', detail: errors.join(','), report };
+  const cols = {};
+  const absent = [];
+  for (const column of columns) {
+    const entry = social.columns[column];
+    if (!entry) {
+      if (sourceHasColumn(report, column))
+        return { ...base, live: false, reason: 'SOCIAL_COLUMN_MISSING', detail: column, report };
+      absent.push(column);
+      continue;
+    }
+    const img = await fetchBytes(fetchImpl, entry.image.url);
+    if (img.status !== 200) return { ...base, live: false, reason: 'SOCIAL_IMAGE_HTTP_' + img.status, detail: column, report };
+    if (img.buf[0] !== 0xFF || img.buf[1] !== 0xD8) return { ...base, live: false, reason: 'SOCIAL_IMAGE_NOT_JPEG', detail: column, report };
+    if (shaOf(img.buf) !== entry.image.sha256) return { ...base, live: false, reason: 'SOCIAL_IMAGE_SHA_MISMATCH', detail: column, report };
+    // Text and the facts it states; a re-rendered card with the same facts is not a correction.
+    cols[column] = { column, entry, contentHash: columnContentHash(column, entry), imageUrl: entry.image.url };
+  }
+  return { ...base, live: true, report, social, sha, scheduleOnly, columns: cols, absent, landingUrl: LANDING_URL };
+}
+
+/** What each platform would send for one column: the one shared text, with per-platform sha256 as evidence. */
+function platformTexts(text) {
+  const texts = { threads: text, instagram: text, x_draft: text };
+  const sha = Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, textSha(v)]));
+  return { texts, sha256: sha, identical: new Set(Object.values(sha)).size === 1 };
+}
+
+/**
+ * Dry run: reads only the checked-out repository (site/data/social, and site/data/daily when the social file
+ * was built from a daily report). Reads no secret, opens no network connection, posts nothing. Verifies the
+ * social file against its source (checkAgainstSource / checkAgainstSchedule), each card's local hash, and
+ * reports per-platform texts and their sha256, for the normal version and for a correction of it.
+ */
+function dryRunLocal(opts, out) {
+  const siteRoot = path.resolve(opts.siteRoot || path.join(__dirname, '..', 'site'));
+  const day = opts.leagueDay;
+  const fail = (reason, detail) => {
+    out.reason = reason;
+    if (detail) out.detail = detail;
+    throw Object.assign(new Error(reason), { result: out });
+  };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) fail('BAD_DATE');
+  const socialPath = path.join(siteRoot, Social.socialRel(day));
+  if (!fs.existsSync(socialPath)) fail('SOCIAL_COLUMN_MISSING', Social.socialRel(day));
+  const socialBytes = fs.readFileSync(socialPath);
+  if (opts.expectedSocialSha && shaOf(socialBytes) !== opts.expectedSocialSha) fail('PAGE_SHA_MISMATCH', 'social');
+  let doc;
+  try { doc = JSON.parse(socialBytes.toString('utf8')); } catch { fail('SOCIAL_COLUMN_INVALID', 'NOT_JSON'); }
+  const scheduleOnly = doc && doc.source && doc.source.kind === Social.KIND_SCHEDULE;
+  let report, sha = null, errors;
+  if (scheduleOnly) {
+    const slate = (opts.slateFor || require('./nba-daily-report.js').tonightSlate)(doc.source.slateDay);
+    errors = Social.checkAgainstSchedule(doc, slate);
+    report = { finals: [], slate };
+  } else {
+    const dailyPath = path.join(siteRoot, 'data/daily', day + '.json');
+    if (!fs.existsSync(dailyPath)) fail('DAILY_MISSING', 'data/daily/' + day + '.json');
+    const dailyBytes = fs.readFileSync(dailyPath);
+    sha = shaOf(dailyBytes);
+    if (opts.expectedSha && sha !== opts.expectedSha) fail('PAGE_SHA_MISMATCH');
+    errors = Social.checkAgainstSource(doc, dailyBytes);
+    report = JSON.parse(dailyBytes.toString('utf8'));
+  }
+  if (errors.length) fail('SOCIAL_COLUMN_INVALID', errors.join(','));
+  const now = Date.parse(opts.now || new Date().toISOString());
+  out.dryRun = true;
+  out.secretsRead = false;
+  out.network = false;
+  out.requiredPlatforms = REQUIRED_PLATFORMS;
+  out.source = scheduleOnly
+    ? { kind: doc.source.kind, slateDay: doc.source.slateDay, scheduleSha256: doc.source.sha256, social: Social.socialRel(day), socialSha256: shaOf(socialBytes) }
+    : { kind: doc.source.kind, daily: 'data/daily/' + day + '.json', dailySha256: sha, social: Social.socialRel(day), socialSha256: shaOf(socialBytes) };
+  out.wouldPost = {};
+  for (const column of COLUMN_CHOICES[out.column]) {
+    const entry = doc.columns[column];
+    if (!entry) {
+      if (sourceHasColumn(report, column)) fail('SOCIAL_COLUMN_MISSING', column);
+      out.columns[column] = { state: 'SKIPPED_NO_DATA', reason: 'SOCIAL_COLUMN_ABSENT' };
+      continue;
+    }
+    const imgPath = path.join(siteRoot, entry.image.file);
+    if (!fs.existsSync(imgPath)) fail('SOCIAL_IMAGE_MISSING', column);
+    const img = fs.readFileSync(imgPath);
+    if (img[0] !== 0xFF || img[1] !== 0xD8) fail('SOCIAL_IMAGE_NOT_JPEG', column);
+    if (shaOf(img) !== entry.image.sha256) fail('SOCIAL_IMAGE_SHA_MISMATCH', column);
+    const p = platformTexts(entry.text);
+    const corrected = correctionText(entry.text, entry.marker, correctionTag(columnContentHash(column, entry)), entry.link);
+    const pc = platformTexts(corrected);
+    out.wouldPost[column] = {
+      marker: entry.marker, taipeiDate: entry.taipeiDate, text: entry.text,
+      imageUrl: entry.image.url, imageSha256: entry.image.sha256,
+      threads: { attach: entry.image.url, chars: entry.text.length, sha256: p.sha256.threads },
+      instagram: { attach: entry.image.url, chars: entry.text.length, sha256: p.sha256.instagram },
+      x: { mode: 'MANUAL_DRAFT', weighted: weightedLength(entry.text), weightedAutolink: Social.xAutolinkLength(entry.text), sha256: p.sha256.x_draft },
+      identicalAcrossPlatforms: p.identical,
+      ifCorrection: { text: corrected, threads: pc.sha256.threads, instagram: pc.sha256.instagram, x: pc.sha256.x_draft,
+        xWeighted: weightedLength(corrected), identicalAcrossPlatforms: pc.identical },
+      ...(column === 'schedule' && now >= Date.parse(entry.firstTipoff) ? { liveWouldSkip: 'SCHEDULE_ALREADY_STARTED' } : {})
+    };
+    if (!p.identical || !pc.identical) fail('PLATFORM_TEXT_DIVERGED', column);
+  }
+  out.reason = 'DRY_RUN';
+  return out;
 }
 
 async function run(opts) {
   const fetchImpl = opts.fetch || globalThis.fetch;
-  const sec = secretsFrom(opts.env || process.env);
   const env = opts.env || process.env;
-  const out = { schema: 'mosport-media/daily-social-run@1', skipped: false, threads: null, instagram: null, x: null, errors: [] };
-  if (!sec.threadsReady && !sec.igReady && !sec.xReady) {
-    out.skipped = true;
-    out.reason = 'SECRETS_MISSING';
-    return out;
+  const column = opts.column || 'all';
+  const out = { schema: 'mosport-media/daily-social-run@3', skipped: false, column, columns: {}, errors: [] };
+  if (!COLUMN_CHOICES[column]) {
+    out.reason = 'BAD_COLUMN';
+    throw Object.assign(new Error(out.reason), { result: out });
   }
-  const live = await productionLive(fetchImpl, opts.leagueDay, opts.expectedSha);
+  // Dry run never reads secrets or the network (checked before secretsFrom is called).
+  if (opts.dryRun) return dryRunLocal(opts, out);
+  const sec = secretsFrom(env);
+  if (!X_AUTOMATION) sec.xReady = false;
+  const ready = { threads: sec.threadsReady, instagram: sec.igReady };
+  // opts.requiredPlatforms exists for unit tests of one platform's logic; the CLI and workflow always use the default.
+  const required = opts.requiredPlatforms || REQUIRED_PLATFORMS;
+  const missing = required.filter(p => !ready[p]);
+  out.requiredPlatforms = required;
+  if (missing.length === required.length) {
+    // Nothing can be posted. This is a missed post, not a clean skip: fail so the alert opens.
+    out.reason = 'SECRETS_MISSING';
+    out.errors = missing.map(p => p + ':REQUIRED_PLATFORM_NOT_CONFIGURED');
+    throw Object.assign(new Error(out.reason), { result: out });
+  }
+  const live = await productionLive(fetchImpl, opts.leagueDay, { daily: opts.expectedSha, social: opts.expectedSocialSha }, COLUMN_CHOICES[column]);
   if (!live.live) {
     out.reason = live.reason;
+    if (live.detail) out.detail = live.detail;
     throw Object.assign(new Error(live.reason), { result: out });
   }
-  out.imageUrl = live.imgUrl;
-  const report = live.report;
-  if (opts.dryRun) {
-    out.dryRun = true;
-    out.reason = 'DRY_RUN';
-    out.wouldPost = {
-      threads: sec.threadsReady, instagram: sec.igReady, x: sec.xReady,
-      threadsChars: report.copy.threads.length,
-      instagramChars: report.copy.instagram.length,
-      xWeightedChars: report.copy.x ? weightedLength(report.copy.x) : 0
-    };
-    return out;
+  out.socialUrl = live.socialUrl;
+  for (const name of live.absent) out.columns[name] = { state: 'SKIPPED_NO_DATA', reason: 'SOCIAL_COLUMN_ABSENT' };
+  // 「今日賽程」 is a pregame post: never publish it once the first game has started.
+  const now = Date.parse(opts.now || new Date().toISOString());
+  const stale = Object.values(live.columns).filter(c => c.column === 'schedule' && now >= Date.parse(c.entry.firstTipoff));
+  for (const c of stale) {
+    delete live.columns[c.column];
+    out.columns[c.column] = { state: 'SKIPPED_STALE', reason: 'SCHEDULE_ALREADY_STARTED' };
+    out.errors.push(c.column + ':SCHEDULE_ALREADY_STARTED');
   }
   const file = env.SOCIAL_POST_RECEIPTS_FILE || env.X_POST_RECEIPTS_FILE;
   let cache;
@@ -478,37 +688,160 @@ async function run(opts) {
     throw Object.assign(new Error(out.reason), { result: out });
   }
   out.receiptsValid = true;
-  await verifyAccounts(fetchImpl, sec, out);
+  const blocked = await verifyAccounts(fetchImpl, sec, out);
+  if (Object.keys(blocked).length) out.accounts = blocked;
+  const day = live.social.day;
   const platforms = [
-    ['threads', sec.threadsReady, sec.threads, report.copy.threads,
-      text => publishThreads(fetchImpl, sec.threads, text)],
-    ['instagram', sec.igReady, sec.ig, report.copy.instagram,
-      text => publishInstagram(fetchImpl, sec.ig, text, live.imgUrl)],
-    ['x', sec.xReady, sec.x, report.copy.x, text => publishX(fetchImpl, sec.x, text)]
+    ['threads', sec.threads, (text, col) => publishThreads(fetchImpl, sec.threads, text, col.imageUrl)],
+    ['instagram', sec.ig, (text, col) => publishInstagram(fetchImpl, sec.ig, text, col.imageUrl)]
   ];
-  for (const [platform, ready, creds, text, publish] of platforms) {
-    if (!ready) {
-      out[platform] = { state: 'SKIPPED_NO_SECRETS' };
-      continue;
+  for (const col of Object.values(live.columns)) {
+    const result = out.columns[col.column] = {};
+    const fail = (platform, error, extra) => {
+      out.errors.push(col.column + ':' + platform + ':' + error);
+      result[platform] = { state: 'FAILED', error, ...extra };
+    };
+    // 1) Look at every platform first; nothing is posted in this pass.
+    const plans = [];
+    for (const [platform, creds, publish] of platforms) {
+      if (!ready[platform] && !required.includes(platform)) {
+        result[platform] = { state: 'SKIPPED_NOT_REQUIRED' };
+        continue;
+      }
+      if (!ready[platform]) {
+        // A required platform without credentials is a missing post, never a quiet skip.
+        fail(platform, 'REQUIRED_PLATFORM_NOT_CONFIGURED', { state: 'NOT_DELIVERED' });
+        continue;
+      }
+      if (blocked[platform]) {
+        // The credentials did not prove to be the expected account: never post there, not even to dedupe.
+        fail(platform, blocked[platform], { state: 'NOT_DELIVERED' });
+        continue;
+      }
+      try {
+        const plan = await inspectPlatform({ fetchImpl, platform, creds, col, correction: opts.correction, file, cache, day });
+        if (plan.done) {
+          result[platform] = plan.done;
+          if (plan.done.error) out.errors.push(col.column + ':' + platform + ':' + plan.done.error);
+        }
+        plans.push({ ...plan, platform, send: publish });
+      } catch (err) {
+        fail(platform, redact(err.message));
+      }
     }
-    try {
-      out[platform] = await publishOrSkip({
-        fetchImpl, platform, creds, text, live, correction: opts.correction, file, cache, publish
-      });
-      if (out[platform].error) out.errors.push(platform + ':' + out[platform].error);
-    } catch (err) {
-      const error = redact(err.message);
-      out.errors.push(platform + ':' + error);
-      out[platform] = { state: 'FAILED', error };
+    // 2) One text for this column, across runs too. A platform that already carries this version fixes the
+    //    form (plain or correction): a later run that fills a gap sends that very text, never the other form.
+    //    With nothing delivered yet, the form is a correction only if a platform must correct now.
+    const plain = col.entry.text;
+    const fix = correctionText(col.entry.text, col.entry.marker, correctionTag(col.contentHash), col.entry.link);
+    const formSha = { plain: textSha(plain), correction: textSha(fix) };
+    const deliveredForm = p => (p.done.textSha256 === formSha.correction || (!p.done.textSha256 && p.done.correction === true) ? 'correction' : 'plain');
+    const have = plans.filter(p => p.done && p.done.state === 'ALREADY_POSTED' && !p.done.error && p.done.contentHash === col.contentHash);
+    const haveForms = [...new Set(have.map(deliveredForm))];
+    let toSend = plans.filter(p => p.publish);
+    const wantCorrection = toSend.some(p => p.isCorrection);
+    let conflict = null;
+    if (haveForms.length > 1) conflict = 'PLATFORM_TEXT_DIVERGED';
+    else if (haveForms.length === 1 && toSend.length && wantCorrection && haveForms[0] !== 'correction') conflict = 'VERSION_TEXT_CONFLICT';
+    const isCorrection = haveForms.length ? haveForms.includes('correction') && haveForms.length === 1 : wantCorrection;
+    const text = isCorrection ? fix : plain;
+    const sha256 = isCorrection ? formSha.correction : formSha.plain;
+    if (conflict) {
+      // The platforms already disagree about this version's text. Posting more would add a third state: stop and report.
+      for (const plan of toSend) fail(plan.platform, conflict, { state: 'NOT_DELIVERED' });
+      if (!toSend.length) out.errors.push(col.column + ':' + conflict);
+      toSend = [];
     }
+    // 3) Post where this version is missing. A failure on one platform never holds back the other.
+    for (const plan of toSend) {
+      try {
+        const id = await plan.send(text, col);
+        // textSha256 is only written once the readback shows this exact text on the platform.
+        const receipt = {
+          ...plan.identity, id, contentHash: plan.hash, correction: isCorrection, expectedTextSha256: sha256, via: 'publish',
+          permalink: null, publishedAt: null, readbackPending: true
+        };
+        plan.save(receipt);
+        result[plan.platform] = await plan.confirm(receipt, isCorrection ? 'CORRECTION_PUBLISHED' : 'PUBLISHED', text);
+        if (result[plan.platform].error) out.errors.push(col.column + ':' + plan.platform + ':' + result[plan.platform].error);
+      } catch (err) {
+        fail(plan.platform, redact(err.message));
+      }
+    }
+    // 4) Evidence: the sha256 of the text each platform actually carries for this version must be one value.
+    const sentSha = {};
+    for (const [platform] of platforms) {
+      const r = result[platform];
+      if (!r || r.error || !['PUBLISHED', 'CORRECTION_PUBLISHED', 'ALREADY_POSTED'].includes(r.state)) continue;
+      sentSha[platform] = r.textSha256 || (r.correction ? formSha.correction : formSha.plain);
+    }
+    const distinct = [...new Set(Object.values(sentSha))];
+    if (distinct.length > 1 && !conflict) out.errors.push(col.column + ':PLATFORM_TEXT_DIVERGED');
+    result.version = { correction: isCorrection, text, sha256, contentHash: col.contentHash, sentSha256: sentSha,
+      identicalOnPlatforms: distinct.length <= 1 && (!distinct.length || distinct[0] === sha256), ...(conflict ? { conflict } : {}) };
+    // X: manual. The draft is the very text of this run (plain or correction) plus the column card URL.
+    result.x = { state: 'MANUAL_DRAFT', text, sha256, attach: col.imageUrl };
+    const delivered = new Set(['PUBLISHED', 'CORRECTION_PUBLISHED', 'ALREADY_POSTED']);
+    result.delivered = required.filter(p => result[p] && delivered.has(result[p].state) && !result[p].error);
+    result.notDelivered = required.filter(p => !result.delivered.includes(p));
   }
   if (out.errors.length) {
+    out.reason = 'SOCIAL_PARTIAL_OR_FAILED';
+    out.partial = Object.values(out.columns).some(c => c.delivered && c.delivered.length && c.notDelivered.length);
     const err = new Error('SOCIAL_PARTIAL_OR_FAILED');
     err.result = out;
     throw err;
   }
   out.reason = 'OK';
   return out;
+}
+
+/**
+ * Alert dedupe key: the task's own target Taipei date + column. Never the clock of whoever asks.
+ * The task is named by `day` (the ET day file it posts from) or, for a scheduled slot that has not chosen its
+ * file yet, by `runCreatedAt`: the workflow run's original creation time, which stays the same when that run
+ * is re-run on a later day. With neither, this throws ALERT_TARGET_UNKNOWN instead of guessing from "now".
+ * The target date is the column's `taipeiDate` in the checked-out social file; without the file it is derived
+ * from the day (昨日賽果: day + 1; 今日賽程: day + 2, the Taipei morning of the ET slate).
+ * Two columns never share a key; a rerun of the same task keeps its key.
+ */
+function alertKey(column, opts = {}) {
+  const Report = require('./nba-daily-report.js');
+  const c = COLUMN_CHOICES[column] ? column : 'unknown';
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  let day = DAY.test(opts.day || '') ? opts.day : null;
+  if (!day && opts.runCreatedAt) {
+    if (!Number.isFinite(Date.parse(opts.runCreatedAt))) throw new Error('ALERT_TARGET_UNKNOWN: bad run time');
+    day = Report.addEtDays(Report.etDate(new Date(opts.runCreatedAt).toISOString()), -1);
+  }
+  if (!day) throw new Error('ALERT_TARGET_UNKNOWN: no task day and no run creation time');
+  let target = null;
+  if (c === 'results' || c === 'schedule') {
+    try {
+      const siteRoot = path.resolve(opts.siteRoot || path.join(__dirname, '..', 'site'));
+      const doc = JSON.parse(fs.readFileSync(path.join(siteRoot, Social.socialRel(day)), 'utf8'));
+      const t = doc.columns && doc.columns[c] && doc.columns[c].taipeiDate;
+      if (DAY.test(t || '')) target = t;
+    } catch { /* derived below */ }
+  }
+  if (!target) target = Report.addEtDays(day, c === 'schedule' ? 2 : 1);
+  return 'mosport-daily-social-failure:' + target + ':' + c;
+}
+
+/**
+ * Which ET day file a scheduled slot posts. The answer depends only on the task's own time: the workflow run's
+ * original creation time (`taskTime`), which is the same when that run is re-run on a later day. The current
+ * clock is not an input, so a late rerun selects the same file as the original run (and the publisher's
+ * first-tipoff check, which does use the real time, then refuses a 今日賽程 whose games have started).
+ * Returns { day } ('' = nothing to post for this task); throws TASK_TIME_UNKNOWN without a usable task time.
+ */
+function scheduledTaskDay(column, taskTime, opts = {}) {
+  if (column !== 'schedule' && column !== 'results') throw new Error('BAD_COLUMN');
+  if (typeof taskTime !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(taskTime) || !Number.isFinite(Date.parse(taskTime)))
+    throw new Error('TASK_TIME_UNKNOWN: a scheduled slot needs its workflow run creation time; the clock is never used');
+  const at = new Date(taskTime).toISOString();
+  if (column === 'schedule') return { day: Social.scheduledScheduleDay(at, opts).day, taskTime: at };
+  return { day: require('./nba-daily-report.js').scheduledSocialDay(at), taskTime: at };
 }
 
 async function main(argv = process.argv.slice(2)) {
@@ -519,22 +852,38 @@ async function main(argv = process.argv.slice(2)) {
       'expiry-summary': { type: 'boolean' },
       correction: { type: 'boolean' },
       'dry-run': { type: 'boolean', default: false },
-      sha: { type: 'string' }
+      sha: { type: 'string' },
+      'social-sha': { type: 'string' },
+      'alert-key': { type: 'boolean' },
+      now: { type: 'string' },
+      'run-created-at': { type: 'string' },
+      'scheduled-day': { type: 'boolean' },
+      column: { type: 'string', default: 'all' }
     }
   });
+  if (values['scheduled-day']) {
+    console.log(scheduledTaskDay(values.column, values['run-created-at']).day);
+    return;
+  }
+  if (values['alert-key']) {
+    console.log(alertKey(values.column, { day: values.date, runCreatedAt: values['run-created-at'] }));
+    return;
+  }
   if (values['expiry-summary']) {
     console.log(expirySummary(process.env));
     return;
   }
   if (!values.date) throw new Error('DATE_REQUIRED');
-  const result = await run({ leagueDay: values.date, dryRun: values['dry-run'], correction: values.correction, expectedSha: values.sha });
+  if (!COLUMN_CHOICES[values.column]) throw new Error('BAD_COLUMN: expected schedule, results or all');
+  const result = await run({ leagueDay: values.date, column: values.column, dryRun: values['dry-run'], correction: values.correction, expectedSha: values.sha, expectedSocialSha: values['social-sha'] });
   console.log(JSON.stringify(result, null, 2));
   return result;
 }
 
 module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
-  productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID
+  productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
+  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform
 };
 
 if (require.main === module) {

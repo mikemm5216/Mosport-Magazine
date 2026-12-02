@@ -1,0 +1,100 @@
+{
+  "schema": "mosport-media/daily-social@1",
+  "day": "2026-12-01",
+  "dateBasis": "day = ET league day before the slate (the daily report's leagueDay when one exists); each column states its own taipeiDate",
+  "generatedAt": "2026-12-02T13:26:35.787Z",
+  "source": {
+    "kind": "daily-report",
+    "path": "data/daily/2026-12-01.json",
+    "sha256": "af7bd6898cb185ca6051bb9c85d204ca967652fe2f2961321bfbc49ddaa8a7a5",
+    "url": "https://www.mosport.app/data/daily/2026-12-01.json"
+  },
+  "posting": "Threads, Instagram and the manual X draft use each column text byte for byte",
+  "columns": {
+    "schedule": {
+      "column": "schedule",
+      "title": "今日賽程",
+      "marker": "MOSPORT 今日賽程 · 台北 2026-12-03",
+      "leagueDay": "2026-12-01",
+      "slateDay": "2026-12-02",
+      "firstTipoff": "2026-12-03T00:00:00Z",
+      "taipeiDate": "2026-12-03",
+      "publishTargetTaipei": "2026-12-03T07:00:00+08:00",
+      "text": "MOSPORT 今日賽程 · 台北 2026-12-03\n美東 12/2 共 11 場（NBA 官方賽程）\n台灣時間 12/3 08:00 首場開打\n完整賽程見圖（台灣時間，左客右主）\nwww.mosport.app\n#NBA #MOSPORT",
+      "link": "www.mosport.app",
+      "x_weighted_length": 163,
+      "x_weighted_length_autolink": 171,
+      "threads_length": 122,
+      "threads_code_points": 122,
+      "ig_length": 122,
+      "games": [
+        "0022600327",
+        "0022600328",
+        "0022600329",
+        "0022600330",
+        "0022600331",
+        "0022600332",
+        "0022600333",
+        "0022600336",
+        "0022600339",
+        "0022600334",
+        "0022600335"
+      ],
+      "facts_sha256": "abb13ab747a81f0a6c6ef1e820661785fe54689cd9063f15f6f23b82fd33126a",
+      "image": {
+        "url": "https://www.mosport.app/data/social/2026-12-01-schedule.jpg",
+        "file": "data/social/2026-12-01-schedule.jpg",
+        "sha256": "0aa823b236584440f09aee4326cb9e94105aefb5708359b1fafbb33a47138cad",
+        "width": 1080,
+        "height": 1350,
+        "format": "jpeg"
+      },
+      "generatedAt": "2026-12-02T13:26:35.787Z",
+      "source": {
+        "kind": "daily-report",
+        "path": "data/daily/2026-12-01.json",
+        "sha256": "af7bd6898cb185ca6051bb9c85d204ca967652fe2f2961321bfbc49ddaa8a7a5"
+      }
+    },
+    "results": {
+      "column": "results",
+      "title": "昨日賽果",
+      "marker": "MOSPORT 昨日賽果 · 美東 2026-12-01",
+      "leagueDay": "2026-12-01",
+      "taipeiDate": "2026-12-02",
+      "publishTargetTaipei": "2026-12-02T17:30:00+08:00",
+      "text": "MOSPORT 昨日賽果 · 美東 2026-12-01\n美東 12/1 共 8 場終場（官方 NBA 賽果，ESPN 交叉核對）\n溜馬 124–107 騎士\n灰熊 97–103 76人\n老鷹 100–105 熱火\n其餘 5 場比分見圖\nwww.mosport.app\n#NBA #MOSPORT",
+      "link": "www.mosport.app",
+      "x_weighted_length": 189,
+      "x_weighted_length_autolink": 197,
+      "threads_length": 148,
+      "threads_code_points": 148,
+      "ig_length": 148,
+      "games": [
+        "0022600319",
+        "0022600320",
+        "0022600321",
+        "0022600322",
+        "0022600323",
+        "0022600324",
+        "0022600326",
+        "0022600325"
+      ],
+      "facts_sha256": "fe8ce4147ebd2ae68d7d143790bbb260a6cf294ea009f445e6517e9fbc75d180",
+      "image": {
+        "url": "https://www.mosport.app/data/social/2026-12-01-results.jpg",
+        "file": "data/social/2026-12-01-results.jpg",
+        "sha256": "999036721847694aaf43eb05619acbe717a268863a79e4a2613ab51c6c108048",
+        "width": 1080,
+        "height": 1350,
+        "format": "jpeg"
+      },
+      "generatedAt": "2026-12-02T13:26:35.787Z",
+      "source": {
+        "kind": "daily-report",
+        "path": "data/daily/2026-12-01.json",
+        "sha256": "af7bd6898cb185ca6051bb9c85d204ca967652fe2f2961321bfbc49ddaa8a7a5"
+      }
+    }
+  }
+}
