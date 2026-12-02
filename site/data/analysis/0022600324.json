@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-02T05:36:13.961Z",
+    "receiptRef": "MAG-AUTO-0022600324-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600324/box-score",
+        "observedAt": "2026-12-02T05:36:13.803Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200",
+        "observedAt": "2026-12-02T05:36:13.951Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 104,
+        "home": 94,
+        "winner": "LAC"
+      },
+      "decisiveQuarter": {
+        "period": 1,
+        "away": 33,
+        "home": 22,
+        "team": "LAC",
+        "margin": 11
+      },
+      "biggestLead": {
+        "away": 14,
+        "home": 2
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 28,
+          "home": 40,
+          "leader": "PHX",
+          "diff": 12
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 23,
+          "home": 15,
+          "leader": "LAC",
+          "diff": 8
+        },
+        {
+          "stat": "assists",
+          "away": 26,
+          "home": 20,
+          "leader": "LAC",
+          "diff": 6
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "PHX",
+      "winner": "LAC",
+      "baseline": {
+        "pick": "PHX",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: LAC 104, PHX 94.",
+        "zh": "終場比分：LAC 104，PHX 94。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 1: LAC 33, PHX 22.",
+        "zh": "第 1 節：LAC 33，PHX 22。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: LAC 14, PHX 2.",
+        "zh": "最大領先：LAC 14，PHX 2。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: LAC 28, PHX 40.",
+        "zh": "禁區得分：LAC 28，PHX 40。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: LAC 23, PHX 15.",
+        "zh": "利用失誤得分：LAC 23，PHX 15。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: LAC 26, PHX 20.",
+        "zh": "助攻：LAC 26，PHX 20。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600323",
+  "espnGameId": "401910072",
+  "away": "TOR",
+  "home": "HOU",
+  "awayScore": 114,
+  "homeScore": 119,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/tor-vs-hou-0022600323",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-02T04:25:25.969Z",
+      "url": "https://www.nba.com/game/0022600323/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-02T04:25:25.848Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600323-R1"
+}
