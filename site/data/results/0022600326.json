@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600326",
+  "espnGameId": "401910075",
+  "away": "UTA",
+  "home": "GSW",
+  "awayScore": 114,
+  "homeScore": 110,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/uta-vs-gsw-0022600326",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-02T05:51:52.709Z",
+      "url": "https://www.nba.com/game/0022600326/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-02T05:51:52.743Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600326-R1"
+}

@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-02T05:51:52.750Z",
+    "receiptRef": "MAG-AUTO-0022600326-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600326/box-score",
+        "observedAt": "2026-12-02T05:51:52.709Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200",
+        "observedAt": "2026-12-02T05:51:52.743Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 114,
+        "home": 110,
+        "winner": "UTA"
+      },
+      "decisiveQuarter": {
+        "period": 3,
+        "away": 27,
+        "home": 14,
+        "team": "UTA",
+        "margin": 13
+      },
+      "biggestLead": {
+        "away": 14,
+        "home": 21
+      },
+      "differentials": [
+        {
+          "stat": "turnovers",
+          "away": 24,
+          "home": 17,
+          "leader": "UTA",
+          "diff": 7
+        },
+        {
+          "stat": "assists",
+          "away": 31,
+          "home": 25,
+          "leader": "UTA",
+          "diff": 6
+        },
+        {
+          "stat": "steals",
+          "away": 11,
+          "home": 16,
+          "leader": "GSW",
+          "diff": 5
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "GSW",
+      "winner": "UTA",
+      "baseline": {
+        "pick": "GSW",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: UTA 114, GSW 110.",
+        "zh": "終場比分：UTA 114，GSW 110。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 3: UTA 27, GSW 14.",
+        "zh": "第 3 節：UTA 27，GSW 14。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: UTA 14, GSW 21.",
+        "zh": "最大領先：UTA 14，GSW 21。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "turnovers",
+        "en": "Turnovers: UTA 24, GSW 17.",
+        "zh": "失誤：UTA 24，GSW 17。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: UTA 31, GSW 25.",
+        "zh": "助攻：UTA 31，GSW 25。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "steals",
+        "en": "Steals: UTA 11, GSW 16.",
+        "zh": "抄截：UTA 11，GSW 16。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }
