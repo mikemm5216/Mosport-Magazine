@@ -34,12 +34,15 @@
     };
     reg.teamLogos.entries = reg.teamLogos.entries || {};
     ['GSW', 'LAL'].forEach(function (c) { reg.teamLogos.entries[c] = { activeVersion: 'test-missing', versions: [broken('assets/teams/nba/__missing__.png')] }; });
-    var brand = reg.logos['brand-mark'];
-    var activeMark = brand && brand.versions.find(function (v) { return v.id === brand.activeVersion; });
-    if (activeMark) {
-      activeMark.file = 'assets/brand/__missing__.' + activeMark.format;
-      activeMark.darkFile = null;
-    }
+    // Both brand marks (the original and the reversed one for dark bars) point at a missing file.
+    ['brand-mark', 'brand-mark-on-dark'].forEach(function (key) {
+      var brand = reg.logos[key];
+      var activeMark = brand && brand.versions.find(function (v) { return v.id === brand.activeVersion; });
+      if (activeMark) {
+        activeMark.file = 'assets/brand/__missing__.' + activeMark.format;
+        activeMark.darkFile = null;
+      }
+    });
   }
 
   window.MOSPORT_REG = reg;
