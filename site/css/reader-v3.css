@@ -304,13 +304,16 @@ html[data-fit] :is(.nav-inner,.rail-inner,.cover-inner,.board,.foot-inner) {widt
 html[data-fit] .state-msg {width:min(100% - 32px,1440px)}
 html[data-fit] .cards {grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(300px * var(--fit-k,1))),1fr))}
 html[data-fit] .cover-lines {grid-template-columns:repeat(auto-fit,minmax(calc(190px * var(--fit-k,1)),1fr))}
-/* Score strip overflow: a right fade and a › button whenever more cards sit off-screen. */
+/* Score strip overflow: a fade and a ‹ / › button at each edge with more cards beyond it. */
 .rail {position:relative}
 /* --rail-end: the gap between the strip's right edge and the full-width band (railHint, CSS px). */
 .rail.has-more::after {content:"";position:absolute;inset-block:0;right:var(--rail-end,0px);width:96px;pointer-events:none;background:linear-gradient(to right,rgba(16,30,61,0),#101e3d 78%)}
-.rail-more {position:absolute;z-index:1;right:calc(var(--rail-end,0px) + 8px);top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;border:1px solid #5a6b8c;background:#1b3159;color:#fff;font:700 22px/1 var(--f-cond);cursor:pointer;display:grid;place-items:center}
-.rail-more[hidden] {display:none}
-.rail-more:hover,.rail-more:focus-visible {background:#2152d6}
+.rail.has-back::before {content:"";position:absolute;z-index:1;inset-block:0;left:var(--rail-start,0px);width:96px;pointer-events:none;background:linear-gradient(to left,rgba(16,30,61,0),#101e3d 78%)}
+.rail-more,.rail-back {position:absolute;z-index:2;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;border:1px solid #5a6b8c;background:#1b3159;color:#fff;font:700 22px/1 var(--f-cond);cursor:pointer;display:grid;place-items:center}
+.rail-more {right:calc(var(--rail-end,0px) + 8px)}
+.rail-back {left:calc(var(--rail-start,0px) + 8px)}
+:is(.rail-more,.rail-back)[hidden] {display:none}
+:is(.rail-more,.rail-back):hover,:is(.rail-more,.rail-back):focus-visible {background:#2152d6}
 /* Date picker: the site's date label with the native picker laid invisibly over it. */
 .day-pick {position:relative;display:inline-flex;align-items:center;border:1px solid var(--rule);border-radius:5px;background:var(--card);color:var(--ink);padding:4px 30px 4px 10px;cursor:pointer;min-height:32px}
 .day-pick::after {content:"";position:absolute;right:9px;top:50%;width:12px;height:12px;transform:translateY(-50%);border:2px solid currentColor;border-top-width:4px;border-radius:2px;opacity:.7}

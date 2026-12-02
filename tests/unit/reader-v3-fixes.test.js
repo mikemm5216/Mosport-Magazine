@@ -158,6 +158,7 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.goto(base + 'index.html?lang=en&theme=' + theme + '&date=' + DAY);
       await page.locator('.rail.has-more').waitFor();
       assert.equal(await page.locator('.rail-more').isVisible(), true);
+      assert.equal(await page.locator('.rail-back').isVisible(), false, 'no ‹ at the start');
       await page.locator('.rail-more').click();
       await page.waitForFunction(() => document.querySelector('.rail-inner').scrollLeft > 0);
       // Keyboard to the end of the strip: when the › button goes away, focus lands on the last card, never <body>.
@@ -168,6 +169,18 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       }
       assert.equal(await page.locator('.rail-more').isVisible(), false);
       assert.deepEqual(await page.evaluate(() => { const a = document.activeElement; return [a.tagName, a.classList.contains('chip'), a === [...document.querySelectorAll('.rail-inner .chip')].pop()]; }), ['A', true, true]);
+      // Back the other way: a left fade and ‹ appear once scrolled; at the start ‹ goes and focus lands on the first card.
+      assert.equal(await page.locator('.rail.has-back').count(), 1);
+      assert.equal(await page.locator('.rail-back').isVisible(), true);
+      await page.locator('.rail-back').focus();
+      for (let i = 0; i < 8 && await page.locator('.rail-back').isVisible(); i++) {
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(450);
+      }
+      assert.equal(await page.locator('.rail-back').isVisible(), false);
+      assert.equal(await page.locator('.rail.has-back').count(), 0);
+      assert.equal(await page.evaluate(() => document.querySelector('.rail-inner').scrollLeft), 0);
+      assert.deepEqual(await page.evaluate(() => { const a = document.activeElement; return [a.tagName, a === document.querySelector('.rail-inner .chip')]; }), ['A', true]);
       await page.setViewportSize({ width: 1440, height: 900 });
 
       // 4. Review lists every published postgame review of a released game, each opening its page.

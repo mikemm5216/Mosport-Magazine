@@ -273,24 +273,36 @@
     if (page.after) page.after(ctx);
     railHint();
   }
-  /* Reader V3 score strip markup, shared by the reader and Daily: the chips plus the overflow button. */
+  /* Reader V3 score strip markup, shared by the reader and Daily: the chips plus the two overflow buttons.
+     The strip scrolls by hand only, never by itself (Founder 2026-12-02 09:53): ‹ and › appear at an edge
+     with cards beyond it. */
   function scoreStrip(label, chips) {
-    return '<div class="rail" aria-label="' + esc(label) + '"><button type="button" class="rail-more" data-act="rail-more" hidden aria-label="' +
+    return '<div class="rail" aria-label="' + esc(label) + '"><button type="button" class="rail-back" data-act="rail-back" hidden aria-label="' +
+      esc(T('scrollBack')) + '"><span aria-hidden="true">‹</span></button><button type="button" class="rail-more" data-act="rail-more" hidden aria-label="' +
       esc(T('scrollMore')) + '"><span aria-hidden="true">›</span></button><div class="rail-inner">' + chips + '</div></div>';
   }
-  /* Reader V3 score strip: when cards overflow, a right fade and a › button say so and scroll on. */
+  /* Reader V3 score strip: when cards overflow at either edge, a fade and a ‹ / › button say so and scroll. */
   function railHint() {
     if (!document.querySelectorAll) return;
     Array.prototype.forEach.call(document.querySelectorAll('.rail'), function (rail) {
-      var inner = rail.querySelector('.rail-inner'), more = rail.querySelector('.rail-more');
+      var inner = rail.querySelector('.rail-inner'), more = rail.querySelector('.rail-more'), back = rail.querySelector('.rail-back');
       if (!inner || !more) return;
       function update() {
-        var rest = inner.scrollWidth - inner.clientWidth - inner.scrollLeft;
+        var rest = inner.scrollWidth - inner.clientWidth - inner.scrollLeft, before = inner.scrollLeft;
         // The strip is centred and capped inside the full-width band: anchor the hint to its edge.
         // offset* values are layout CSS px, unaffected by the desktop-fit zoom.
         var end = rail.clientWidth - (inner.offsetLeft + inner.offsetWidth);
         rail.style.setProperty('--rail-end', Math.max(0, end) + 'px');
+        rail.style.setProperty('--rail-start', Math.max(0, inner.offsetLeft) + 'px');
         rail.classList.toggle('has-more', rest > 4);
+        rail.classList.toggle('has-back', before > 4);
+        if (back) {
+          // At the start the ‹ button goes away; its keyboard focus moves to the first card.
+          if (!(before > 4) && document.activeElement === back) {
+            var first = inner.querySelector('a'); if (first) first.focus({ preventScroll: true });
+          }
+          back.hidden = !(before > 4);
+        }
         // At the end of the strip the button goes away; its keyboard focus moves to the last card.
         if (!(rest > 4) && document.activeElement === more) {
           var chips = inner.querySelectorAll('a'); if (chips.length) chips[chips.length - 1].focus({ preventScroll: true });
@@ -327,9 +339,10 @@
     else if (act === 'note') { state.note = b.dataset.note; render(); }
     else if (act === 'close-note') { state.note = null; render(); }
     else if (act === 'close-final') { state.finalNote = null; render(); }
-    else if (act === 'rail-more') {
+    else if (act === 'rail-more' || act === 'rail-back') {
       var inner = b.parentElement && b.parentElement.querySelector('.rail-inner');
-      if (inner) inner.scrollBy({ left: Math.max(160, inner.clientWidth * 0.8), behavior: 'smooth' });
+      var step = inner ? Math.max(160, inner.clientWidth * 0.8) : 0;
+      if (inner) inner.scrollBy({ left: act === 'rail-back' ? -step : step, behavior: 'smooth' });
     }
     else if (window.MOSPORT_PAGE.onAct) window.MOSPORT_PAGE.onAct(act, b, render);
   });
