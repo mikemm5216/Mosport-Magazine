@@ -1,0 +1,19 @@
+{
+  "nbaGameId": "0022600322",
+  "tipoffAt": "2026-12-02T01:00:00.000Z",
+  "savedAt": "2026-12-02T00:10:44.432Z",
+  "projectionSha256": "2ec53d0a59fc22d32776c60adfeae059dc64b13c641d2a6672761bc3fb4a1fd1",
+  "packageRevision": "sha256:df0e12a5ad664ba3f8947bfc773a8e568b0d687f5efe0b321ba017547d4f3d59",
+  "aCommit": "1e37ffc74c81b7cc279ead0d9e2f2b545a0d2300",
+  "runContext": "FALLBACK",
+  "worldCandidate": {
+    "distributionEligibility": "INTERNAL",
+    "missingReason": "FEATURE_PIPELINE_NOT_CONNECTED",
+    "publiclyEligible": false,
+    "state": "NOT_ISSUED"
+  },
+  "scheduleMatch": true,
+  "researchRecordUntouched": true,
+  "postgame": "PENDING_FINAL",
+  "verdict": "PASS"
+}
