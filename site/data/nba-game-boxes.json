@@ -2843,5 +2843,163 @@
       "name": "Kaseya Center",
       "city": "Miami"
     }
+  },
+  "0022600322": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600322",
+    "receiptRef": "MAG-AUTO-0022600322-R1",
+    "officialUrl": "https://www.nba.com/game/0022600322/box-score",
+    "observedAt": "2026-12-02T04:25:25.790Z",
+    "away": {
+      "team": "NYK",
+      "periods": [
+        31,
+        37,
+        22,
+        27
+      ],
+      "fieldGoals": [
+        49,
+        87
+      ],
+      "threePointers": [
+        11,
+        28
+      ],
+      "freeThrows": [
+        8,
+        9
+      ],
+      "rebounds": 38,
+      "assists": 32,
+      "record": {
+        "wins": 12,
+        "losses": 9
+      },
+      "steals": 6,
+      "blocks": 5,
+      "turnovers": 13,
+      "pointsOffTurnovers": 13,
+      "pointsInPaint": 64,
+      "fastBreakPoints": 18,
+      "biggestLead": 17
+    },
+    "home": {
+      "team": "CHI",
+      "periods": [
+        36,
+        26,
+        24,
+        37
+      ],
+      "fieldGoals": [
+        41,
+        92
+      ],
+      "threePointers": [
+        20,
+        48
+      ],
+      "freeThrows": [
+        21,
+        23
+      ],
+      "rebounds": 37,
+      "assists": 35,
+      "record": {
+        "wins": 8,
+        "losses": 12
+      },
+      "steals": 5,
+      "blocks": 5,
+      "turnovers": 11,
+      "pointsOffTurnovers": 11,
+      "pointsInPaint": 42,
+      "fastBreakPoints": 9,
+      "biggestLead": 12
+    },
+    "arena": {
+      "name": "United Center",
+      "city": "Chicago"
+    }
+  },
+  "0022600323": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600323",
+    "receiptRef": "MAG-AUTO-0022600323-R1",
+    "officialUrl": "https://www.nba.com/game/0022600323/box-score",
+    "observedAt": "2026-12-02T04:25:25.969Z",
+    "away": {
+      "team": "TOR",
+      "periods": [
+        33,
+        27,
+        23,
+        31
+      ],
+      "fieldGoals": [
+        47,
+        94
+      ],
+      "threePointers": [
+        11,
+        26
+      ],
+      "freeThrows": [
+        9,
+        14
+      ],
+      "rebounds": 44,
+      "assists": 26,
+      "record": {
+        "wins": 8,
+        "losses": 12
+      },
+      "steals": 13,
+      "blocks": 5,
+      "turnovers": 16,
+      "pointsOffTurnovers": 29,
+      "pointsInPaint": 56,
+      "fastBreakPoints": 22,
+      "biggestLead": 10
+    },
+    "home": {
+      "team": "HOU",
+      "periods": [
+        32,
+        26,
+        32,
+        29
+      ],
+      "fieldGoals": [
+        40,
+        68
+      ],
+      "threePointers": [
+        10,
+        23
+      ],
+      "freeThrows": [
+        29,
+        39
+      ],
+      "rebounds": 47,
+      "assists": 27,
+      "record": {
+        "wins": 17,
+        "losses": 5
+      },
+      "steals": 8,
+      "blocks": 4,
+      "turnovers": 23,
+      "pointsOffTurnovers": 17,
+      "pointsInPaint": 50,
+      "fastBreakPoints": 23,
+      "biggestLead": 12
+    },
+    "arena": {
+      "name": "Toyota Center",
+      "city": "Houston"
+    }
   }
 }
