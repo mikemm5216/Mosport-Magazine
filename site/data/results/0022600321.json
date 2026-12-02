@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600321",
+  "espnGameId": "401910070",
+  "away": "ATL",
+  "home": "MIA",
+  "awayScore": 100,
+  "homeScore": 105,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/atl-vs-mia-0022600321",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-02T03:26:25.959Z",
+      "url": "https://www.nba.com/game/0022600321/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-02T03:26:26.061Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600321-R1"
+}
