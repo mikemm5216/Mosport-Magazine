@@ -1,0 +1,137 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600328",
+  "away": "DEN",
+  "home": "PHI",
+  "tipoffAt": "2026-12-03T00:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-12-02T07:26:36.169Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/den-vs-phi-0022600328",
+        "observedAt": "2026-12-02T07:26:36.167Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-02T07:26:15.783Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/pistons/schedule",
+        "observedAt": "2026-11-28T06:03:47.625Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600313/box-score",
+        "observedAt": "2026-12-01T02:55:43.251Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/games?date=2026-12-01",
+        "observedAt": "2026-11-28T06:05:35.033Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600320/box-score",
+        "observedAt": "2026-12-02T02:22:42.761Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 11,
+        "losses": 8,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 17,
+        "losses": 5,
+        "restDays": 1,
+        "backToBack": true
+      },
+      "venue": {
+        "name": "Xfinity Mobile Arena",
+        "city": "Philadelphia"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "PHI",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 11,
+          "losses": 8
+        },
+        "home": {
+          "wins": 17,
+          "losses": 5
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "PHI"
+      },
+      "lockedAt": "2026-12-02T07:26:36.169Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/den-vs-phi-0022600328",
+        "observedAt": "2026-12-02T07:26:36.167Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "DEN season record: 11 wins, 8 losses.",
+        "zh": "DEN 本季戰績為 11 勝 8 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "DEN plays 2 calendar days after its previous game.",
+        "zh": "DEN 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "PHI season record: 17 wins, 5 losses.",
+        "zh": "PHI 本季戰績為 17 勝 5 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "PHI plays 1 calendar day after its previous game.",
+        "zh": "PHI 本場與上一場比賽日期相隔 1 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Xfinity Mobile Arena, Philadelphia.",
+        "zh": "場館：Philadelphia，Xfinity Mobile Arena。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}

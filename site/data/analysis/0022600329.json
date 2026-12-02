@@ -1,0 +1,137 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600329",
+  "away": "CHA",
+  "home": "BOS",
+  "tipoffAt": "2026-12-03T00:30:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-12-02T07:26:36.432Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/cha-vs-bos-0022600329",
+        "observedAt": "2026-12-02T07:26:36.430Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-02T07:26:15.783Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/wizards/schedule",
+        "observedAt": "2026-11-28T06:04:05.425Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600312/box-score",
+        "observedAt": "2026-12-01T02:55:42.299Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/mavericks/schedule",
+        "observedAt": "2026-11-28T06:04:10.433Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600316/box-score",
+        "observedAt": "2026-12-01T04:27:45.751Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 5,
+        "losses": 14,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 13,
+        "losses": 8,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "TD Garden",
+        "city": "Boston"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "BOS",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 5,
+          "losses": 14
+        },
+        "home": {
+          "wins": 13,
+          "losses": 8
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "BOS"
+      },
+      "lockedAt": "2026-12-02T07:26:36.432Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/cha-vs-bos-0022600329",
+        "observedAt": "2026-12-02T07:26:36.430Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "CHA season record: 5 wins, 14 losses.",
+        "zh": "CHA 本季戰績為 5 勝 14 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "CHA plays 2 calendar days after its previous game.",
+        "zh": "CHA 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "BOS season record: 13 wins, 8 losses.",
+        "zh": "BOS 本季戰績為 13 勝 8 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "BOS plays 2 calendar days after its previous game.",
+        "zh": "BOS 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: TD Garden, Boston.",
+        "zh": "場館：Boston，TD Garden。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}
