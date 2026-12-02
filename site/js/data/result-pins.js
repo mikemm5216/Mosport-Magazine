@@ -124,7 +124,9 @@
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-01: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
     '0022600324': Object.freeze({ digest: '9aad410a06016a25fa94d93d12a0043213a528c7a16b3731ca5b17a853631e12', receiptRef: 'MAG-AUTO-0022600324-R1' }),
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-01: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
-    '0022600326': Object.freeze({ digest: '830b7a1405f3b6ee21141218a05eb4e505a67cb35a24bd4c8f71ad686a0b64c1', receiptRef: 'MAG-AUTO-0022600326-R1' })
+    '0022600326': Object.freeze({ digest: '830b7a1405f3b6ee21141218a05eb4e505a67cb35a24bd4c8f71ad686a0b64c1', receiptRef: 'MAG-AUTO-0022600326-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-01: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600325': Object.freeze({ digest: '4416a861881ba20d628f0831a24408f011ccb26a7521285c74e2835b319632d2', receiptRef: 'MAG-AUTO-0022600325-R1' })
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = pins;
   else {

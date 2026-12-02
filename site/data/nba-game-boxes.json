@@ -3159,5 +3159,84 @@
       "name": "Chase Center",
       "city": "San Francisco"
     }
+  },
+  "0022600325": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600325",
+    "receiptRef": "MAG-AUTO-0022600325-R1",
+    "officialUrl": "https://www.nba.com/game/0022600325/box-score",
+    "observedAt": "2026-12-02T07:02:47.230Z",
+    "away": {
+      "team": "MIN",
+      "periods": [
+        21,
+        38,
+        28,
+        26
+      ],
+      "fieldGoals": [
+        43,
+        100
+      ],
+      "threePointers": [
+        15,
+        33
+      ],
+      "freeThrows": [
+        12,
+        23
+      ],
+      "rebounds": 53,
+      "assists": 24,
+      "record": {
+        "wins": 16,
+        "losses": 6
+      },
+      "steals": 9,
+      "blocks": 4,
+      "turnovers": 8,
+      "pointsOffTurnovers": 9,
+      "pointsInPaint": 50,
+      "fastBreakPoints": 13,
+      "biggestLead": 13
+    },
+    "home": {
+      "team": "POR",
+      "periods": [
+        29,
+        30,
+        27,
+        18
+      ],
+      "fieldGoals": [
+        39,
+        92
+      ],
+      "threePointers": [
+        8,
+        38
+      ],
+      "freeThrows": [
+        18,
+        24
+      ],
+      "rebounds": 51,
+      "assists": 24,
+      "record": {
+        "wins": 14,
+        "losses": 7
+      },
+      "steals": 5,
+      "blocks": 8,
+      "turnovers": 14,
+      "pointsOffTurnovers": 11,
+      "pointsInPaint": 60,
+      "fastBreakPoints": 9,
+      "biggestLead": 10
+    },
+    "arena": {
+      "name": "Moda Center",
+      "city": "Portland"
+    }
   }
 }
