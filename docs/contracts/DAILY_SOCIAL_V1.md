@@ -147,8 +147,14 @@ in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any colum
   correction) is the form: a later run that fills a gap on the other platform sends that very text, and the manual
   X draft in the run output is that text too. With nothing delivered yet, the form is a correction only when
   `correction=true` makes a platform correct in that run.
+- **Delivered means read back.** After a post is accepted, the job reads it back including its text (Threads `text`,
+  Instagram `caption`) and compares the whole text with the version it sent. Only a match is delivered and gets
+  `textSha256` / `readbackTextSha256`. Another text → `PUBLISHED_TEXT_MISMATCH` (`POST_READBACK_TEXT_MISMATCH`, with
+  `expectedTextSha256` and `readbackTextSha256`); no text in the readback → `PUBLISHED_TEXT_UNCONFIRMED`
+  (`POST_READBACK_TEXT_MISSING`). In both cases the post id is kept (receipt stays `readbackPending`), the platform is
+  not delivered, the run fails, and a rerun reads again and never posts again.
 - Evidence: `columns.<column>.version.sentSha256` lists the sha256 of the text each platform actually carries for
-  this version (from its receipt or the matched live post), and `identicalOnPlatforms` says they are one value equal
+  this version (confirmed by readback, or the matched live post), and `identicalOnPlatforms` says they are one value equal
   to the X draft's sha256. Platforms that already carry different texts for one version are reported as
   `PLATFORM_TEXT_DIVERGED` (run fails, nothing more is posted).
 - A platform has this version only if a receipt holds this version hash or a live post's **whole** text equals this

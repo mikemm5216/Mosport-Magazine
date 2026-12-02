@@ -337,7 +337,10 @@ async function readback(fetchImpl, platform, creds, id) {
     if (post?.author_id !== creds.userId) throw new Error('POST_READBACK_ACCOUNT_MISMATCH');
   } else {
     const base = platform === 'threads' ? THREADS_BASE : IG_BASE;
-    post = await api(fetchImpl, 'GET', base + '/' + encodedId + '?fields=id,username,permalink,timestamp',
+    // The post's own text is read back too (Threads `text`, Instagram `caption`): delivery is judged on what
+    // the platform actually carries, not on what was requested.
+    const textField = platform === 'threads' ? 'text' : 'caption';
+    post = await api(fetchImpl, 'GET', base + '/' + encodedId + '?fields=id,username,permalink,timestamp,' + textField,
       creds.token);
     if (!matchesHandle(post?.username, creds.handle)) throw new Error('POST_READBACK_ACCOUNT_MISMATCH');
   }
@@ -346,7 +349,8 @@ async function readback(fetchImpl, platform, creds, id) {
   if (!fields.permalink || !Number.isFinite(Date.parse(fields.publishedAt))) {
     throw new Error('POST_READBACK_INCOMPLETE');
   }
-  return fields;
+  const body = platform === 'threads' ? post.text : platform === 'instagram' ? post.caption : post.text;
+  return { ...fields, text: typeof body === 'string' ? body : null };
 }
 
 /** One correction text for every platform (X's limit is the strictest), so the platforms stay identical. */
@@ -390,7 +394,17 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
     landingUrl: LANDING_URL
   };
   const save = receipt => saveReceipt(file, cache, day, key, receipt);
-  const confirm = async (receipt, confirmedState) => {
+  // Whole-text comparison only: a post is this version if it is exactly this version's plain text or exactly
+  // this version's correction text. A matching marker or correction prefix alone proves nothing.
+  const plainText = normText(text);
+  const fixRaw = correctionText(text, col.entry.marker, tag, col.entry.link);
+  const fixText = normText(fixRaw);
+  /**
+   * Read the post back and compare its whole text with `expectedText`. Only a match makes it delivered and
+   * records textSha256. A different text, or no text in the readback, keeps the post id for reconciliation
+   * (receipt stays readbackPending, so a rerun reads again and never posts again) and is reported as an error.
+   */
+  const confirm = async (receipt, confirmedState, expectedText) => {
     let fields;
     try {
       fields = await readback(fetchImpl, platform, creds, receipt.id);
@@ -398,14 +412,28 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
       const error = /^POST_READBACK_[A-Z_]+$/.test(err.message) ? err.message : 'POST_READBACK_UNAVAILABLE';
       return { ...receipt, state: 'PUBLISHED_READBACK_PENDING', error };
     }
-    const confirmed = { ...receipt, ...fields, readbackPending: false };
+    const { text: got, ...meta } = fields;
+    const expectedSha = textSha(expectedText);
+    if (typeof got !== 'string' || !got.trim()) {
+      save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha });
+      return { ...receipt, ...meta, state: 'PUBLISHED_TEXT_UNCONFIRMED', error: 'POST_READBACK_TEXT_MISSING', expectedTextSha256: expectedSha };
+    }
+    const readSha = textSha(normText(got));
+    if (normText(got) !== normText(expectedText)) {
+      save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha, readbackTextSha256: readSha });
+      return { ...receipt, ...meta, state: 'PUBLISHED_TEXT_MISMATCH', error: 'POST_READBACK_TEXT_MISMATCH',
+        expectedTextSha256: expectedSha, readbackTextSha256: readSha };
+    }
+    const confirmed = { ...receipt, ...meta, readbackPending: false, textSha256: expectedSha, readbackTextSha256: readSha };
+    delete confirmed.expectedTextSha256;
     save(confirmed);
     return { ...confirmed, state: confirmedState };
   };
   const ctx = { identity, save, confirm, hash, tag };
 
   if (prior?.readbackPending) {
-    const checked = await confirm(prior, 'ALREADY_POSTED');
+    // An acknowledged post whose text is not confirmed yet: read it again against the form it was sent in.
+    const checked = await confirm(prior, 'ALREADY_POSTED', prior.correction ? fixRaw : text);
     if (checked.readbackPending) return { ...ctx, done: checked };
     prior = checked;
   }
@@ -425,16 +453,12 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   const sameMarker = posts.filter(post => post.id && Social.parseMarker(post.text || post.caption)?.marker === col.entry.marker);
   const latest = sameMarker[0];
   const latestText = normText(latest && (latest.text || latest.caption));
-  // Whole-text comparison only: a post is this version if it is exactly this version's plain text or exactly
-  // this version's correction text. A matching marker or correction prefix alone proves nothing.
-  const plainText = normText(text);
-  const fixText = normText(correctionText(text, col.entry.marker, tag, col.entry.link));
   const isThisCorrection = Boolean(latest) && latestText === fixText;
   const isThisPlain = Boolean(latest) && latestText === plainText;
   if (isThisCorrection || (isThisPlain && !correction)) {
     const receipt = {
       ...identity, id: String(latest.id), ...postFields(platform, creds, latest),
-      contentHash: hash, correction: isThisCorrection, textSha256: textSha(isThisCorrection ? fixText : plainText), via: 'api'
+      contentHash: hash, correction: isThisCorrection, textSha256: textSha(isThisCorrection ? fixRaw : text), readbackTextSha256: textSha(latestText), via: 'api'
     };
     save(receipt);
     return { ...ctx, done: { ...receipt, state: 'ALREADY_POSTED' } };
@@ -732,12 +756,13 @@ async function run(opts) {
     for (const plan of toSend) {
       try {
         const id = await plan.send(text, col);
+        // textSha256 is only written once the readback shows this exact text on the platform.
         const receipt = {
-          ...plan.identity, id, contentHash: plan.hash, correction: isCorrection, textSha256: sha256, via: 'publish',
+          ...plan.identity, id, contentHash: plan.hash, correction: isCorrection, expectedTextSha256: sha256, via: 'publish',
           permalink: null, publishedAt: null, readbackPending: true
         };
         plan.save(receipt);
-        result[plan.platform] = await plan.confirm(receipt, isCorrection ? 'CORRECTION_PUBLISHED' : 'PUBLISHED');
+        result[plan.platform] = await plan.confirm(receipt, isCorrection ? 'CORRECTION_PUBLISHED' : 'PUBLISHED', text);
         if (result[plan.platform].error) out.errors.push(col.column + ':' + plan.platform + ':' + result[plan.platform].error);
       } catch (err) {
         fail(plan.platform, redact(err.message));
@@ -772,25 +797,31 @@ async function run(opts) {
 }
 
 /**
- * Alert dedupe key: the task's own target Taipei date + column, never the clock of the runner that reports it.
- * `day` is the ET day file the task posts from. The target date is that column's `taipeiDate` in the checked-out
- * social file; without the file it is derived from the day (昨日賽果: day + 1; 今日賽程: day + 2, the Taipei
- * morning of the ET slate), and without a day from the slot the clock falls in. Two columns never share a key;
- * a rerun of the same column for the same target date (even after midnight) keeps its key.
+ * Alert dedupe key: the task's own target Taipei date + column. Never the clock of whoever asks.
+ * The task is named by `day` (the ET day file it posts from) or, for a scheduled slot that has not chosen its
+ * file yet, by `runCreatedAt`: the workflow run's original creation time, which stays the same when that run
+ * is re-run on a later day. With neither, this throws ALERT_TARGET_UNKNOWN instead of guessing from "now".
+ * The target date is the column's `taipeiDate` in the checked-out social file; without the file it is derived
+ * from the day (昨日賽果: day + 1; 今日賽程: day + 2, the Taipei morning of the ET slate).
+ * Two columns never share a key; a rerun of the same task keeps its key.
  */
 function alertKey(column, opts = {}) {
-  if (typeof opts === 'string') opts = { now: opts };
   const Report = require('./nba-daily-report.js');
   const c = COLUMN_CHOICES[column] ? column : 'unknown';
-  const now = opts.now || new Date().toISOString();
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(opts.day || '') ? opts.day : Report.addEtDays(Report.etDate(now), -1);
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  let day = DAY.test(opts.day || '') ? opts.day : null;
+  if (!day && opts.runCreatedAt) {
+    if (!Number.isFinite(Date.parse(opts.runCreatedAt))) throw new Error('ALERT_TARGET_UNKNOWN: bad run time');
+    day = Report.addEtDays(Report.etDate(new Date(opts.runCreatedAt).toISOString()), -1);
+  }
+  if (!day) throw new Error('ALERT_TARGET_UNKNOWN: no task day and no run creation time');
   let target = null;
   if (c === 'results' || c === 'schedule') {
     try {
       const siteRoot = path.resolve(opts.siteRoot || path.join(__dirname, '..', 'site'));
       const doc = JSON.parse(fs.readFileSync(path.join(siteRoot, Social.socialRel(day)), 'utf8'));
       const t = doc.columns && doc.columns[c] && doc.columns[c].taipeiDate;
-      if (/^\d{4}-\d{2}-\d{2}$/.test(t || '')) target = t;
+      if (DAY.test(t || '')) target = t;
     } catch { /* derived below */ }
   }
   if (!target) target = Report.addEtDays(day, c === 'schedule' ? 2 : 1);
@@ -809,11 +840,12 @@ async function main(argv = process.argv.slice(2)) {
       'social-sha': { type: 'string' },
       'alert-key': { type: 'boolean' },
       now: { type: 'string' },
+      'run-created-at': { type: 'string' },
       column: { type: 'string', default: 'all' }
     }
   });
   if (values['alert-key']) {
-    console.log(alertKey(values.column, { day: values.date, now: values.now }));
+    console.log(alertKey(values.column, { day: values.date, runCreatedAt: values['run-created-at'] }));
     return;
   }
   if (values['expiry-summary']) {

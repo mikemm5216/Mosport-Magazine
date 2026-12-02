@@ -151,8 +151,15 @@ Before any live post, the job uses the Threads publishing credentials to read `G
 - **A rerun reuses the version text already delivered.** If one platform carries this version as a correction, the
   rerun sends that same correction text to the other platform (and the X draft is that text); if it carries the
   plain text, the rerun sends the plain text.
-- The target date in the alert key comes from the task (the column's `taipeiDate` in the file it posts), not from
-  the clock, so a rerun after midnight stays in the same entry.
+- The target date in the alert key comes from the task (the column's `taipeiDate` in the file it posts), never from
+  the clock, so a rerun after midnight stays in the same entry. A scheduled slot that fails before it has chosen its
+  file is named by the workflow run's original creation time (unchanged on a re-run of that run; the social job has
+  `actions: read` for this). If even that is unavailable the alert entry says `ALERT_TARGET_UNKNOWN` and is keyed to
+  the workflow run id.
+- **`PUBLISHED_TEXT_MISMATCH` / `PUBLISHED_TEXT_UNCONFIRMED`**: the platform accepted the post, but the text read back
+  is not this version (or no text came back). The post id and permalink are in the run output and the receipt. Look
+  at the post; nothing is reposted automatically. If the platform's text is wrong, delete it there and rerun, or
+  dispatch with `correction=true`.
 - **Alert entries are per target Taipei date and column** (`mosport-daily-social-failure:<Taipei date>:<column>`), in
   the existing alert issue. 「昨日賽果」 17:30 and the next morning's 「今日賽程」 06:30 get separate entries even though
   they fall on the same UTC day; the 17:52 retry of the same column adds nothing new.

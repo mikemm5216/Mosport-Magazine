@@ -428,6 +428,7 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
+      actions: read # read this run's creation time for the alert key
     outputs:
       skipped: ${{ steps.post.outputs.skipped }}
       failed: ${{ steps.post.outputs.failed }}
@@ -459,17 +460,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      # Alert key = the task's target Taipei date + column (not the runner's clock). This first value comes from
-      # the slot; the posting step replaces it once it knows which ET day file it posts from.
+      # Alert key = the task's target Taipei date + column. Never this runner's clock: a manual run names its ET
+      # day; a scheduled slot is named by this workflow run's original creation time (unchanged when the same run
+      # is re-run on a later day). If neither is available the key stays empty and the alert says so explicitly.
+      # The posting step replaces this value once it knows which ET day file it posts from.
       - name: Resolve the alert key
         id: key
         env:
+          GH_TOKEN: ${{ github.token }}
           COLUMN: ${{ steps.column.outputs.column }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
         run: |
           key_args=(--alert-key --column "$COLUMN")
-          [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && key_args+=(--date "$DATE")
-          echo "alert_key=$(node scripts/nba-daily-social.js "${key_args[@]}")" >> "$GITHUB_OUTPUT"
+          if [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            key_args+=(--date "$DATE")
+          else
+            created=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq '.created_at' || true)
+            if ! [[ "$created" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]; then
+              echo "ALERT_TARGET_UNKNOWN: could not read this run's creation time; no clock fallback."
+              exit 0
+            fi
+            key_args+=(--run-created-at "$created")
+          fi
+          key=$(node scripts/nba-daily-social.js "${key_args[@]}") || { echo "ALERT_TARGET_UNKNOWN"; exit 0; }
+          echo "alert_key=$key" >> "$GITHUB_OUTPUT"
       # Dry run: no secrets in env, no network, posts nothing. Reads only the checked-out site/data/daily and
       # site/data/social and prints, per column, the text each platform would send with its sha256.
       - name: Dry run (no secrets, no network)
@@ -648,10 +662,13 @@ jobs:
           # get separate entries; a retry or a late rerun of the same column for the same target date is deduped.
           case "$COLUMN" in all|results|schedule) ;; *) COLUMN=unknown ;; esac
           if ! [[ "$ALERT_KEY" =~ ^mosport-daily-social-failure:[0-9]{4}-[0-9]{2}-[0-9]{2}:(all|results|schedule|unknown)$ ]]; then
-            # The social job stopped before it could name its task (e.g. checkout failed): fall back to the slot.
-            ALERT_KEY="mosport-daily-social-failure:$(TZ=Asia/Taipei date +%F):$COLUMN"
+            # The social job could not name its task (no ET day, no run creation time). No clock fallback: say so
+            # explicitly and key the entry to this workflow run, so a re-run of the same run is still deduped.
+            ALERT_KEY="mosport-daily-social-failure:target-unknown:$COLUMN:run-$GITHUB_RUN_ID"
+            target='無法確定（ALERT_TARGET_UNKNOWN）'
+          else
+            target=$(cut -d: -f2 <<< "$ALERT_KEY")
           fi
-          target=$(cut -d: -f2 <<< "$ALERT_KEY")
           key="<!-- $ALERT_KEY -->"
           {
             echo '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。'

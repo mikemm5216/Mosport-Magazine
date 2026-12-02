@@ -189,7 +189,12 @@ function platformFake(opts = {}) {
       return jsonRes({ id });
     }
     if (/^\/v1\.0\/tp\d+$/.test(pathname)) {
-      return jsonRes({ id: pathname.split('/').pop(), username: 'mosport.app', permalink: 'https://www.threads.com/@mosport.app/post/' + pathname.split('/').pop(), timestamp: publishedAt });
+      assert.equal(searchParams.get('fields'), 'id,username,permalink,timestamp,text');
+      const id = pathname.split('/').pop();
+      const post = timelines.threads.find(p => p.id === id);
+      // opts.readback lets a test make the platform return another text (or none) for the post it just accepted.
+      const text = opts.readback && 'threads' in opts.readback ? opts.readback.threads(post.text) : post.text;
+      return jsonRes({ id, username: 'mosport.app', permalink: 'https://www.threads.com/@mosport.app/post/' + id, timestamp: publishedAt, ...(text === undefined ? {} : { text }) });
     }
     if (pathname === '/v27.0/2/media' && o.method === 'POST') { sent.instagram.push(body); return jsonRes({ id: 'igc' + (++n) }); }
     if (searchParams.get('fields') === 'status_code') return jsonRes({ status_code: 'FINISHED' });
@@ -199,8 +204,11 @@ function platformFake(opts = {}) {
       return jsonRes({ id });
     }
     if (/^\/v27\.0\/igp\d+$/.test(pathname)) {
-      assert.equal(searchParams.get('fields'), 'id,username,permalink,timestamp');
-      return jsonRes({ id: pathname.split('/').pop(), username: 'mosport.app', permalink: 'https://www.instagram.com/p/' + pathname.split('/').pop() + '/', timestamp: publishedAt });
+      assert.equal(searchParams.get('fields'), 'id,username,permalink,timestamp,caption');
+      const id = pathname.split('/').pop();
+      const post = timelines.instagram.find(p => p.id === id);
+      const caption = opts.readback && 'instagram' in opts.readback ? opts.readback.instagram(post.caption) : post.caption;
+      return jsonRes({ id, username: 'mosport.app', permalink: 'https://www.instagram.com/p/' + id + '/', timestamp: publishedAt, ...(caption === undefined ? {} : { caption }) });
     }
     if (pathname === '/2/tweets' && o.method === 'POST') {
       assert.match(o.headers.authorization, /^OAuth /);
@@ -469,6 +477,7 @@ test('an unverified or mismatched account is closed for the run; the other platf
 });
 
 test('uses configured identities and builds links from the configured handles', async () => {
+  let sentText;
   const fetch = async (url, opts) => {
     const { hostname, pathname } = new URL(url);
     const live = site(url);
@@ -478,13 +487,14 @@ test('uses configured identities and builds links from the configured handles', 
       return jsonRes({ id: '1', username: 'brand.threads' });
     }
     if (pathname === '/v1.0/1/threads') {
-      return opts.method === 'POST' ? jsonRes({ id: 'tc' }) : jsonRes({ data: [] });
+      if (opts.method === 'POST') { sentText = Object.fromEntries(new URLSearchParams(opts.body)).text; return jsonRes({ id: 'tc' }); }
+      return jsonRes({ data: [] });
     }
     if (pathname === '/v1.0/1/threads_publishing_limit') return jsonRes({ quota_usage: 0 });
     if (pathname === '/v1.0/tc') return jsonRes({ status: 'FINISHED' });
     if (pathname === '/v1.0/1/threads_publish') return jsonRes({ id: 'tp' });
     if (pathname === '/v1.0/tp' && opts.method === 'GET') {
-      return jsonRes({ id: 'tp', username: 'brand.threads',
+      return jsonRes({ id: 'tp', username: 'brand.threads', text: sentText,
         permalink: 'https://www.threads.com/@brand.threads/post/platform-code', timestamp: publishedAt });
     }
     if (pathname === '/v27.0/2') return jsonRes({ username: 'brand.ig' });
@@ -530,10 +540,10 @@ function correctionFixture(t, column = 'results') {
       return jsonRes({ id });
     }
     if (/^\/v1\.0\/p\d+$/.test(pathname) && opts.method === 'GET') {
-      assert.equal(searchParams.get('fields'), 'id,username,permalink,timestamp');
+      assert.equal(searchParams.get('fields'), 'id,username,permalink,timestamp,text');
       if (readbackError) return jsonRes({}, 404);
       const id = pathname.split('/').pop();
-      return jsonRes({ id, username: 'mosport.app', permalink: 'https://www.threads.com/@mosport.app/post/' + id, timestamp: publishedAt });
+      return jsonRes({ id, username: 'mosport.app', text: posts.find(p => p.id === id).text, permalink: 'https://www.threads.com/@mosport.app/post/' + id, timestamp: publishedAt });
     }
     throw new Error('UNEXPECTED_CALL ' + (opts.method || 'GET') + ' ' + pathname);
   };
@@ -938,25 +948,38 @@ test('an older post with the same marker is not this version: no repost, reporte
 
 test('alert key: the task\'s target Taipei date + column; two columns differ, a retry or a late rerun of one task does not', t => {
   // 昨日賽果 17:30 Taipei 12/2 and 今日賽程 06:30 Taipei 12/3 both fall on UTC 2026-12-02.
-  const results = S.alertKey('results', { now: '2026-12-02T09:30:00Z' });
-  const retry = S.alertKey('results', { now: '2026-12-02T09:52:00Z' });
-  const schedule = S.alertKey('schedule', { now: '2026-12-02T22:30:00Z' });
+  const results = S.alertKey('results', { runCreatedAt: '2026-12-02T09:30:00Z' });
+  const retry = S.alertKey('results', { runCreatedAt: '2026-12-02T09:52:00Z' });
+  const schedule = S.alertKey('schedule', { runCreatedAt: '2026-12-02T22:30:00Z' });
   assert.equal(results, 'mosport-daily-social-failure:2026-12-02:results');
   assert.equal(schedule, 'mosport-daily-social-failure:2026-12-03:schedule');
   assert.equal(retry, results);
   assert.notEqual(schedule, results);
-  assert.equal(S.alertKey('nonsense', { now: '2026-12-02T09:30:00Z' }), 'mosport-daily-social-failure:2026-12-02:unknown');
-  // DOT case (913710a): the 12/2 昨日賽果 task rerun after Taipei midnight (and days later) keeps the 12/2 key,
-  // because the date comes from the task's file (taipeiDate), not from the clock.
-  for (const now of ['2026-12-02T16:30:00Z', '2026-12-03T03:00:00Z', '2026-12-05T10:00:00Z']) {
-    assert.equal(S.alertKey('results', { day: '2026-12-01', now }), results, now);
-    assert.equal(S.alertKey('schedule', { day: '2026-12-01', now }), schedule, now);
+  assert.equal(S.alertKey('nonsense', { runCreatedAt: '2026-12-02T09:30:00Z' }), 'mosport-daily-social-failure:2026-12-02:unknown');
+  // A named ET day wins and no clock is involved at all.
+  assert.equal(S.alertKey('results', { day: '2026-12-01' }), results);
+  assert.equal(S.alertKey('schedule', { day: '2026-12-01' }), schedule);
+  // Codex counter-example (aff18d3): the scheduled 12/2 17:30 Taipei 昨日賽果 run has no file date yet. The same
+  // workflow run re-run a day (or a week) later keeps the 12/2 key, because the key comes from the run's
+  // original creation time, which a re-run does not change. The current time is not an input any more.
+  const realNow = Date.now;
+  t.after(() => { Date.now = realNow; });
+  for (const later of ['2026-12-03T09:30:00Z', '2026-12-09T01:00:00Z']) {
+    Date.now = () => Date.parse(later);
+    assert.equal(S.alertKey('results', { runCreatedAt: '2026-12-02T09:30:00Z' }), 'mosport-daily-social-failure:2026-12-02:results', later);
+    assert.equal(S.alertKey('schedule', { runCreatedAt: '2026-12-02T22:30:00Z' }), 'mosport-daily-social-failure:2026-12-03:schedule', later);
   }
+  Date.now = realNow;
+  // No task day and no run creation time: an explicit error, never a date taken from the clock.
+  assert.throws(() => S.alertKey('results', {}), /ALERT_TARGET_UNKNOWN/);
+  assert.throws(() => S.alertKey('results'), /ALERT_TARGET_UNKNOWN/);
+  assert.throws(() => S.alertKey('results', { now: '2026-12-02T09:30:00Z' }), /ALERT_TARGET_UNKNOWN/);
+  assert.throws(() => S.alertKey('schedule', { runCreatedAt: 'yesterday-ish' }), /ALERT_TARGET_UNKNOWN/);
   // Without a social file the date is derived from the task's ET day, still not from the clock.
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'social-key-'));
   t.after(() => fs.rmSync(empty, { recursive: true, force: true }));
-  assert.equal(S.alertKey('results', { day: '2026-12-01', now: '2026-12-09T00:00:00Z', siteRoot: empty }), results);
-  assert.equal(S.alertKey('schedule', { day: '2026-12-01', now: '2026-12-09T00:00:00Z', siteRoot: empty }), schedule);
+  assert.equal(S.alertKey('results', { day: '2026-12-01', siteRoot: empty }), results);
+  assert.equal(S.alertKey('schedule', { day: '2026-12-01', siteRoot: empty }), schedule);
   // A file whose first tipoff lands on another Taipei date wins over the derived date.
   fs.mkdirSync(path.join(empty, 'data/social'), { recursive: true });
   fs.writeFileSync(path.join(empty, 'data/social/2026-12-01.json'), JSON.stringify({ columns: { schedule: { taipeiDate: '2026-12-04' } } }));
@@ -968,12 +991,22 @@ test('alert key: the task\'s target Taipei date + column; two columns differ, a 
   const alert = yaml.slice(yaml.indexOf('\n  social_alert:\n'), yaml.indexOf('\n  token_check:\n'));
   assert.ok(alert.includes('ALERT_KEY: ${{ needs.social.outputs.alert_key }}'));
   assert.ok(alert.includes('key="<!-- $ALERT_KEY -->"'));
+  // No clock anywhere in the alert path: an unnamed task is reported as such and keyed to the workflow run.
+  assert.doesNotMatch(alert, /date \+%|TZ=|date -u/);
+  assert.ok(alert.includes('ALERT_KEY="mosport-daily-social-failure:target-unknown:$COLUMN:run-$GITHUB_RUN_ID"'));
+  assert.ok(alert.includes('ALERT_TARGET_UNKNOWN'));
   assert.ok(alert.includes('if ! grep -qF "$key" <<< "$seen"; then gh issue comment'));
   assert.doesNotMatch(alert, /date -u \+%F/);
   const job = yaml.slice(yaml.indexOf('\n  social:\n'), yaml.indexOf('\n  social_alert:\n'));
   assert.ok(job.includes('alert_key: ${{ steps.post.outputs.alert_key || steps.key.outputs.alert_key }}'));
   assert.ok(job.includes('echo "alert_key=$(node scripts/nba-daily-social.js --alert-key --column "$column" --date "$date")" >> "$GITHUB_OUTPUT"'));
   assert.match(job, /column: \$\{\{ steps\.column\.outputs\.column \}\}/);
+  const keyStep = job.slice(job.indexOf('- name: Resolve the alert key'), job.indexOf('- name: Dry run (no secrets, no network)'));
+  assert.ok(keyStep.includes(`created=$(gh api "repos/\${GITHUB_REPOSITORY}/actions/runs/\${GITHUB_RUN_ID}" --jq '.created_at' || true)`));
+  assert.ok(keyStep.includes('key_args+=(--run-created-at "$created")'));
+  assert.doesNotMatch(keyStep, /date \+%|TZ=|--now/);
+  assert.doesNotMatch(keyStep, /secrets\./);
+  assert.match(job, /permissions:\n      contents: read\n      actions: read/);
   // No shell pre-check that could turn a missing required platform into a quiet skip.
   assert.doesNotMatch(job, /threads_ready|ig_ready|SECRETS_MISSING/);
 });
@@ -1027,4 +1060,83 @@ test('dry run shows the correction text and that it is identical on every platfo
     assert.equal(c.threads, c.x);
     assert.ok(c.xWeighted <= 280);
   }
+});
+
+/* ---------- Codex review 2026-12-02 (PR #123, aff18d3): delivery is judged on the text read back from the platform ---------- */
+test('Instagram reads back another caption than this version: not delivered, not "identical", post id kept, never reposted', async t => {
+  // Codex counter-example: same account, same post id, but the caption on the platform says 110 where this version says 112.
+  const file = tmpReceipts(t);
+  const fake = platformFake({ readback: { instagram: caption => caption.replace('112', '110') } });
+  const changed = resultsText.replace('112', '110');
+  assert.notEqual(changed, resultsText);
+  await assert.rejects(runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) }), err => {
+    const c = err.result.columns.results;
+    assert.equal(c.threads.state, 'PUBLISHED');
+    assert.equal(c.instagram.state, 'PUBLISHED_TEXT_MISMATCH');
+    assert.equal(c.instagram.error, 'POST_READBACK_TEXT_MISMATCH');
+    assert.equal(c.instagram.id, 'igp1');
+    assert.equal(c.instagram.expectedTextSha256, sha(Buffer.from(resultsText, 'utf8')));
+    assert.equal(c.instagram.readbackTextSha256, sha(Buffer.from(changed, 'utf8')));
+    assert.equal(c.instagram.textSha256, undefined);
+    assert.deepEqual(c.delivered, ['threads']);
+    assert.deepEqual(c.notDelivered, ['instagram']);
+    // The evidence only lists platforms whose read-back text is this version.
+    assert.deepEqual(c.version.sentSha256, { threads: sha(Buffer.from(resultsText, 'utf8')) });
+    assert.deepEqual(err.result.errors, ['results:instagram:POST_READBACK_TEXT_MISMATCH']);
+    assert.equal(err.result.partial, true);
+    return true;
+  });
+  // The acknowledged post id is kept for reconciliation, without a confirmed text hash.
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts['instagram:2:results'];
+  assert.equal(saved.id, 'igp1');
+  assert.equal(saved.readbackPending, true);
+  assert.equal(saved.textSha256, undefined);
+  assert.equal(saved.readbackTextSha256, sha(Buffer.from(changed, 'utf8')));
+  // Rerun: read again, still different, still an error, and nothing is posted a second time.
+  await assert.rejects(runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) }), err => {
+    assert.equal(err.result.columns.results.instagram.state, 'PUBLISHED_TEXT_MISMATCH');
+    assert.equal(err.result.columns.results.threads.state, 'ALREADY_POSTED');
+    return true;
+  });
+  assert.equal(fake.sent.instagram.length, 1);
+  assert.equal(fake.sent.threads.length, 1);
+  // Once the platform returns this version's text, the same post is confirmed (no new post).
+  const healed = platformFake({ threads: fake.timelines.threads, instagram: fake.timelines.instagram });
+  const ok = await runAt({ column: 'results', fetch: healed.fetch, env: bothEnv(file) });
+  assert.equal(ok.columns.results.instagram.state, 'ALREADY_POSTED');
+  assert.equal(ok.columns.results.instagram.id, 'igp1');
+  assert.equal(ok.columns.results.version.identicalOnPlatforms, true);
+  assert.equal(healed.sent.instagram.length, 0);
+});
+
+test('a readback without the post text cannot confirm delivery either (Threads `text`, Instagram `caption`)', async t => {
+  for (const platform of ['threads', 'instagram']) {
+    const other = platform === 'threads' ? 'instagram' : 'threads';
+    const file = tmpReceipts(t);
+    const fake = platformFake({ readback: { [platform]: () => undefined } });
+    await assert.rejects(runAt({ column: 'schedule', fetch: fake.fetch, env: bothEnv(file) }), err => {
+      const c = err.result.columns.schedule;
+      assert.equal(c[platform].state, 'PUBLISHED_TEXT_UNCONFIRMED');
+      assert.equal(c[platform].error, 'POST_READBACK_TEXT_MISSING');
+      assert.ok(c[platform].id);
+      assert.equal(c[other].state, 'PUBLISHED');
+      assert.deepEqual(c.notDelivered, [platform]);
+      assert.deepEqual(Object.keys(c.version.sentSha256), [other]);
+      return true;
+    });
+    await assert.rejects(runAt({ column: 'schedule', fetch: fake.fetch, env: bothEnv(file) }));
+    assert.equal(fake.sent[platform].length, 1, platform);
+  }
+});
+
+test('a confirmed post records the sha256 of the text read back, equal on Threads, Instagram and the X draft', async t => {
+  const fake = platformFake();
+  const out = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) });
+  const c = out.columns.results;
+  const want = sha(Buffer.from(resultsText, 'utf8'));
+  assert.equal(c.threads.readbackTextSha256, want);
+  assert.equal(c.instagram.readbackTextSha256, want);
+  assert.deepEqual(c.version.sentSha256, { threads: want, instagram: want });
+  assert.equal(c.x.sha256, want);
+  assert.equal(c.version.identicalOnPlatforms, true);
 });
