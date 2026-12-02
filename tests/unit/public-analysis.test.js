@@ -17,26 +17,32 @@ const opts = { now: NOW, isTeam: c => TEAMS.has(c) };
 const v = raw => PA.validate(raw, opts);
 const clean = r => !r.envelope.length && !r.pregame.length && !r.postgame.length;
 
-test('valid fixtures: full, postgame-only (NO_PREGAME_PREDICTION) and abstain', () => {
+/* Founder 2026-12-01: older valid files still carry B's research pick, Hit/Miss check, decisive quarter,
+   largest lead and differentials. They still validate, but the view model never passes them on. */
+const LEGACY_VIEW_KEYS = ['prediction', 'check', 'decisiveQuarter', 'biggestLead', 'differentials'];
+const noLegacyB = vm => {
+  for (const block of [vm.pregame, vm.postgame].filter(Boolean)) for (const k of LEGACY_VIEW_KEYS) assert.ok(!(k in block), k);
+  assert.ok(!(vm.postgame?.sentences || []).some(s => s.id !== 'final'), 'only the official-final line after the game');
+};
+test('valid fixtures: full, postgame-only and abstain validate; the view drops every B pick, check and derived stat', () => {
   const full = fx('full-0022600301.json');
   assert.ok(clean(v(full)));
+  assert.equal(full.pregame.researchPrediction.pick, 'PHI'); // still on disk
+  assert.ok(full.postgame.sentences.length > 1);
   const vm = PA.view(full, opts);
-  assert.equal(vm.pregame.prediction.pick, 'PHI');
-  assert.equal(vm.pregame.prediction.label.zh, '研究預測');
-  assert.equal(vm.postgame.check.status, 'MISS');
-  assert.deepEqual(vm.postgame.check.baseline, { pick: 'HOU', status: 'HIT' });
-  assert.deepEqual(vm.postgame.sentences[0], { id: 'final', en: 'Final: PHI 93, HOU 131.', zh: '終場比分：PHI 93，HOU 131。' });
+  noLegacyB(vm);
+  assert.deepEqual(Object.keys(vm.postgame).sort(), ['final', 'generatedAt', 'receiptRef', 'sentences', 'sources']);
+  assert.deepEqual(Object.keys(vm.pregame).sort(), ['facts', 'frozenAt', 'sentences', 'sources']);
+  assert.deepEqual(vm.postgame.sentences, [{ id: 'final', en: 'Final: PHI 93, HOU 131.', zh: '終場比分：PHI 93，HOU 131。' }]);
+  assert.equal(vm.pregame.sentences.length, full.pregame.sentences.length);
 
   const only = PA.view(fx('postgame-only-0022600300.json'), opts);
   assert.equal(only.pregame, null);
-  assert.equal(only.postgame.check.status, 'NO_PREGAME_PREDICTION');
-  assert.equal(only.postgame.check.baseline, null);
+  noLegacyB(only);
 
   const abstain = PA.view(fx('abstain-0022600299.json'), opts);
-  assert.equal(abstain.pregame.prediction.pick, null);
-  assert.equal(abstain.pregame.prediction.abstainReason, 'TIE');
-  assert.equal(abstain.postgame.check.status, 'ABSTAIN');
-  assert.deepEqual(abstain.postgame.check.baseline, { pick: 'CHI', status: 'HIT' });
+  assert.ok(abstain.pregame && abstain.postgame);
+  noLegacyB(abstain);
 });
 
 test('invalid fixtures drop their block whole; a scored check without its prediction drops the postgame too', () => {
@@ -161,8 +167,7 @@ test('real 0274: a lock published later (evidence after lock, both <= frozenAt) 
   const vm = PA.view(raw, opts);
   assert.deepEqual(vm.pregame.facts.away, { wins: 1, losses: 15 });
   assert.equal(vm.pregame.facts.venue, null);
-  assert.equal(vm.pregame.prediction.pick, 'PHI');
-  assert.equal(vm.postgame.check.status, 'HIT');
+  noLegacyB(vm);
   const ordering = (mutate, ok) => { const r = fx('real-0022600274.json'); mutate(r.pregame); assert.equal(clean(v(r)), ok); };
   ordering(p => { p.researchPrediction.evidence.observedAt = '2026-11-21T06:55:24.000Z'; p.sources[0].observedAt = '2026-11-21T06:55:24.000Z'; }, true); // evidence before lock: allowed (addendum 2)
   ordering(p => { p.researchPrediction.evidence.observedAt = '2026-11-21T07:03:26Z'; }, false); // evidence after freeze
@@ -187,7 +192,7 @@ test('live-shaped pregame (DATA generator): evidence observed before the lock pa
   assert.ok(Date.parse(p.evidence.observedAt) < Date.parse(p.lockedAt));
   assert.equal(p.lockedAt, raw.pregame.frozenAt);
   assert.ok(clean(v(raw)));
-  assert.equal(PA.view(raw, opts).pregame.prediction.pick, 'PHI');
+  noLegacyB(PA.view(raw, opts));
   const variant = (mutate, ok, why) => { const r = fx('live-pregame-evidence-before-lock-0022600301.json'); mutate(r.pregame); assert.equal(clean(v(r)), ok, why); };
   variant(x => { x.researchPrediction.lockedAt = '2026-11-28T22:00:03.011Z'; }, false, 'lock after freeze');
   variant(x => { x.researchPrediction.evidence.observedAt = '2026-11-28T22:00:03.011Z'; }, false, 'evidence after freeze');

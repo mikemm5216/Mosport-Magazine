@@ -7,9 +7,10 @@
  * block dropped as a whole (null). Nothing is filled, estimated, repaired or rounded:
  * a block either passes every check or does not reach a page.
  *
- * The research prediction is a fixed rule over frozen season records (NBA #177
- * Season Record v1). It is never a probability, percent, odds or confidence, and it
- * is not a World Engine output.
+ * Older files may still carry a B research prediction (NBA #177 Season Record v1) and
+ * B-derived postgame stats. validate() still checks them so a historical file stays
+ * verifiable, but view() never passes them on (Founder 2026-12-01): picks and postgame
+ * review numbers come only from Mosport-NBA (A).
  *
  * opts: { now?: ISO (blocks dated after it are rejected), isTeam?: code => bool }
  */
@@ -273,7 +274,14 @@
   }
 
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
-  function copySentences(list) { return list.map(function (s) { return { id: s.id, en: s.en, zh: s.zh }; }); }
+  /* Founder 2026-12-01: B's own research prediction, Hit/Miss check, decisive quarter, largest lead and
+     team-stat differentials are not shown, even when an older valid file still carries them. Only lines
+     bound to other facts reach the view; those fields never enter the view model. */
+  var LEGACY_B = /^(?:researchPrediction|predictionCheck|facts\.(?:decisiveQuarter|biggestLead|differentials))(?:\.|$)/;
+  function copySentences(list) {
+    return list.filter(function (s) { return !s.bindings.some(function (b) { return LEGACY_B.test(b); }); })
+      .map(function (s) { return { id: s.id, en: s.en, zh: s.zh }; });
+  }
 
   /** Public view model, or null when nothing in the file may be shown. */
   function view(raw, opts) {
@@ -287,13 +295,11 @@
       pregame: pre ? {
         frozenAt: pre.frozenAt, sources: clone(pre.sources),
         facts: { away: clone(pre.facts.away), home: clone(pre.facts.home), venue: clone(pre.facts.venue) || null },
-        prediction: pre.researchPrediction ? clone(pre.researchPrediction) : null,
         sentences: copySentences(pre.sentences)
       } : null,
       postgame: post ? {
         generatedAt: post.generatedAt, receiptRef: post.receiptRef, sources: clone(post.sources),
-        final: clone(post.facts.final), decisiveQuarter: clone(post.facts.decisiveQuarter), biggestLead: clone(post.facts.biggestLead),
-        differentials: clone(post.facts.differentials), check: clone(post.predictionCheck),
+        final: clone(post.facts.final),
         sentences: copySentences(post.sentences)
       } : null
     };

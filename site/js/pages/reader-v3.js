@@ -53,15 +53,11 @@
     if (!Object.keys(conferences).length) return null;
     return { conferences, observedAt: raw.observedAt, source: { url: source.url, observedAt: source.observedAt } };
   }
-  /** Active streaks of at least `min` games, longest first. */
-  function streakWatch(standings, min = 3, limit = 5) {
-    if (!standings) return [];
-    return Object.entries(standings.conferences).flatMap(([conf, rows]) => rows.map((r, i) => ({ ...r, conf, seed: i + 1 })))
-      .filter(r => r.streak && r.streak.count >= min)
-      .sort((a, b) => b.streak.count - a.streak.count || (a.streak.type === b.streak.type ? 0 : a.streak.type === 'W' ? -1 : 1) ||
-        a.conf.localeCompare(b.conf) || a.seed - b.seed)
-      .slice(0, limit);
-  }
+  /** Cover focus 3 (Founder 2026-12-01): the three focus games come only from Mosport-NBA (A). A has no
+      such field yet, so there is nothing to read and this always returns []. It never picks from the
+      schedule, scores, records, tip-off order or any other B-side rule, and the cover draws no focus
+      block (no placeholder) while this is empty. Wire the A field here once A publishes it. */
+  function focusThree() { return []; }
   const record = (box, side) => {
     const r = box && box[side] && box[side].record;
     return r && isCount(r.wins) && isCount(r.losses) ? r.wins + '-' + r.losses : null;
@@ -88,7 +84,7 @@
   /** Standings lag the page when a final shown here was confirmed after the standings were observed. */
   const standingsLag = (standings, finals) => !!standings && finals.some(source => source && instant(source.observedAt) &&
     Date.parse(source.observedAt) > Date.parse(standings.observedAt));
-  const api = { shootingLines, threeLine, standingsLag, teamNumbers, readStandings, streakWatch, record, arena, countRows, periodLabel, STAT_ROWS };
+  const api = { shootingLines, threeLine, standingsLag, teamNumbers, readStandings, focusThree, record, arena, countRows, periodLabel, STAT_ROWS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_READER_FACTS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -145,7 +141,7 @@
   }
 
   // Standings are optional: a 404, a network error, `conferences: null` or a
-  // malformed file all mean the standings and STREAK WATCH blocks are absent.
+  // malformed file all mean the standings block is absent.
   let standings = null;
   if (!p.has('fixture') && !p.has('issue')) {
     fetch('data/nba-standings.json', { cache: 'no-store' })
@@ -295,13 +291,6 @@
   // "as of" mark with the observation time only (no claim about which results they include).
   let lagging = false;
   const lagNote = c => lagging ? '<p class="as-of"><b>' + c.esc(tr(c,'Standings as of ' + c.dateTime(standings.observedAt), '戰績截至 ' + c.dateTime(standings.observedAt))) + '</b></p>' : '';
-  function streakBlock(c) {
-    const rows = F.streakWatch(standings);
-    if (!rows.length) return '';
-    return '<section class="side-block" aria-labelledby="side-streaks"><h2 id="side-streaks">STREAK WATCH</h2>' + lagNote(c) + '<ul class="side-list">' +
-      rows.map(r => '<li>' + mark(c,r.team,'xs') + '<span>' + team(c,r.team) + '</span><b class="streak streak-' + r.streak.type.toLowerCase() + '">' +
-        r.streak.type + r.streak.count + '</b></li>').join('') + '</ul><p class="side-note">' + standingsSource(c) + '</p></section>';
-  }
   function standingsSource(c) {
     // Readers get the official standings page, not the raw data endpoint the automation reads.
     return '<a class="source" href="https://www.nba.com/standings" target="_blank" rel="noopener noreferrer">' +
@@ -321,44 +310,12 @@
   }
   function sideRail(c, games) {
     lagging = F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source));
-    const blocks = teamNumbersBlock(c,games) + streakBlock(c) + standingsBlock(c);
+    const blocks = teamNumbersBlock(c,games) + standingsBlock(c);
     return blocks ? '<aside class="side" aria-label="' + tr(c,'Numbers and standings','數字與戰績') + '">' + blocks + '</aside>' : '';
   }
 
-  // Cover lines: facts only, at most three. A STREAK WATCH line from standings,
-  // then the closest finals other than the featured game.
-  function coverLines(c, games, lead) {
-    const lines = [];
-    const top = F.streakWatch(standings, 3, 1)[0];
-    if (top) {
-      const conf = top.conf === 'East' ? tr(c,'East','東區') : tr(c,'West','西區');
-      lines.push({ label: 'STREAK WATCH', kind: 'streak',
-        head: tr(c, team(c,top.team) + ': ' + top.streak.count + (top.streak.type === 'W' ? ' straight wins' : ' straight losses'),
-          team(c,top.team) + ' ' + top.streak.count + (top.streak.type === 'W' ? ' 連勝' : ' 連敗')),
-        deck: tr(c, top.wins + '-' + top.losses + ' · ' + conf + ' No. ' + top.seed, top.wins + '-' + top.losses + '，' + conf + '第 ' + top.seed) +
-          (F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source)) ? tr(c, ' · standings as of ', '・戰績截至 ') + c.dateTime(standings.observedAt) : '') });
-    }
-    const finals = games.filter(r => c.isFinal(r.g) && r.g.gameId !== lead?.gameId && r.g.score.away !== r.g.score.home)
-      .sort((a,b) => Math.abs(a.g.score.away - a.g.score.home) - Math.abs(b.g.score.away - b.g.score.home) || a.g.gameId.localeCompare(b.g.gameId));
-    for (const {g} of finals) {
-      if (lines.length >= 3) break;
-      const win = g.score.away > g.score.home ? 'away' : 'home', lose = other(win);
-      let deck = '';
-      if (g.box) {
-        const periods = g.box[win].periods, best = Math.max(...periods), at = periods.indexOf(best);
-        deck = tr(c, team(c,g[win]) + ' scored ' + best + ' in ' + F.periodLabel(at, 'en') + '.', team(c,g[win]) + ' ' + F.periodLabel(at, 'zh') + '攻下 ' + best + ' 分。');
-      }
-      lines.push({ label: c.T('final'), kind: 'final', href: pathTo(c,g.gameId),
-        head: team(c,g[win]) + ' ' + g.score[win] + '–' + g.score[lose] + ' ' + team(c,g[lose]), deck });
-    }
-    if (!lines.length) return '';
-    return '<ul class="cover-lines">' + lines.map(l => '<li class="cl-' + l.kind + '">' + (l.href ? '<a href="' + l.href + '">' : '') +
-      '<b class="cl-label">' + c.esc(l.label) + '</b><span class="cl-head">' + l.head + '</span>' + (l.deck ? '<span class="cl-deck">' + l.deck + '</span>' : '') +
-      (l.href ? '</a>' : '') + '</li>').join('') + '</ul>';
-  }
-
-  // Standings arrive after the page is drawn. Replace only the side rail and
-  // the cover lines so keyboard focus elsewhere on the page is kept.
+  // Standings arrive after the page is drawn. Replace only the side rail so
+  // keyboard focus elsewhere on the page is kept.
   let shownToday = null;
   function swap(parent, selector, html, place) {
     const old = parent.querySelector(selector);
@@ -384,15 +341,12 @@
   }
   function patchStandings() {
     const board = document.querySelector('section.board > .board-main')?.parentElement;
-    const mastCol = document.querySelector('.cover .mast-col');
-    if (!shownToday || !board || (!mastCol && !scheduleView)) return;
-    const { c, games, lead } = shownToday;
+    if (!shownToday || !board) return;
+    const { c, games } = shownToday;
     board.classList.toggle('has-side', swap(board, ':scope > aside.side', sideRail(c,games), el => board.append(el)));
-    if (mastCol) swap(mastCol, ':scope > .cover-lines', coverLines(c,games,lead), el => mastCol.append(el));
   }
 
   function today(c, games, date, currentDay, now) {
-    const lead = games[0]?.g;
     const categories = { all: tr(c,'All','全部'), live: c.T('live'), final: c.T('final') };
     const matches = (mode,r) => mode === 'all' || (mode === 'final' ? c.isFinal(r.g) : !r.stale && r.g.status === 'LIVE');
     const counts = Object.fromEntries(Object.keys(categories).map(key => [key, games.filter(r => matches(key,r)).length]));
@@ -402,10 +356,8 @@
     const mast = '<div class="mast"><div class="issue"><b>NBA GAME DAY</b> · ' + c.esc(updated) +
       ' · ' + c.T('taipei') + '</div><h1>MOSPORT</h1><p class="slogan">MORE THAN SPORT</p>' +
       '<p class="coach">BE YOUR OWN COACH</p></div>';
-    const featured = lead ? '<a class="lead" href="' + pathTo(c,lead.gameId) + '"><div class="lead-top"><b>' + tr(c,'Featured matchup','本期焦點') +
-      '</b><span>' + c.esc([status(c,lead,games[0].stale) || tipTime(c,lead), venue(lead)?.name].filter(Boolean).join(' · ')) + '</span></div>' + duo(c,lead) +
-      (lead.box ? scoreTable(c,lead,{}) : '') +
-      '<span class="action">' + (c.isFinal(lead) ? tr(c,'Game stats','看比賽數據') : tr(c,'Open matchup','進入比賽')) + ' →</span></a>' : '';
+    // Cover focus 3 comes only from A (F.focusThree, empty until A supplies it). With nothing from A the
+    // cover is the masthead alone: no featured game, no closest-score line, no STREAK WATCH, no fallback.
     const heading = '<h2>' + (scheduleView ? tr(c,'SCHEDULE','賽程') : date === currentDay ? 'TODAY' : 'GAME DAY') + (games.length ? ' <small>' +
       tr(c, games.length + (games.length === 1 ? ' game' : ' games'), (date === currentDay ? '今日 ' : '') + games.length + ' 場') + '</small>' : '') + '</h2>';
     // A filter that would show nothing is not offered.
@@ -434,15 +386,12 @@
     });
     const message = tr(c,'No games on this date.','這天沒有比賽。');
     const side = sideRail(c,games);
-    shownToday = { c, games, lead };
+    shownToday = { c, games };
     // Schedule view: no cover; the date picker opens the board.
-    const cover = scheduleView ? '' : '<section class="cover"><div class="cover-inner">' +
-      '<div class="mast-col">' + mast + coverLines(c,games,lead) + '</div>' + featured + '</div></section>';
+    const cover = scheduleView ? '' : '<section class="cover"><div class="cover-inner"><div class="mast-col">' + mast + '</div></div></section>';
     return nav(c,false) + (games.length ? rail(c,games) : '') + '<main' + (scheduleView ? ' class="schedule-view"' : '') + '>' + cover +
       '<section class="board' + (side ? ' has-side' : '') + '"><div class="board-main">' + (scheduleView ? calendar(c,date,currentDay,now) : '') + '<div class="board-head">' +
-      heading + filters + '</div>' + (games.length ? '<p class="card-legend">' +
-      tr(c,'Mosport picks a side using a fixed pregame rule. Open a game for the reasoning and postgame review.',
-        'Mosport 依固定賽前規則選邊，點開比賽看依據與賽後檢討。') + '</p>' : '') + (scheduleView ? '' : calendar(c,date,currentDay,now)) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
+      heading + filters + '</div>' + (scheduleView ? '' : calendar(c,date,currentDay,now)) + '<div class="cards">' + (cards.length ? listing.join('') : '<p role="status">' + message + '</p>') +
       '</div></div>' + side + '</section>' + (date === currentDay ? '' : cupSchedule(c,now)) + '</main>' + footer(c,games);
   }
 
@@ -484,7 +433,7 @@
     // Public analysis: pregame stays as frozen; the postgame entry only with the same verified final.
     const vm = A.load(g.gameId, () => root.MOSPORT_APP?.render());
     const sameFinal = vm?.postgame && c.isFinal(g) && vm.postgame.final.away === g.score.away && vm.postgame.final.home === g.score.home;
-    // Founder-approved originals (allowlisted, digest-checked) sit above the template facts and research card.
+    // Founder-approved originals (allowlisted, digest-checked) sit above the template facts.
     const ed = A.loadEditorial(g.gameId, () => root.MOSPORT_APP?.render());
     // A's locked research rows (digest-checked) as the pregame research board; identity is re-checked against this game,
     // and a game whose schedule is stale (postponed, changed) hides the board.

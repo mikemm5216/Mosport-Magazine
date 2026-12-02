@@ -81,10 +81,11 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
         body: JSON.stringify({ ...standings, observedAt: '2026-11-29T06:31:47.063Z' }) }));
       await page.goto(base + 'index.html?lang=en&theme=' + theme + '&date=' + DAY);
       await page.locator('#side-standings').waitFor();
-      assert.equal(await page.locator('.side .as-of').count(), 2, 'STREAK WATCH and standings both marked');
+      // STREAK WATCH and the cover lines are gone (Founder 2026-12-01, #104); only the standings carry the mark.
+      assert.equal(await page.locator('.side .as-of').count(), 1, 'standings marked');
+      assert.equal(await page.locator('#side-streaks, .cover-lines, .cl-streak, .lead').count(), 0);
       // A plain observation time, no claim about which results the standings include (Codex #76).
       assert.equal(await page.locator('#side-standings ~ .as-of').innerText(), 'Standings as of 29 Nov 14:31');
-      assert.match(await page.locator('.cl-streak .cl-deck').innerText(), / · standings as of 29 Nov 14:31$/);
       assert.equal(await page.getByText(/not counted|尚未計入/).count(), 0);
       for (const href of await page.locator('.side a.source').evaluateAll(as => as.map(a => a.href)))
         assert.equal(href, 'https://www.nba.com/standings');
@@ -96,7 +97,6 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.reload();
       await page.locator('#side-standings').waitFor();
       assert.equal(await page.locator('.as-of').count(), 0);
-      assert.doesNotMatch(await page.locator('.cl-streak .cl-deck').innerText(), /as of/);
       await page.unroute('**/data/nba-standings.json');
 
       // 6. 3PT reads as makes/attempts; 9. zh labels.
@@ -235,17 +235,21 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await ctx.close();
     }
 
-    // 8. Phone: two header rows, and a game (the featured card) on the first screen.
+    // 8. Phone: two header rows, and a game on the first screen. The featured card is gone with the B-picked
+    // cover (Founder 2026-12-01, #104); the score strip's first game and the first game card carry this now.
     for (const lang of ['zh', 'en']) {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Taipei' });
       const page = await ctx.newPage();
       await page.clock.setFixedTime(CLOCK);
       await page.goto(base + 'index.html?lang=' + lang + '&date=' + DAY);
-      await page.locator('.lead').waitFor();
+      await page.locator('.cards .card').first().waitFor();
       const rows = await page.evaluate(() => new Set([...document.querySelectorAll('.nav-inner > *')].map(el => Math.round(el.getBoundingClientRect().top / 10))).size);
       assert.ok(rows <= 2, lang + ' header rows ' + rows);
-      const lead = await page.locator('.lead').evaluate(el => el.getBoundingClientRect());
-      assert.ok(lead.top < 844 && lead.top + 120 < 844, lang + ' featured game on the first screen: ' + lead.top);
+      assert.equal(await page.locator('.lead').count(), 0);
+      const chip = await page.locator('.rail .chip').first().evaluate(el => el.getBoundingClientRect());
+      assert.ok(chip.top + chip.height < 844, lang + ' a game on the first screen: ' + chip.top);
+      const card = await page.locator('.cards .card').first().evaluate(el => el.getBoundingClientRect());
+      assert.ok(card.top + 120 < 844, lang + ' first game card on the first screen: ' + card.top);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await ctx.close();
     }

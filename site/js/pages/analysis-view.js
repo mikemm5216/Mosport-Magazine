@@ -2,9 +2,9 @@
  * Public analysis markup (mosport-b/public-analysis@1 view model from
  * js/data/public-analysis.js). One renderer for the Reader V3 match view and
  * review.html. Every block, row and line exists only with its data: nothing here
- * fills a gap. The research prediction is a fixed rule over frozen season
- * records, labelled 研究預測 / Research prediction, never a probability or percent,
- * and drawn apart from any World slot.
+ * fills a gap. Founder 2026-12-01: no B-computed pick, Hit/Miss, decisive quarter,
+ * largest lead or team-stat differentials is drawn; picks and postgame review
+ * numbers come only from Mosport-NBA (A), which does not supply them yet.
  * c: page context (esc, lang, teamName, href, T).
  */
 (function (root) {
@@ -37,34 +37,26 @@
     return list.filter(function (s) { return kind(s, game); }).map(function (s) { return sourceRef(c, s, game) + ' · ' + time(c, s.observedAt); }).join('<br>');
   }
   const CARD_ICONS = {
-    target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
-    hit: 'm5 12 4 4L19 6',
-    miss: 'm6 6 12 12M18 6 6 18',
     clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l3 2',
     flag: 'M5 21V4c5-4 9 4 14 0v10c-5 4-9-4-14 0',
     record: 'M5 20V11m7 9V4m7 16V8',
     rest: 'M20 15A8 8 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z',
     venue: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Zm-7-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z',
     score: 'M3 5h18v14H3zM12 5v14M6 12h3m6 0h3',
-    quarter: 'M4 4h16v16H4zM12 4v16M4 12h16',
-    lead: 'm4 18 6-6 4 4 6-9m-6 0h6v6',
-    assists: 'M4 17c3-6 7-9 15-9m-5-5 5 5-5 5',
-    turnovers: 'M4 8h15m-4-4 4 4-4 4m5 4H5m4-4-4 4 4 4',
-    rebounds: 'm4 8 6 10L19 5m-6 0h6v6',
     article: 'M11 20H5V4h9l4 4v3m-8 5h11m-4-4 4 4-4 4'
   };
-  const SENTENCE_ICONS = new Map([
-    ['venue', 'venue'], ['final', 'score'], ['decisive-quarter', 'quarter'],
-    ['biggest-lead', 'lead'], ['assists', 'assists'], ['rebounds', 'rebounds']
-  ]);
+  const SENTENCE_ICONS = new Map([['venue', 'venue'], ['final', 'score']]);
+  /* Card lines B derived itself (decisive quarter, largest lead, team-stat differentials). An older
+     build index may still list them; they are never drawn. */
+  const LEGACY_B_LINES = new Set(['decisive-quarter', 'biggest-lead', 'rebounds', 'assists', 'steals', 'blocks', 'turnovers',
+    'points-off-turnovers', 'points-in-paint', 'fast-break-points']);
   function cardIcon(type) {
     return '<svg class="card-icon" data-icon="' + type + '" aria-hidden="true" focusable="false" viewBox="0 0 24 24" ' +
       'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="' + CARD_ICONS[type] + '"/></svg>';
   }
   function sentenceIcon(id) {
-    const type = id.endsWith('-record') ? 'record' : id.endsWith('-rest') ? 'rest'
-      : id.includes('turnover') ? 'turnovers' : SENTENCE_ICONS.get(id);
+    const type = id.endsWith('-record') ? 'record' : id.endsWith('-rest') ? 'rest' : SENTENCE_ICONS.get(id);
     return type ? cardIcon(type) : '';
   }
   function lines(c, list, id, card = false) {
@@ -77,7 +69,6 @@
       return '<li data-sentence="' + c.esc(s.id) + '">' + content + '</li>';
     }).join('') + '</ul>';
   }
-  function period(c, n) { return tr(c, 'Q' + n, '第 ' + n + ' 節'); }
 
   /* Mirrored bars, shared with the Reader V3 team stats.
      rows: [{ label, away:{ text, value }, home:{ text, value }, lower }] */
@@ -120,35 +111,6 @@
     return rows;
   }
 
-  var REASONS = {
-    TIE: ['Season records are level.', '兩隊本季戰績相同。'],
-    MISSING_RECORD: ['A season record was not available.', '缺少一隊的本季戰績。'],
-    ZERO_GAMES: ['A team had not played a game yet.', '有一隊本季尚未出賽。'],
-    SOURCE_CONFLICT: ['The NBA and ESPN records did not agree.', 'NBA 與 ESPN 的戰績不一致。']
-  };
-  function baselineText(c, pick) {
-    return tr(c, 'Home-court baseline: ', '主場基準：') + (pick ? nick(c, pick) : tr(c, 'no pick', '不選'));
-  }
-  function predictionCard(c, vm) {
-    var p = vm.pregame.prediction;
-    if (!p) return '';
-    var title = p.pick ? tr(c, 'Season record v1 picks the ' + nick(c, p.pick), 'Season record v1 選' + nick(c, p.pick)) :
-      tr(c, 'Season record v1 abstains', 'Season record v1 本場棄權');
-    var inputs = ['away', 'home'].filter(function (s) { return p.inputs[s]; }).map(function (s) {
-      return c.esc(vm[s]) + ' ' + p.inputs[s].wins + '-' + p.inputs[s].losses;
-    }).join(' · ');
-    return '<aside class="pa-card pa-predict" id="research-prediction" aria-labelledby="pa-predict-h"><p class="pa-badge">' + c.esc(p.label[c.lang]) + '</p>' +
-      '<h3 id="pa-predict-h">' + title + '</h3>' +
-      (p.pick ? '' : '<p class="pa-reason">' + tr(c, REASONS[p.abstainReason][0], REASONS[p.abstainReason][1]) + '</p>') +
-      (inputs ? '<p>' + tr(c, 'Frozen season records: ', '凍結的本季戰績：') + inputs + '</p>' : '') +
-      '<p class="pa-rule">' + tr(c, 'Rule: the team with the better season record gets the pick. Level or missing records abstain.',
-        '規則：本季戰績較佳的一隊得到這一票；戰績相同或缺漏則棄權。') + '</p>' +
-      '<p class="pa-baseline">' + baselineText(c, p.baseline.pick) + '</p>' +
-      '<p class="pa-meta">' + tr(c, 'Locked ', '鎖定 ') + time(c, p.lockedAt) + ' · ' + sourceRef(c, p.evidence, vm) +
-        (internal(p.evidence, vm) ? ' · ' + time(c, p.evidence.observedAt) : '') + '</p>' +
-      '<p class="pa-meta">' + tr(c, 'A fixed research rule, kept apart from the MOSPORT World read.', '固定研究規則，與 MOSPORT World 判讀分開。') + '</p></aside>';
-  }
-
   function pregame(c, vm) {
     var pre = vm.pregame;
     if (!pre) return '';
@@ -158,80 +120,43 @@
       '</th><td></td><th scope="col">' + mark(c, vm.home, 'xs') + nick(c, vm.home) + '</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' : '';
     return '<section class="pa-card pa-pregame" id="analysis-pregame" aria-labelledby="pa-pre-h"><div class="pa-head"><h2 id="pa-pre-h">' +
       tr(c, 'Pregame', '賽前看點') + '</h2><p class="pa-meta">' + tr(c, 'Frozen ', '凍結於 ') + time(c, pre.frozenAt) + '</p></div>' +
-      facts + venue + lines(c, pre.sentences, 'pa-pre-lines') + predictionCard(c, vm) +
+      facts + venue + lines(c, pre.sentences, 'pa-pre-lines') +
       '<p class="pa-sources">' + sourceLinks(c, pre.sources, vm) + '</p></section>';
   }
 
-  var CHECK = {
-    HIT: ['Hit', '命中'], MISS: ['Miss', '未命中'], ABSTAIN: ['Abstained', '棄權'], NO_PREGAME_PREDICTION: ['No pregame prediction', '無賽前研究預測']
-  };
-  function checkBadge(c, status) { return '<span class="pa-status pa-' + status.toLowerCase().replace(/_/g, '-') + '">' + tr(c, CHECK[status][0], CHECK[status][1]) + '</span>'; }
   function finalLine(c, vm) {
     var f = vm.postgame.final, win = f.winner, lose = win === vm.away ? vm.home : vm.away;
     var side = function (code) { return code === vm.away ? f.away : f.home; };
     return nick(c, win) + ' ' + side(win) + '–' + side(lose) + ' ' + nick(c, lose);
   }
-  function checkBlock(c, vm) {
-    var k = vm.postgame.check;
-    if (k.status === 'NO_PREGAME_PREDICTION') {
-      return '<section class="pa-card pa-check" id="prediction-check"><p class="pa-badge">' + tr(c, 'Research prediction', '研究預測') + '</p><p>' +
-        checkBadge(c, k.status) + ' ' + tr(c, 'No research prediction was frozen before this game.', '本場開賽前沒有凍結的研究預測。') + '</p></section>';
-    }
-    return '<section class="pa-card pa-check" id="prediction-check"><p class="pa-badge">' + tr(c, 'Research prediction', '研究預測') + '</p>' +
-      '<p>' + tr(c, 'Season record v1: ', 'Season record v1：') + (k.pick ? nick(c, k.pick) : tr(c, 'abstained', '棄權')) + ' · ' + checkBadge(c, k.status) + '</p>' +
-      '<p class="pa-baseline">' + baselineText(c, k.baseline.pick) + ' · ' + checkBadge(c, k.baseline.status) + '</p>' +
-      '<p class="pa-meta">' + tr(c, 'Winner: ', '勝隊：') + nick(c, k.winner) + '</p></section>';
-  }
   function postgameEntry(c, vm) {
     if (!vm.postgame) return '';
     return '<aside class="pa-card pa-entry" id="analysis-postgame-entry"><p class="pa-kicker">' + tr(c, 'Postgame review', '賽後檢討') + '</p>' +
-      '<h2>' + finalLine(c, vm) + '</h2><p>' + tr(c, 'Research prediction', '研究預測') + ' · ' + checkBadge(c, vm.postgame.check.status) + '</p>' +
+      '<h2>' + finalLine(c, vm) + '</h2>' +
       '<p><a class="action pa-cta" href="' + c.esc(c.href('review.html', { game: vm.nbaGameId })) + '">' + tr(c, 'Read the postgame review', '閱讀賽後檢討') + ' →</a></p></aside>';
   }
   function postgameReview(c, vm, links) {
     var post = vm.postgame;
     if (!post) return '';
-    var facts = [];
-    var q = post.decisiveQuarter, lead = post.biggestLead;
-    if (q) facts.push('<div><dt>' + tr(c, 'Decisive quarter', '關鍵單節') + '</dt><dd>' + period(c, q.period) + ' · ' + c.esc(vm.away) + ' ' + q.away + ' – ' + q.home + ' ' + c.esc(vm.home) +
-      ' · ' + nick(c, q.team) + ' +' + q.margin + '</dd></div>');
-    if (lead) facts.push('<div><dt>' + tr(c, 'Largest lead', '最大領先') + '</dt><dd>' + c.esc(vm.away) + ' ' + lead.away + ' · ' + c.esc(vm.home) + ' ' + lead.home + '</dd></div>');
-    var LABELS = { rebounds: ['Rebounds', '籃板'], assists: ['Assists', '助攻'], steals: ['Steals', '抄截'], blocks: ['Blocks', '阻攻'], turnovers: ['Turnovers', '失誤'],
-      pointsOffTurnovers: ['Points off turnovers', '失誤得分'], pointsInPaint: ['Points in the paint', '禁區得分'], fastBreakPoints: ['Fast-break points', '快攻得分'] };
-    var diffs = post.differentials.length ? '<section class="match-box pa-diffs" aria-labelledby="pa-diff-h"><div class="box-head"><h2 id="pa-diff-h">' +
-      tr(c, 'Biggest team-stat gaps', '差距最大的球隊數據') + '</h2>' + teamsHead(c, vm.away, vm.home) + '</div>' +
-      mirrorTable(c, vm.away, vm.home, post.differentials.map(function (d) {
-        return { label: tr(c, LABELS[d.stat][0], LABELS[d.stat][1]), away: { text: String(d.away), value: d.away }, home: { text: String(d.home), value: d.home }, lower: d.stat === 'turnovers' };
-      })) + '</section>' : '';
     return '<article class="pa-review" id="analysis-review" aria-labelledby="pa-rv-h"><header class="pa-card pa-review-head"><div class="rv-top">' + mark(c, vm.away, 'md') + mark(c, vm.home, 'md') +
       '<p class="rv-codes">' + c.esc(vm.away) + ' @ ' + c.esc(vm.home) + '</p></div><p class="pa-kicker">' + tr(c, 'MOSPORT postgame review', 'MOSPORT 賽後檢討') + '</p>' +
       '<h2 id="pa-rv-h">' + finalLine(c, vm) + '</h2><p class="pa-meta">' + c.T('final') + ' · ' + tr(c, 'Data observed ', '數據擷取 ') + time(c, post.generatedAt) + '</p>' +
-      (facts.length ? '<dl class="pa-dl">' + facts.join('') + '</dl>' : '') + lines(c, post.sentences, 'pa-post-lines') + '</header>' +
-      diffs + checkBlock(c, vm) + (links || '') +
+      lines(c, post.sentences, 'pa-post-lines') + '</header>' + (links || '') +
       '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources, vm) + '</footer></article>';
   }
+  /* Board card: frozen fact lines and, after a final, the official-final line. No pick, no Hit/Miss and no
+     B-derived postgame stat, even when an older build index still carries pick / checkStatus / those lines. */
   function listCard(c, game, final) {
     const entry = flags(game.gameId);
     if (!entry) return { summary: '', analysis: '' };
-    const check = final && entry.checkStatus;
-    const result = CHECK[check];
-    const label = result ? tr(c, result[0], result[1]) : '';
-    const pick = entry.pick ? tr(c, 'Mosport: ', 'Mosport：') + c.teamName(entry.pick, 'nick') : '';
-    const pickLine = pick && label ? pick + ' · ' + label : pick;
     const title = entry.editorial && entry.editorialTitle?.[c.lang];
     const score = final ? game.score.away + '–' + game.score.home : '';
-    const hook = title?.trim() && ![pick, pickLine, score].includes(title.trim()) ? title : '';
-    const resultIcon = check === 'HIT' ? cardIcon('hit') : check === 'MISS' ? cardIcon('miss') : '';
-    const pickText = label ? c.esc(pick) + ' · ' + resultIcon + c.esc(label) : c.esc(pick);
-    const summary = (pickLine ? '<p class="card-pick">' + cardIcon('target') + pickText + '</p>' : '') +
-      (hook ? '<p class="card-hook">' + c.esc(hook) + '</p>' : '');
-    const status = pick ? '' : check === 'NO_PREGAME_PREDICTION'
-      ? tr(c, 'No pregame pick', '無賽前選隊')
-      : label || (entry.abstained ? tr(c, CHECK.ABSTAIN[0], CHECK.ABSTAIN[1]) : '');
+    const hook = title?.trim() && title.trim() !== score ? title : '';
+    const summary = hook ? '<p class="card-hook">' + c.esc(hook) + '</p>' : '';
     const id = c.esc(game.gameId);
-    const analysis = lines(c, entry.pregameLines || [], 'card-pre-' + id, true) +
-      (final ? lines(c, entry.postgameLines || [], 'card-post-' + id, true) : '') +
-      (status ? '<p class="card-pick-status">' + c.esc(status) + '</p>' : '');
+    const keep = list => (list || []).filter(s => !LEGACY_B_LINES.has(s.id));
+    const analysis = lines(c, keep(entry.pregameLines), 'card-pre-' + id, true) +
+      (final ? lines(c, keep(entry.postgameLines), 'card-post-' + id, true) : '');
     return { summary, analysis };
   }
 
@@ -352,12 +277,12 @@
     return '<section class="rv-index" aria-labelledby="rv-index-h"><h2 id="rv-index-h" class="sr-only">' + tr(c, 'Published postgame reviews', '已刊出的賽後檢討') + '</h2>' +
       byDay.map(function (group) {
         return '<h3 class="rv-day">' + c.esc(group.day) + '</h3><ul class="rv-list">' + group.ids.map(function (id) {
+          // No pick or Hit/Miss line: an older index's checkStatus is ignored like the board card's (Founder 2026-12-01).
           var g = games[id], f = index[id];
           var line = (f.postgameLines || []).filter(function (l) { return l && l.id === 'final' && typeof l[c.lang] === 'string'; })[0];
           return '<li><a class="pa-card rv-item" href="' + c.esc(c.href('review.html', { game: id })) + '" data-review="' + c.esc(id) + '">' +
             '<span class="rv-teams">' + mark(c, g.away, 'sm') + mark(c, g.home, 'sm') + '<b>' + nick(c, g.away) + ' @ ' + nick(c, g.home) + '</b></span>' +
             (line ? '<span class="rv-final">' + c.esc(line[c.lang]) + '</span>' : '') +
-            (f.checkStatus && CHECK[f.checkStatus] ? '<span class="rv-check">' + tr(c, 'Research prediction', '研究預測') + ' · ' + checkBadge(c, f.checkStatus) + '</span>' : '') +
             '<span class="rv-go">' + tr(c, 'Read the review', '閱讀檢討') + ' →</span></a></li>';
         }).join('') + '</ul>';
       }).join('') + '</section>';

@@ -7,7 +7,7 @@ const { canonical, parseInstant, validateGameResult, validateGameBox, SCHEMAS } 
 const { loadPregamePins } = require('./build-public-release.js');
 const resultPins = require('../site/js/data/result-pins.js');
 const { pregameDigest, teamCode } = require('./nba-daily-results.js');
-const { postgameDocument } = require('./nba-analysis.js');
+const { postgameDocument, blankLegacyB } = require('./nba-analysis.js');
 
 const root = path.resolve(__dirname, '..');
 const gameId = /^00[246]\d{7}$/;
@@ -130,7 +130,8 @@ function readback(id, projection, receipt, schedule, research, final, boxes) {
     const box = boxes?.[id];
     const rebuilt = final?.status === 'FINAL' && !validateGameBox(box, final, now).length &&
       postgameDocument(game, { ...research, postgame: null }, final, box, research.postgame.generatedAt);
-    if (!rebuilt || canonical(research) !== canonical(rebuilt)) throw new Error('B research postgame changed');
+    // Founder 2026-12-01: B no longer derives postgame stats or settles its legacy pick; compare with those blanked.
+    if (!rebuilt || canonical(blankLegacyB(research)) !== canonical(blankLegacyB(rebuilt))) throw new Error('B research postgame changed');
   }
 
   const { nbaGameId, tipoffAt, savedAt, packageRevision, aCommit, runContext } = receipt;

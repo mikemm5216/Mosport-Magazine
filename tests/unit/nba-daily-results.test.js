@@ -354,7 +354,7 @@ test('standings require complete matching W-L and official seed order', async ()
   }
 });
 
-test('ESPN transport failure preserves NBA schedule capture and freezes a missing-record abstention', async () => {
+test('ESPN transport failure preserves NBA schedule capture; the frozen pregame has no B pick and no unconfirmed record', async () => {
   const dir = scratchSite();
   const now = clock('2026-11-28T12:00:00Z');
   const official = world({ status: 1 });
@@ -366,8 +366,6 @@ test('ESPN transport failure preserves NBA schedule capture and freezes a missin
   assert.equal(report.games[0].state, 'CAPTURED');
   assert.deepEqual(D.apply(report, now), ['data/schedules/' + ID + '.json', 'data/analysis/' + ID + '.json']);
   const analysis = JSON.parse(fs.readFileSync(path.join(dir, 'data/analysis', ID + '.json')));
-  const prediction = analysis.pregame.researchPrediction;
-  assert.equal(prediction.pick, null);
-  assert.equal(prediction.abstainReason, 'MISSING_RECORD');
-  assert.equal(prediction.baseline.pick, null);
+  assert.equal(analysis.pregame.researchPrediction, null);
+  for (const side of ['away', 'home']) assert.ok(!('wins' in analysis.pregame.facts[side]), side + ': no ESPN cross-check, no record');
 });

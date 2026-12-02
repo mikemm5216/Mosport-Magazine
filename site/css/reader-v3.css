@@ -58,18 +58,16 @@ mo-team-logo img,.mo-abbr {height:100%;width:100%;object-fit:contain}
 .chip .team-row>span {white-space:nowrap}
 .chip .team-row .pts {padding-left:4px}
 .cover,.match-hero {background:radial-gradient(ellipse at 99% 0%,#4a3431,transparent 37%),radial-gradient(ellipse at 18% 120%,#183671,transparent 53%),#0c1939}
-.cover-inner {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,.8fr);gap:5%;padding-block:33px 37px;align-items:center}
+/* Cover: masthead only. The A focus-3 slot is hidden until Mosport-NBA supplies it (no B auto-pick). */
+.cover-inner {display:grid;grid-template-columns:minmax(0,1fr);gap:5%;padding-block:33px 37px;align-items:center}
 .mast {position:relative}
-.issue,.coach,.lead-top,.card-meta,.card-foot,.match-meta,.tabs,.chip-status,.foot-inner {font-family:var(--f-cond);font-size:max(15px,calc(14px * var(--fit-up,1)))}
+.issue,.coach,.card-meta,.card-foot,.match-meta,.tabs,.chip-status,.foot-inner {font-family:var(--f-cond);font-size:max(15px,calc(14px * var(--fit-up,1)))}
 .issue,.coach {color:#d3dbf0;font-weight:700;letter-spacing:1.25px}
 .mast h1 {font:400 max(clamp(85px,calc(10.8 * var(--tvw)),158px),calc(155.52px * var(--disp-k,0)))/1.08 var(--f-display);letter-spacing:-.033em;margin-block:4px 0}
 .slogan {font:800 italic max(clamp(18px,calc(2 * var(--tvw)),27px),calc(27px * var(--disp-k,0))) var(--f-cond);letter-spacing:.31em;color:#ff8d24}
 .coach {display:inline-block;border-top:2px solid #f18c37;padding-top:9px;margin-top:24px}
-.lead {border:1px solid #506387;border-radius:12px;padding:17px 21px 18px;background:linear-gradient(145deg,#273551e6,#10234ee6)}
-.lead-top,.match-meta,.card-meta {display:flex;align-items:center;gap:8px;justify-content:space-between}
-.lead-top {color:#d1dcf4}
+.match-meta,.card-meta {display:flex;align-items:center;gap:8px;justify-content:space-between}
 .duo {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;text-align:center}
-.lead .duo {margin:15px 0 18px}
 .duo-team {display:grid;justify-items:center;gap:3px;min-width:0}
 .duo-team b {line-height:1.18;font-size:18px}
 .duo-team small,.duo-mid small {color:#d1daed;font-size:calc(14px * var(--fit-up,1))}
@@ -129,14 +127,12 @@ a.card:hover,.others a:hover {color:var(--blue)}
 .card .ls th[scope="row"] {min-height:40px}
 .card .ls .pts {font:400 30px/1 var(--f-display);margin:0}
 .card:not(.is-final) .ls th[scope="row"] {min-height:34px}
-.lead {display:block;color:inherit}
-.lead:hover {border-color:#8fa6d6}
-.lead .ls-wrap,.match-hero .ls-wrap {border-top:1px solid #4a5d83;padding-top:10px;margin-bottom:14px}
-.lead .ls th[scope="row"],.match-hero .ls th[scope="row"] {font:700 max(15px,calc(14px * var(--fit-up,1))) var(--f-cond);padding-block:3px}
-.lead .ls thead th,.lead .ls td,.match-hero .ls thead th,.match-hero .ls td {color:#c6d2ea}
-.lead .ls td.hot,.match-hero .ls td.hot {color:#ffb168}
-.lead .ls td.total,.match-hero .ls td.total {color:#c6d2ea}
-.lead .ls .winner,.match-hero .ls .winner {color:#fff}
+.match-hero .ls-wrap {border-top:1px solid #4a5d83;padding-top:10px;margin-bottom:14px}
+.match-hero .ls th[scope="row"] {font:700 max(15px,calc(14px * var(--fit-up,1))) var(--f-cond);padding-block:3px}
+.match-hero .ls thead th,.match-hero .ls td {color:#c6d2ea}
+.match-hero .ls td.hot {color:#ffb168}
+.match-hero .ls td.total {color:#c6d2ea}
+.match-hero .ls .winner {color:#fff}
 .match-hero .ls-wrap {max-width:520px;margin:16px auto 0;border:1px solid #4a5d83;border-radius:10px;padding:10px 16px;background:#0c1a3b99}
 .ls-wrap {overflow-x:auto}
 .match-content.only-side {grid-template-columns:minmax(0,1fr)}
@@ -152,7 +148,6 @@ a.card:hover,.others a:hover {color:var(--blue)}
   .nav-inner {flex-wrap:wrap;gap:4px 17px;padding-block:8px}
   .nav nav a{padding-block:7px}
   .sports {order:3;margin:0}.utils{margin-left:auto}
-  .cover-inner {grid-template-columns:minmax(0,1fr) minmax(285px,.85fr);gap:18px}
   .cards {gap:8px}.card{--card-gutter:11px}
 }
 @media(max-width:620px){
@@ -166,7 +161,7 @@ a.card:hover,.others a:hover {color:var(--blue)}
  .nav-inner {gap:5px 9px}.brand{font-size:21px;gap:5px}.nav nav{gap:11px}.nav nav a{font-size:calc(14px * var(--fit-up,1))}
  .nav .ut,.nav .sports button,.nav .sports span{padding:3px 6px}
  .rail-inner{width:100%;padding-left:16px}.chip {flex-basis:137px;min-width:137px;padding:7px 10px}
- .lead {padding:12px 14px}.lead .duo{margin:8px 0}.lead mo-team-logo{--size:47px}.duo-team b{font-size:16px}
+ .duo-team b{font-size:16px}
  .board {padding-block:19px 24px}.board-head{flex-wrap:wrap}.board-head h2{font-size:34px}
  .filters{gap:6px}.filters button {font-size:calc(14px * var(--fit-up,1));padding:4px 9px}.cards{gap:10px}
  .card{--card-gutter:14px}.card .team-row{min-height:38px}.card-meta{margin-bottom:6px}
@@ -183,7 +178,7 @@ a.card:hover,.others a:hover {color:var(--blue)}
 .season-nav a {color:var(--blue);padding:4px 2px}
 .state-msg {width:min(100% - 32px,1440px);margin:20px auto}
 
-/* Side rail: team numbers, STREAK WATCH, standings. Each block only with data. */
+/* Side rail: team numbers, standings. Each block only with data. */
 .board.has-side {display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
 .board-main {min-width:0}
 .side {display:grid;gap:16px;min-width:0}
@@ -194,10 +189,6 @@ a.card:hover,.others a:hover {color:var(--blue)}
 .side-list li:last-child {border-bottom:0}
 .side-list li>span {flex:1;min-width:0}
 .side-list b {font:400 27px/1 var(--f-display);color:var(--ink);white-space:nowrap}
-.side-list b.streak {font-size:24px}
-.side-list b.streak-w {color:#d9661a}
-.side-list b.streak-l {color:var(--ink2)}
-html[data-theme="dark"] .side-list b.streak-w {color:#ff9d4d}
 .side-note {font-size:calc(14px * var(--fit-up,1));color:var(--ink2);margin-top:6px;line-height:1.35}
 .standings {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:max(15px,calc(14px * var(--fit-up,1)));margin-top:6px}
 .standings caption {text-align:left;font:700 max(15px,calc(14px * var(--fit-up,1))) var(--f-cond);color:var(--ink2);padding:4px 0 2px}
@@ -210,16 +201,6 @@ html[data-theme="dark"] .side-list b.streak-w {color:#ff9d4d}
 .standings .tm {display:flex;align-items:center;gap:8px;min-width:0}
 .standings .tm span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ls th[scope="row"] .rec {display:block;font:500 calc(14px * var(--fit-up,1))/1.1 var(--f-cond);color:var(--ink2);letter-spacing:.4px}
-/* Cover lines: factual, up to three. */
-.cover-lines {list-style:none;margin:26px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
-.cover-lines li {border-top:3px solid #6d8be0;padding-top:10px;min-width:0}
-.cover-lines li.cl-streak {border-top-color:#f18c37}
-.cover-lines a {display:block;color:inherit}
-.cover-lines a:hover .cl-head {text-decoration:underline}
-.cl-label {display:inline-block;font:700 calc(14px * var(--fit-up,1))/1 var(--f-cond);letter-spacing:.6px;padding:4px 7px;border-radius:3px;background:#3b5bb5;color:#fff}
-.cl-streak .cl-label {background:#f18c37;color:#14213f}
-.cl-head {display:block;font:700 22px/1.2 var(--f-text);margin-top:8px}
-.cl-deck {display:block;font-size:max(15px,calc(14px * var(--fit-up,1)));color:#cdd6ea;margin-top:5px;line-height:1.4}
 /* Narrow unscaled desktop only: a scaled page (html[data-fit]) keeps the 1440 composition. */
 @media(max-width:1180px){
   :where(html:not([data-fit])) .board.has-side {grid-template-columns:minmax(0,1fr)}
@@ -227,8 +208,6 @@ html[data-theme="dark"] .side-list b.streak-w {color:#ff9d4d}
 }
 @media(max-width:620px){
   .side {grid-template-columns:minmax(0,1fr)}
-  .cover-lines {grid-template-columns:minmax(0,1fr);gap:12px;margin-top:20px}
-  .cl-head {font-size:19px}
 }
 .mast-col {min-width:0}
 
@@ -271,20 +250,14 @@ html[data-theme="dark"] .side-list b.streak-w {color:#ff9d4d}
   .card .ls.has-periods.ot2 td.total,.card .ls.has-periods.ot2 thead th:last-child {text-align:right}
 }
 
-.card-legend {margin:0 0 12px;color:var(--ink2)}
 .card[data-game] {padding:0}
 .card-overview {container-type:inline-size;position:relative;padding:12px var(--card-gutter) 22px}
 .card-toggle {position:absolute;inset:0;width:100%;border:0;background:none;color:var(--ink2);cursor:pointer;border-radius:4px}
 .card-toggle:focus-visible {outline:2px solid var(--blue);outline-offset:4px}
 .card-toggle span {position:absolute;inset:auto var(--card-gutter) 10px auto;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .card-toggle[aria-expanded="true"] span {transform:rotate(225deg)}
-.card-pick,.card-hook {margin:6px 0 0;overflow-wrap:anywhere}
-.card-pick {font-weight:650}
+.card-hook {margin:6px 0 0;overflow-wrap:anywhere}
 .cards .card-icon {display:inline-block;width:1em;height:1em;margin-inline-end:.3em;vertical-align:-.125em}
-.cards .card-icon[data-icon="hit"] {color:#1f7a3f}
-.cards .card-icon[data-icon="miss"] {color:#9b1c22}
-html[data-theme="dark"] .cards .card-icon[data-icon="hit"] {color:#80bd93}
-html[data-theme="dark"] .cards .card-icon[data-icon="miss"] {color:#ec9195}
 .card-hook {color:var(--ink2)}
 .card-analysis {display:grid;grid-template-rows:1fr;transition:grid-template-rows .2s ease}
 .card-analysis[inert] {grid-template-rows:0fr}
