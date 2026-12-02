@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600322",
+  "espnGameId": "401910071",
+  "away": "NYK",
+  "home": "CHI",
+  "awayScore": 117,
+  "homeScore": 123,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/nyk-vs-chi-0022600322",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-02T04:25:25.790Z",
+      "url": "https://www.nba.com/game/0022600322/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-02T04:25:25.848Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600322-R1"
+}
