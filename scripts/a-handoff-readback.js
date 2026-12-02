@@ -27,7 +27,11 @@ const instant = value => Number.isFinite(parseInstant(value));
 const literal = expected => value => value === expected;
 const hash = matches(digest);
 const gitCommit = matches(commit);
-const team = matches(/^[A-Z]{2,3}$/);
+// Raw A codes: 2-3 letter codes pass as before; a 4-letter code passes only when
+// it is a known ESPN alias that the existing schedule map resolves (e.g. UTAH->UTA).
+// The raw projection bytes are not rewritten; only validation changes.
+const team = value => typeof value === 'string' &&
+  (/^[A-Z]{2,3}$/.test(value) || (/^[A-Z]{4}$/.test(value) && /^[A-Z]{2,3}$/.test(scheduleTeam(value))));
 const revision = matches(/^sha256:[0-9a-f]{64}$/);
 
 function record(value, fields, label) {

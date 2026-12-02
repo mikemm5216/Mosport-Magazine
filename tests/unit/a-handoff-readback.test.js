@@ -114,3 +114,14 @@ test('normalizes ESPN team abbreviations onto B schedule codes', () => {
   assert.equal(report.scheduleMatch, true);
   assert.throws(() => run(({ projection }) => { projection.away = 'SA'; }), /Schedule mismatch/);
 });
+
+test('accepts the four-letter ESPN alias UTAH via the existing map and rejects unknown four-letter codes', () => {
+  const report = run(({ projection, schedule }) => {
+    projection.away = 'UTAH';
+    schedule.game.away = 'UTA';
+  });
+  assert.equal(report.verdict, 'PASS');
+  assert.equal(report.scheduleMatch, true);
+  assert.throws(() => run(({ projection }) => { projection.away = 'ABCD'; }), /projection has invalid away/);
+  assert.throws(() => run(({ projection }) => { projection.away = 'uta'; }), /projection has invalid away/);
+});
