@@ -9,10 +9,16 @@ run-name: >-
 # report: after the results window (16:30 Taipei), wait for nba-daily-results.yml
 #         to be idle, then open one bot PR with the English daily page data
 #         (MAG-AUTO finals + tonight's slate) and squash-merge it.
-# social: after the page is live on www.mosport.app, post the same facts to Threads,
-#         Instagram (@mosport.app) and X (@Mosportapp) via official APIs. Skip cleanly when secrets are absent.
-#         Scheduled posting runs only when the variable MOSPORT_SOCIAL_ENABLED is 'on'; the daily report
-#         is controlled separately by MOSPORT_DAILY_REPORT_ENABLED.
+#         The same bot PR carries the zh-TW social columns site/data/social/<ET day>.json + cards
+#         (「今日賽程」 / 「昨日賽果」, docs/contracts/DAILY_SOCIAL_V1.md).
+# social: after the page is live on www.mosport.app, post each column's one shared text (from
+#         /data/social/<ET day>.json, never the English copy) to Threads and Instagram (@mosport.app);
+#         X (@Mosportapp) is manual: this job never posts to X and receives no X secret; the run output and
+#         dry run show the X draft (the same column text and its sha256). Skip cleanly when Meta secrets are absent.
+#         A manual dry run (dry_run=true) gets no secrets and no network: it reads the checked-out files only.
+#         「昨日賽果」 at 17:30 / 17:52 Taipei, 「今日賽程」 at 07:00 Taipei (target, before the first tipoff).
+#         Scheduled posting runs only when MOSPORT_DAILY_REPORT_ENABLED is 'all' AND MOSPORT_SOCIAL_ENABLED is 'on';
+#         the daily report is controlled separately by MOSPORT_DAILY_REPORT_ENABLED.
 # This workflow never posts during a dry run and never writes repo secrets.
 
 on:
@@ -24,6 +30,8 @@ on:
     # 17:30 Asia/Taipei — social post + token expiry check (after Vercel production)
     - cron: '30 9 * * *'
     - cron: '52 9 * * *'
+    # 07:00 Asia/Taipei — 「今日賽程」 social column (gated like every social slot)
+    - cron: '0 23 * * *'
   workflow_dispatch:
     inputs:
       step:
@@ -46,6 +54,12 @@ on:
         required: false
         default: false
         type: boolean
+      column:
+        description: Social column to post (step=social only)
+        required: false
+        default: all
+        type: choice
+        options: [all, results, schedule]
 
 permissions: {}
 
@@ -56,7 +70,7 @@ concurrency:
 env:
   BOT_PREFIX: bot/nba-daily-report/
   ALERT_TITLE: 'NBA 每日日報：需要處理'
-  DATA_PATHS: site/data/daily
+  DATA_PATHS: site/data/daily site/data/social
 
 jobs:
   report_verify:
@@ -169,7 +183,10 @@ jobs:
           fi
           npm ci
           npx playwright install --with-deps chromium
+          # The zh-TW social column cards (daily-social-columns.js) need a local Noto Sans CJK TC.
+          sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
           node scripts/nba-daily-report.js "${args[@]}" --write --out-report "$RUNNER_TEMP/out/report.json"
+          mkdir -p site/data/social
           git add -A -- $DATA_PATHS
           if git diff --cached --quiet; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
@@ -270,7 +287,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
           trusted="$RUNNER_TEMP/trusted/scripts"
           paths=$(git apply --numstat --binary -z "$in/data.patch" | tr '\0' '\n' | awk -F'\t' 'NF==3{print $3} NF!=3 && $0!=""{print "BAD_NUMSTAT"}')
-          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/daily/index\.json|site/data/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg))$' || [ $? = 1 ]; })
+          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/daily/index\.json|site/data/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg)|site/data/social/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-(results|schedule)\.jpg))$' || [ $? = 1 ]; })
           [ -n "$paths" ] && [ -z "$bad" ] || { echo "PATCH_PATHS_NOT_ALLOWED:"; echo "$bad"; exit 1; }
           git apply --index --binary "$in/data.patch"
           node "$trusted/nba-daily-report.js" --check-publish "$in/report.json" --publish-base "$BASE"
@@ -391,7 +408,7 @@ jobs:
   social:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.step == 'social' ||
-      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'
+      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *' || github.event.schedule == '0 23 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -400,13 +417,45 @@ jobs:
       skipped: ${{ steps.post.outputs.skipped }}
       failed: ${{ steps.post.outputs.failed }}
     steps:
+      # Scheduled runs post from main. A manual dispatch runs the ref it was dispatched on (github.sha), so a
+      # dry run can check a branch before merge; the workflow file itself also comes from that ref.
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || 'main' }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      # Dry run: no secrets in env, no network, posts nothing. Reads only the checked-out site/data/daily and
+      # site/data/social and prints, per column, the text each platform would send with its sha256.
+      - name: Dry run (no secrets, no network)
+        id: dry
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        env:
+          DATE: ${{ inputs.date }}
+          IN_COLUMN: ${{ inputs.column }}
+        run: |
+          column="${IN_COLUMN:-all}"
+          case "$column" in all|results|schedule) ;; *) echo "Invalid column"; exit 1 ;; esac
+          date="$DATE"
+          if [ -z "$date" ]; then
+            date=$(node -e "const R=require('./scripts/nba-daily-report.js'); process.stdout.write(R.defaultFinalsDay(new Date().toISOString()))")
+          fi
+          if ! [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "Invalid date (expected YYYY-MM-DD)"; exit 1; fi
+          report="site/data/daily/${date}.json"
+          [ -f "$report" ] || { echo "No report in this checkout for $date"; exit 1; }
+          expected_sha=$(sha256sum "$report" | awk '{print $1}')
+          node scripts/nba-daily-social.js --date "$date" --sha "$expected_sha" --column "$column" --dry-run > "$RUNNER_TEMP/dry.json"
+          cat "$RUNNER_TEMP/dry.json"
+          node -e '
+            const r = require(process.argv[1]);
+            const rows = ["### Social dry run " + r.source.daily + " (sha256 " + r.source.dailySha256 + ")", "",
+              "secretsRead=" + r.secretsRead + " network=" + r.network + " posted=none", "",
+              "| column | platform | sha256 of text | identical |", "| --- | --- | --- | --- |"];
+            for (const [c, w] of Object.entries(r.wouldPost))
+              for (const p of ["threads", "instagram", "x"]) rows.push("| " + c + " | " + (p === "x" ? "x (manual draft)" : p) + " | `" + w[p].sha256 + "` | " + w.identicalAcrossPlatforms + " |");
+            console.log(rows.join("\n"));
+          ' "$RUNNER_TEMP/dry.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Summarize Meta credential expiry
         env:
           THREADS_TOKEN_EXPIRES_AT: ${{ vars.THREADS_TOKEN_EXPIRES_AT }}
@@ -414,6 +463,7 @@ jobs:
         run: node scripts/nba-daily-social.js --expiry-summary >> "$GITHUB_STEP_SUMMARY"
       # Keep the original cache path so v1 X receipts can be restored during migration.
       - name: Restore social post receipts
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/x-receipts.json
@@ -423,26 +473,29 @@ jobs:
             mosport-x-receipts-v1-
       - name: Post or skip
         id: post
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         env:
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
-          X_API_KEY: ${{ secrets.X_API_KEY }}
-          X_API_SECRET: ${{ secrets.X_API_SECRET }}
-          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
-          X_USER_ID: ${{ vars.X_USER_ID || '2127338444485693441' }}
-          X_HANDLE: ${{ vars.X_HANDLE || 'Mosportapp' }}
           THREADS_HANDLE: ${{ vars.THREADS_HANDLE || 'mosport.app' }}
           IG_HANDLE: ${{ vars.IG_HANDLE || 'mosport.app' }}
           SOCIAL_POST_RECEIPTS_FILE: ${{ runner.temp }}/x-receipts.json
           CORRECTION: ${{ github.event_name == 'workflow_dispatch' && inputs.correction || false }}
-          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
+          IN_COLUMN: ${{ github.event_name == 'workflow_dispatch' && inputs.column || '' }}
+          SCHEDULE: ${{ github.event.schedule }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set +e
+          # 07:00 Taipei slot → 「今日賽程」; 17:30 / 17:52 slots → 「昨日賽果」; manual → the chosen column.
+          case "$EVENT_NAME:$SCHEDULE" in
+            'schedule:0 23 * * *') column=schedule ;;
+            schedule:*) column=results ;;
+            *) column="${IN_COLUMN:-all}" ;;
+          esac
+          case "$column" in all|results|schedule) ;; *) echo "Invalid column"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1 ;; esac
           if [ -z "${THREADS_USER_ID}${THREADS_ACCESS_TOKEN}" ] || [ -z "$THREADS_USER_ID" ] || [ -z "$THREADS_ACCESS_TOKEN" ]; then
             threads_ready=0
           else
@@ -453,12 +506,8 @@ jobs:
           else
             ig_ready=1
           fi
-          if [ -z "$X_API_KEY" ] || [ -z "$X_API_SECRET" ] || [ -z "$X_ACCESS_TOKEN" ] || [ -z "$X_ACCESS_TOKEN_SECRET" ]; then
-            x_ready=0
-          else
-            x_ready=1
-          fi
-          if [ "$threads_ready" != 1 ] && [ "$ig_ready" != 1 ] && [ "$x_ready" != 1 ]; then
+          # X stays manual: no X secret is passed to this step and nothing is posted to X.
+          if [ "$threads_ready" != 1 ] && [ "$ig_ready" != 1 ]; then
             echo "skipped=true" >> "$GITHUB_OUTPUT"
             echo "Social secrets are not set; social skipped (site report is independent)."
             exit 0
@@ -486,20 +535,17 @@ jobs:
             exit 0
           fi
           expected_sha=$(node -e "const fs=require('fs'),c=require('crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'))" "$report")
-          args=(--date "$date" --sha "$expected_sha")
+          args=(--date "$date" --sha "$expected_sha" --column "$column")
           [ "$CORRECTION" = true ] && args+=(--correction)
-          [ "$DRY" = true ] && args+=(--dry-run)
-          # Wait for the checked-out revision to be live on Vercel (live runs only).
-          if [ "$DRY" != true ]; then
-            for i in 1 2 3 4 5 6; do
-              code=$(curl -s -o /tmp/daily.json -w '%{http_code}' "https://www.mosport.app/data/daily/${date}.json" || true)
-              if [ "$code" = 200 ]; then
-                got=$(sha256sum /tmp/daily.json | awk '{print $1}')
-                [ "$got" = "$expected_sha" ] && break
-              fi
-              sleep 150
-            done
-          fi
+          # Wait for the checked-out revision to be live on Vercel.
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /tmp/daily.json -w '%{http_code}' "https://www.mosport.app/data/daily/${date}.json" || true)
+            if [ "$code" = 200 ]; then
+              got=$(sha256sum /tmp/daily.json | awk '{print $1}')
+              [ "$got" = "$expected_sha" ] && break
+            fi
+            sleep 150
+          done
           node scripts/nba-daily-social.js "${args[@]}" > "$RUNNER_TEMP/social.json"
           rc=$?
           set -e

@@ -30,7 +30,7 @@ Optional repository variables `THREADS_TOKEN_EXPIRES_AT` and `IG_TOKEN_EXPIRES_A
 Two repository **variables** (Settings → Secrets and variables → Actions → Variables) control the schedules separately:
 
 - `MOSPORT_DAILY_REPORT_ENABLED=all` runs the 16:30 Taipei daily report (site page, JSON and card).
-- `MOSPORT_SOCIAL_ENABLED=on` additionally runs the 17:30 Taipei scheduled social post. Any other value, or no variable, skips scheduled posting while the daily report keeps running. A manual `workflow_dispatch` with `step=social` is not affected by this switch.
+- `MOSPORT_SOCIAL_ENABLED=on` additionally runs the scheduled social posts: 「昨日賽果」 at 17:30 / 17:52 Taipei and 「今日賽程」 at 07:00 Taipei. Every scheduled social slot needs **both** `MOSPORT_DAILY_REPORT_ENABLED=all` and `MOSPORT_SOCIAL_ENABLED=on`. Any other value, or no variable, skips scheduled posting while the daily report keeps running. A manual `workflow_dispatch` with `step=social` is not affected by this switch.
 
 ## 1. Create a Meta app
 
@@ -100,18 +100,36 @@ Confirm `username` is `mosport.app`. A System User token has no 60-day refresh; 
 
 ## 5. How posting works
 
-- The 16:30 Taipei job waits for `nba-daily-results.yml` to finish merging, then writes `site/data/daily/YYYY-MM-DD.json` and `site/data/daily/YYYY-MM-DD-ig.jpg`, opens a bot PR, and squash-merges it. Vercel then deploys `https://www.mosport.app/daily.html?date=YYYY-MM-DD`.
-- The 17:30 Taipei job waits until that JSON and JPEG are live, then:
-  - Threads: `POST /{user-id}/threads` (`media_type=TEXT`) then `POST /{user-id}/threads_publish`
-  - Instagram: `POST /{user-id}/media` with public `image_url=https://www.mosport.app/data/daily/YYYY-MM-DD-ig.jpg (JPEG only; Instagram rejects PNG)` and caption, then `POST /{user-id}/media_publish`
+- The 16:30 Taipei job waits for `nba-daily-results.yml` to finish merging, then writes `site/data/daily/YYYY-MM-DD.json` and `site/data/daily/YYYY-MM-DD-ig.jpg`, plus the zh-TW social columns `site/data/social/YYYY-MM-DD.json`, `-schedule.jpg` and `-results.jpg` ([contract and date mapping](../contracts/DAILY_SOCIAL_V1.md)), opens one bot PR, and squash-merges it. Vercel then deploys `https://www.mosport.app/daily.html?date=YYYY-MM-DD` and `https://www.mosport.app/data/social/YYYY-MM-DD.json`.
+- Posts come only from `https://www.mosport.app/data/social/YYYY-MM-DD.json`. Each column has one `text`; Threads and the Instagram caption send it byte for byte; X is manual and its draft is the same text (see [X-SOCIAL-SETUP.md](X-SOCIAL-SETUP.md#manual-x-post-current-2026-12-02)). The daily JSON's English `copy` is never posted. A missing or invalid social file, a column missing while the source has its data, or a card that is not live with the recorded hash fails the run with `SOCIAL_COLUMN_MISSING`, `SOCIAL_COLUMN_INVALID` or `SOCIAL_IMAGE_*` (the social alert issue opens); there is no fallback. A column the source has no data for (no slate) is reported as `SKIPPED_NO_DATA`.
+- `--column results` (17:30 / 17:52 slots), `--column schedule` (07:00 slot) or `--column all` (manual default, `workflow_dispatch` input `column`). 「今日賽程」 is refused with `SCHEDULE_ALREADY_STARTED` once its first game has started.
+- After the daily JSON for the chosen ET day is live with the checked-out hash, the social file names those exact bytes, and each card is live, per column:
+  - Threads: `POST /{user-id}/threads` (`media_type=IMAGE`, `image_url` = the column card, `text`) then `POST /{user-id}/threads_publish`
+  - Instagram: `POST /{user-id}/media` with the column card as public `image_url` (JPEG only; Instagram rejects PNG) and `caption` = the column text, then `POST /{user-id}/media_publish`
 - Rate limits (Threads 250 / 24h, Instagram 50 / 24h) are checked before publishing. The [same-day dedupe and correction rule](#6-dedupe-corrections-and-receipts) applies per account and platform.
-- A manual **dry run** (`workflow_dispatch`, `dry_run=true`) never posts.
+- A manual **dry run** (`workflow_dispatch`, `step=social`, `dry_run=true`) never posts. It runs in its own step with **no secrets in its environment and no network**: it reads the checked-out `site/data/daily/<day>.json` and `site/data/social/<day>.json` (a dispatch on a branch checks out that branch), re-checks the social file against the exact daily bytes and each card's hash, and writes to the job summary, per column, the sha256 of the text Threads, Instagram and the manual X draft would use (they must be identical). The receipt, posting and cache steps are skipped.
+
+### Before turning on the column slots
+
+`MOSPORT_SOCIAL_ENABLED` is not `on` today, so the 07:00 and 17:30 / 17:52 slots post nothing. Before
+Michael sets it (repository variable, his decision; no agent changes it):
+
+1. The first bot daily PR after this change carries `site/data/social/<ET day>.json` and both cards; check
+   that `https://www.mosport.app/data/social/<ET day>.json` and both `image.url` return 200 with the
+   recorded hashes.
+2. Run `workflow_dispatch` `step=social`, `column=all`, `dry_run=true` for that ET day and read
+   `wouldPost.<column>.text` against the file.
+3. Confirm the Meta secrets and account verification (section 7). Instagram and Threads acceptance of
+   the column JPEG URL is only observable on the first live post.
+4. Point the manual X routine at the social file ([X-SOCIAL-SETUP.md](X-SOCIAL-SETUP.md#manual-x-post-current-2026-12-02)).
+5. Note: 「今日賽程」 exists only when a daily report exists for the previous ET night (the report needs at
+   least one verified final). After a night without games there is no 07:00 post.
 
 ## 6. Dedupe, corrections, and receipts
 
-- The ET league-day marker and the latest account-scoped receipt prevent duplicate posts. The report content hash covers the post text and the card’s input facts (ET date, teams, final scores, and slate tipoffs). Re-rendering the JPEG with identical facts keeps the same correction hash. The JPEG digest is still verified separately before publishing.
+- Each column dedupes and corrects on its own. The column marker (`MOSPORT 今日賽程 · 台北 YYYY-MM-DD` / `MOSPORT 昨日賽果 · 美東 YYYY-MM-DD`) and the latest receipt for `platform:account:column` prevent duplicate posts; one column's post never counts as the other's, and a legacy `MOSPORT daily report · …` post or receipt counts for neither. The column content hash covers the column marker, its text and the facts it states (results: games, teams, final scores; schedule: games, teams, tipoffs). Re-rendering the card with identical facts keeps the same hash. The card digest is still verified separately before publishing.
 - A changed hash can publish a correction on the same league day. When the existing post predates content hashes or the cache is missing, an operator can dispatch `step=social` with the ET `date`, `correction=true` and `dry_run=false` after checking the corrected report is live. The flag can also send one correction for an unchanged revision. It cannot bypass account verification, the live-page check, or dedupe. A new report with no prior post publishes normally.
-- A correction is a new post headed `Correction [revision] · MOSPORT daily report · YYYY-MM-DD`. A retry of the latest correction for the same revision is deduped using its marker or receipt. If the platform timeline is unavailable when the job needs it to dedupe, that platform skips publishing and the job reports a failure. If the marker pushes copy over the platform limit, the correction links directly to the updated report.
+- A correction is a new post headed `Correction [revision] · <column marker>`. Its text is the same on every platform: if the heading pushes the column text past X's weighted limit, every platform gets the heading, the marker and `www.mosport.app`. A retry of the latest correction for the same revision is deduped using its marker or receipt. If the platform timeline is unavailable when the job needs it to dedupe, that platform skips publishing and the job reports a failure.
 - The job reads a newly published post by ID and records the platform, account ID and handle, post ID, permalink, platform timestamp, and landing URL. Threads and Instagram supply the actual permalink. If readback fails, the job reports `PUBLISHED_READBACK_PENDING` and preserves the acknowledged ID. Use that ID for follow-up. A rerun with the receipt retries readback before considering a new post. Workflow logs and the Actions cache hold the receipts. Cache recovery is best effort.
 - `SOCIAL_RECEIPTS_INVALID` stops publishing for the affected run and prevents the restored file from being saved again. To recover, the controller deletes the `mosport-social-receipts-v2-*` caches in GitHub Actions and reruns the social step. If the job restored a legacy `mosport-x-receipts-v1-*` cache, delete the corrupt legacy entry too. The rerun checks platform timelines for same-day posts.
 
