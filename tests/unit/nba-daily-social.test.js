@@ -1001,9 +1001,10 @@ test('alert key: the task\'s target Taipei date + column; two columns differ, a 
   assert.ok(job.includes('alert_key: ${{ steps.post.outputs.alert_key || steps.key.outputs.alert_key }}'));
   assert.ok(job.includes('echo "alert_key=$(node scripts/nba-daily-social.js --alert-key --column "$column" --date "$date")" >> "$GITHUB_OUTPUT"'));
   assert.match(job, /column: \$\{\{ steps\.column\.outputs\.column \}\}/);
-  const keyStep = job.slice(job.indexOf('- name: Resolve the alert key'), job.indexOf('- name: Dry run (no secrets, no network)'));
+  const keyStep = job.slice(job.indexOf('- name: Resolve the task time and the alert key'), job.indexOf('- name: Dry run (no secrets, no network)'));
   assert.ok(keyStep.includes(`created=$(gh api "repos/\${GITHUB_REPOSITORY}/actions/runs/\${GITHUB_RUN_ID}" --jq '.created_at' || true)`));
   assert.ok(keyStep.includes('key_args+=(--run-created-at "$created")'));
+  assert.ok(keyStep.includes('echo "task_time=$created" >> "$GITHUB_OUTPUT"'));
   assert.doesNotMatch(keyStep, /date \+%|TZ=|--now/);
   assert.doesNotMatch(keyStep, /secrets\./);
   assert.match(job, /permissions:\n      contents: read\n      actions: read/);
@@ -1139,4 +1140,78 @@ test('a confirmed post records the sha256 of the text read back, equal on Thread
   assert.deepEqual(c.version.sentSha256, { threads: want, instagram: want });
   assert.equal(c.x.sha256, want);
   assert.equal(c.version.identicalOnPlatforms, true);
+});
+
+/* ---------- DOT review 2026-12-02 (PR #123, 2961799): selection, posting and alert share the task's own time ---------- */
+test('same workflow run re-run on a later day, with files for both days: same file, same key (今日賽程 and 昨日賽果)', async t => {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'social-task-'));
+  t.after(() => { R.useSiteRoot(path.join(__dirname, '../../site')); fs.rmSync(site, { recursive: true, force: true }); });
+  fs.mkdirSync(path.join(site, 'data/social'), { recursive: true });
+  fs.mkdirSync(path.join(site, 'data/daily'), { recursive: true });
+  // Two days of files exist, exactly the DOT case: ET 12/1 (今日賽程 for Taipei 12/3) and ET 12/2 (for Taipei 12/4).
+  const socialDoc = (slateDay, taipeiDate, resultsDate) => JSON.stringify({ columns: {
+    schedule: { slateDay, taipeiDate }, results: { taipeiDate: resultsDate } } });
+  fs.writeFileSync(path.join(site, 'data/social/2026-12-01.json'), socialDoc('2026-12-02', '2026-12-03', '2026-12-02'));
+  fs.writeFileSync(path.join(site, 'data/social/2026-12-02.json'), socialDoc('2026-12-03', '2026-12-04', '2026-12-03'));
+  fs.writeFileSync(path.join(site, 'data/daily/index.json'), JSON.stringify({ schema: R.INDEX_SCHEMA, latest: '2026-12-02', days: ['2026-12-01', '2026-12-02'] }));
+  fs.writeFileSync(path.join(site, 'data/daily/2026-12-01.json'), JSON.stringify({ generatedAt: '2026-12-02T08:46:24.324Z' }));
+  fs.writeFileSync(path.join(site, 'data/daily/2026-12-02.json'), JSON.stringify({ generatedAt: '2026-12-03T08:40:00.000Z' }));
+  R.useSiteRoot(site);
+  const noSlate = () => { throw new Error('SLATE_LOOKUP_NOT_EXPECTED'); };
+  const pick = (column, taskTime) => S.scheduledTaskDay(column, taskTime, { siteRoot: site, slateFor: noSlate }).day;
+  const key = (column, day) => S.alertKey(column, { day, siteRoot: site });
+
+  const scheduleTask = '2026-12-02T22:31:07Z'; // the Taipei 12/3 06:30 今日賽程 run was created then
+  const resultsTask = '2026-12-02T09:30:41Z'; // the Taipei 12/2 17:30 昨日賽果 run
+  const realNow = Date.now, RealDate = Date;
+  t.after(() => { global.Date = RealDate; Date.now = realNow; });
+  // The clock moves from the original run to a rerun one day later and one week later.
+  for (const clock of ['2026-12-02T22:33:00Z', '2026-12-03T22:40:00Z', '2026-12-10T05:00:00Z']) {
+    global.Date = class extends RealDate {
+      constructor(...a) { super(...(a.length ? a : [clock])); }
+      static now() { return RealDate.parse(clock); }
+    };
+    const sDay = pick('schedule', scheduleTask);
+    assert.equal(sDay, '2026-12-01', clock);
+    assert.equal(key('schedule', sDay), 'mosport-daily-social-failure:2026-12-03:schedule', clock);
+    // The key resolved before selection (from the run time) is the same one: nothing is overwritten with another day.
+    assert.equal(S.alertKey('schedule', { runCreatedAt: scheduleTask, siteRoot: site }), key('schedule', sDay), clock);
+    const rDay = pick('results', resultsTask);
+    assert.equal(rDay, '2026-12-01', clock);
+    assert.equal(key('results', rDay), 'mosport-daily-social-failure:2026-12-02:results', clock);
+    assert.equal(S.alertKey('results', { runCreatedAt: resultsTask, siteRoot: site }), key('results', rDay), clock);
+  }
+  global.Date = RealDate;
+  // The next day's own scheduled runs are different tasks and select the next day's file.
+  assert.equal(pick('schedule', '2026-12-03T22:30:55Z'), '2026-12-02');
+  assert.equal(key('schedule', '2026-12-02'), 'mosport-daily-social-failure:2026-12-04:schedule');
+  assert.equal(pick('results', '2026-12-03T09:31:00Z'), '2026-12-02');
+  // No task time: an explicit error, nothing is selected from the clock.
+  for (const bad of [undefined, '', 'now', '2026-12-02']) assert.throws(() => S.scheduledTaskDay('schedule', bad, { siteRoot: site }), /TASK_TIME_UNKNOWN/);
+  assert.throws(() => S.scheduledTaskDay('all', scheduleTask), /BAD_COLUMN/);
+});
+
+test('a late rerun of 今日賽程 selects the original file and the publisher then refuses it once the games have started', async t => {
+  // File selection is fixed by the task; the first-tipoff check still uses the real time.
+  const fake = platformFake();
+  await assert.rejects(runAt({ column: 'schedule', now: '2026-11-30T22:40:00Z', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) }), err => {
+    assert.deepEqual(err.result.columns.schedule, { state: 'SKIPPED_STALE', reason: 'SCHEDULE_ALREADY_STARTED' });
+    return true;
+  });
+  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, 0);
+});
+
+test('workflow: a scheduled slot selects its file and its alert key from the run creation time, never from the clock', () => {
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const job = yaml.slice(yaml.indexOf('\n  social:\n'), yaml.indexOf('\n  social_alert:\n'));
+  const post = job.slice(job.indexOf('- name: Post or skip'), job.indexOf('- name: Check for validated social post receipts'));
+  assert.ok(post.includes('TASK_TIME: ${{ steps.key.outputs.task_time }}'));
+  assert.ok(post.includes('date=$(node scripts/nba-daily-social.js --scheduled-day --column "$column" --run-created-at "$TASK_TIME")'));
+  assert.ok(post.includes('TASK_TIME_UNKNOWN: the scheduled slot cannot name its task'));
+  // The old clock-based selectors are gone from the posting step, and no `new Date()` / `date` call picks a day.
+  assert.doesNotMatch(post, /scheduled-schedule-day|scheduled-social-day/);
+  assert.doesNotMatch(job, /new Date\(\)/);
+  assert.doesNotMatch(job, /date \+%|TZ=/);
+  // The key written after selection comes from the selected file's day, i.e. the same task.
+  assert.ok(post.includes('--alert-key --column "$column" --date "$date"'));
 });

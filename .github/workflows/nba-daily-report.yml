@@ -460,27 +460,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      # Alert key = the task's target Taipei date + column. Never this runner's clock: a manual run names its ET
-      # day; a scheduled slot is named by this workflow run's original creation time (unchanged when the same run
-      # is re-run on a later day). If neither is available the key stays empty and the alert says so explicitly.
-      # The posting step replaces this value once it knows which ET day file it posts from.
-      - name: Resolve the alert key
+      # The task's own time = this workflow run's original creation time (unchanged when the same run is re-run on
+      # a later day). File selection, posting and the alert key of a scheduled slot all use it; this runner's
+      # clock is never used for any of them. A manual run names its ET day instead.
+      # Alert key = the task's target Taipei date + column. If the task cannot be named the key stays empty and
+      # the alert says so explicitly. The posting step replaces the key once it knows which ET day file it posts.
+      - name: Resolve the task time and the alert key
         id: key
         env:
           GH_TOKEN: ${{ github.token }}
           COLUMN: ${{ steps.column.outputs.column }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
         run: |
+          created=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq '.created_at' || true)
+          if [[ "$created" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]; then
+            echo "task_time=$created" >> "$GITHUB_OUTPUT"
+          else
+            created=
+            echo "TASK_TIME_UNKNOWN: could not read this run's creation time; no clock fallback."
+          fi
           key_args=(--alert-key --column "$COLUMN")
           if [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
             key_args+=(--date "$DATE")
-          else
-            created=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq '.created_at' || true)
-            if ! [[ "$created" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]; then
-              echo "ALERT_TARGET_UNKNOWN: could not read this run's creation time; no clock fallback."
-              exit 0
-            fi
+          elif [ -n "$created" ]; then
             key_args+=(--run-created-at "$created")
+          else
+            echo "ALERT_TARGET_UNKNOWN"
+            exit 0
           fi
           key=$(node scripts/nba-daily-social.js "${key_args[@]}") || { echo "ALERT_TARGET_UNKNOWN"; exit 0; }
           echo "alert_key=$key" >> "$GITHUB_OUTPUT"
@@ -492,12 +498,14 @@ jobs:
         env:
           DATE: ${{ inputs.date }}
           IN_COLUMN: ${{ inputs.column }}
+          TASK_TIME: ${{ steps.key.outputs.task_time }}
         run: |
           column="${IN_COLUMN:-all}"
           case "$column" in all|results|schedule) ;; *) echo "Invalid column"; exit 1 ;; esac
           date="$DATE"
           if [ -z "$date" ]; then
-            date=$(node -e "const R=require('./scripts/nba-daily-report.js'); process.stdout.write(R.defaultFinalsDay(new Date().toISOString()))")
+            [ -n "$TASK_TIME" ] || { echo "TASK_TIME_UNKNOWN: give the ET date explicitly."; exit 1; }
+            date=$(TASK_TIME="$TASK_TIME" node -e "const R=require('./scripts/nba-daily-report.js'); process.stdout.write(R.defaultFinalsDay(new Date(process.env.TASK_TIME).toISOString()))")
           fi
           if ! [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "Invalid date (expected YYYY-MM-DD)"; exit 1; fi
           social="site/data/social/${date}.json"
@@ -549,6 +557,7 @@ jobs:
           CORRECTION: ${{ github.event_name == 'workflow_dispatch' && inputs.correction || false }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
           COLUMN: ${{ steps.column.outputs.column }}
+          TASK_TIME: ${{ steps.key.outputs.task_time }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set +e
@@ -556,24 +565,32 @@ jobs:
           # No pre-check for secrets here: a required platform without credentials is a missed post and the
           # script fails for it (so the alert opens). X stays manual: no X secret reaches this step.
           date="${DATE}"
-          if [ "$EVENT_NAME" = schedule ] && [ "$column" = schedule ]; then
-            # 「今日賽程」: the file that covers today's ET slate. Independent of last night's results; empty
-            # only when the official schedule has no game; a missing file with games on the schedule fails.
-            date=$(node scripts/daily-social-columns.js scheduled-schedule-day) || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
-            if [ -z "$date" ]; then
-              echo "skipped=true" >> "$GITHUB_OUTPUT"
-              echo "No game on the official schedule for today's ET slate."
-              exit 0
+          if [ "$EVENT_NAME" = schedule ]; then
+            # A scheduled slot selects its file from the task's own time (the run's original creation time), never
+            # from this runner's clock: a re-run of the same run on a later day selects the same file, posts the
+            # same task and alerts under the same key. Without that time the slot fails; it does not guess.
+            #  - 「今日賽程」: the file that covers the ET slate of the task time. Independent of last night's
+            #    results; empty only when the official schedule has no game; games but no file fails.
+            #  - 「昨日賽果」: the newest report published in the posting window of the task time.
+            if [ -z "$TASK_TIME" ]; then
+              echo "TASK_TIME_UNKNOWN: the scheduled slot cannot name its task; nothing is selected from the clock."
+              echo "failed=true" >> "$GITHUB_OUTPUT"
+              exit 1
             fi
-          elif [ "$EVENT_NAME" = schedule ]; then
-            date=$(node scripts/nba-daily-report.js scheduled-social-day) || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
+            date=$(node scripts/nba-daily-social.js --scheduled-day --column "$column" --run-created-at "$TASK_TIME") || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
             if [ -z "$date" ]; then
               echo "skipped=true" >> "$GITHUB_OUTPUT"
-              echo "No completed report on main for the current posting window."
+              echo "Nothing to post for this task (no game on the official schedule, or no completed report in its posting window)."
               exit 0
             fi
           elif [ -z "$date" ]; then
-            date=$(node -e "const R=require('./scripts/nba-daily-report.js'); process.stdout.write(R.defaultFinalsDay(new Date().toISOString()))")
+            # Manual run without a date: yesterday (ET) of this run's creation time, again not of the clock.
+            if [ -z "$TASK_TIME" ]; then
+              echo "TASK_TIME_UNKNOWN: give the ET date explicitly."
+              echo "failed=true" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
+            date=$(TASK_TIME="$TASK_TIME" node -e "const R=require('./scripts/nba-daily-report.js'); process.stdout.write(R.defaultFinalsDay(new Date(process.env.TASK_TIME).toISOString()))")
           fi
           if ! [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
             echo "Invalid date (expected YYYY-MM-DD)"

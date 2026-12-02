@@ -828,6 +828,22 @@ function alertKey(column, opts = {}) {
   return 'mosport-daily-social-failure:' + target + ':' + c;
 }
 
+/**
+ * Which ET day file a scheduled slot posts. The answer depends only on the task's own time: the workflow run's
+ * original creation time (`taskTime`), which is the same when that run is re-run on a later day. The current
+ * clock is not an input, so a late rerun selects the same file as the original run (and the publisher's
+ * first-tipoff check, which does use the real time, then refuses a 今日賽程 whose games have started).
+ * Returns { day } ('' = nothing to post for this task); throws TASK_TIME_UNKNOWN without a usable task time.
+ */
+function scheduledTaskDay(column, taskTime, opts = {}) {
+  if (column !== 'schedule' && column !== 'results') throw new Error('BAD_COLUMN');
+  if (typeof taskTime !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(taskTime) || !Number.isFinite(Date.parse(taskTime)))
+    throw new Error('TASK_TIME_UNKNOWN: a scheduled slot needs its workflow run creation time; the clock is never used');
+  const at = new Date(taskTime).toISOString();
+  if (column === 'schedule') return { day: Social.scheduledScheduleDay(at, opts).day, taskTime: at };
+  return { day: require('./nba-daily-report.js').scheduledSocialDay(at), taskTime: at };
+}
+
 async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({
     args: argv,
@@ -841,9 +857,14 @@ async function main(argv = process.argv.slice(2)) {
       'alert-key': { type: 'boolean' },
       now: { type: 'string' },
       'run-created-at': { type: 'string' },
+      'scheduled-day': { type: 'boolean' },
       column: { type: 'string', default: 'all' }
     }
   });
+  if (values['scheduled-day']) {
+    console.log(scheduledTaskDay(values.column, values['run-created-at']).day);
+    return;
+  }
   if (values['alert-key']) {
     console.log(alertKey(values.column, { day: values.date, runCreatedAt: values['run-created-at'] }));
     return;
@@ -862,7 +883,7 @@ async function main(argv = process.argv.slice(2)) {
 module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
   productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
-  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, inspectPlatform
+  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform
 };
 
 if (require.main === module) {

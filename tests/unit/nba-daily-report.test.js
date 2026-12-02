@@ -427,5 +427,5 @@ test('workflow: scheduled report runs always reach the generate step and ask for
   assert.ok(verify.includes('args+=(--pending-social "$d")'));
   const social = yaml.slice(yaml.indexOf('\n  social:\n'), yaml.indexOf('\n  social_alert:\n'));
   // The 今日賽程 slot selects its file from the official schedule, not from the daily report index.
-  assert.ok(social.includes('date=$(node scripts/daily-social-columns.js scheduled-schedule-day) || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }'));
+  assert.ok(social.includes('date=$(node scripts/nba-daily-social.js --scheduled-day --column "$column" --run-created-at "$TASK_TIME")'));
 });

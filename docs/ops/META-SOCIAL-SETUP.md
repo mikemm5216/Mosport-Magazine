@@ -156,6 +156,10 @@ Before any live post, the job uses the Threads publishing credentials to read `G
   file is named by the workflow run's original creation time (unchanged on a re-run of that run; the social job has
   `actions: read` for this). If even that is unavailable the alert entry says `ALERT_TARGET_UNKNOWN` and is keyed to
   the workflow run id.
+- **A scheduled slot is one task, whenever it runs.** Which file it posts, and its alert key, come from the workflow
+  run's original creation time, not from the clock. Re-running yesterday's 06:30 run today selects yesterday's file
+  again (never today's), and the publisher then refuses it with `SCHEDULE_ALREADY_STARTED` if the games have begun.
+  If the run's creation time cannot be read, the slot fails with `TASK_TIME_UNKNOWN` instead of guessing.
 - **`PUBLISHED_TEXT_MISMATCH` / `PUBLISHED_TEXT_UNCONFIRMED`**: the platform accepted the post, but the text read back
   is not this version (or no text came back). The post id and permalink are in the run output and the receipt. Look
   at the post; nothing is reposted automatically. If the platform's text is wrong, delete it there and rerun, or
