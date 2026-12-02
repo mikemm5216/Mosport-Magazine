@@ -36,7 +36,7 @@ Worked example, `2026-12-01.json`:
 
 So on Taipei 12/3 the 07:00 「今日賽程」 post comes from `2026-12-01.json`, and the 17:30 「昨日賽果」 post
 comes from `2026-12-02.json` (ET 12/2 finals). `publishTargetTaipei` is documentation; only the workflow
-slot decides when anything runs, and the publisher refuses 「今日賽程」 once its first game has started.
+slot decides when anything runs (the 「今日賽程」 cron is `30 22 * * *` UTC = 06:30 Taipei, a buffer before the 07:00 target), and the publisher refuses 「今日賽程」 once its first game has started.
 
 ## Document
 

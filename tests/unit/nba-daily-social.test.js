@@ -694,7 +694,7 @@ test('workflow: the social job passes no X secret, and the dry-run step gets no 
     const step = job.slice(job.indexOf('- name: ' + name));
     assert.match(step.slice(0, 200), /if: \$\{\{ !\(github\.event_name == 'workflow_dispatch' && inputs\.dry_run\) \}\}/, name);
   }
-  // 07:00 Asia/Taipei slot exists and is gated by MOSPORT_SOCIAL_ENABLED like the other social slots.
-  assert.match(yaml, /- cron: '0 23 \* \* \*'/);
-  assert.match(job, /github\.event\.schedule == '0 23 \* \* \*'\) && vars\.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars\.MOSPORT_SOCIAL_ENABLED == 'on'/);
+  // 06:30 Asia/Taipei slot (target 07:00) exists and is gated by MOSPORT_SOCIAL_ENABLED like the other social slots.
+  assert.match(yaml, /- cron: '30 22 \* \* \*'/);
+  assert.match(job, /github\.event\.schedule == '30 22 \* \* \*'\) && vars\.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars\.MOSPORT_SOCIAL_ENABLED == 'on'/);
 });

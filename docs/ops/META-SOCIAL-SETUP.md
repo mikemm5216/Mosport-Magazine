@@ -30,7 +30,7 @@ Optional repository variables `THREADS_TOKEN_EXPIRES_AT` and `IG_TOKEN_EXPIRES_A
 Two repository **variables** (Settings → Secrets and variables → Actions → Variables) control the schedules separately:
 
 - `MOSPORT_DAILY_REPORT_ENABLED=all` runs the 16:30 Taipei daily report (site page, JSON and card).
-- `MOSPORT_SOCIAL_ENABLED=on` additionally runs the scheduled social posts: 「昨日賽果」 at 17:30 / 17:52 Taipei and 「今日賽程」 at 07:00 Taipei. Every scheduled social slot needs **both** `MOSPORT_DAILY_REPORT_ENABLED=all` and `MOSPORT_SOCIAL_ENABLED=on`. Any other value, or no variable, skips scheduled posting while the daily report keeps running. A manual `workflow_dispatch` with `step=social` is not affected by this switch.
+- `MOSPORT_SOCIAL_ENABLED=on` additionally runs the scheduled social posts: 「昨日賽果」 at 17:30 / 17:52 Taipei and 「今日賽程」 in the 06:30 Taipei slot (cron `30 22 * * *` UTC; target on air by 07:00, the half hour is a buffer for GitHub schedule delay). Every scheduled social slot needs **both** `MOSPORT_DAILY_REPORT_ENABLED=all` and `MOSPORT_SOCIAL_ENABLED=on`. Any other value, or no variable, skips scheduled posting while the daily report keeps running. A manual `workflow_dispatch` with `step=social` is not affected by this switch.
 
 ## 1. Create a Meta app
 
@@ -102,7 +102,7 @@ Confirm `username` is `mosport.app`. A System User token has no 60-day refresh; 
 
 - The 16:30 Taipei job waits for `nba-daily-results.yml` to finish merging, then writes `site/data/daily/YYYY-MM-DD.json` and `site/data/daily/YYYY-MM-DD-ig.jpg`, plus the zh-TW social columns `site/data/social/YYYY-MM-DD.json`, `-schedule.jpg` and `-results.jpg` ([contract and date mapping](../contracts/DAILY_SOCIAL_V1.md)), opens one bot PR, and squash-merges it. Vercel then deploys `https://www.mosport.app/daily.html?date=YYYY-MM-DD` and `https://www.mosport.app/data/social/YYYY-MM-DD.json`.
 - Posts come only from `https://www.mosport.app/data/social/YYYY-MM-DD.json`. Each column has one `text`; Threads and the Instagram caption send it byte for byte; X is manual and its draft is the same text (see [X-SOCIAL-SETUP.md](X-SOCIAL-SETUP.md#manual-x-post-current-2026-12-02)). The daily JSON's English `copy` is never posted. A missing or invalid social file, a column missing while the source has its data, or a card that is not live with the recorded hash fails the run with `SOCIAL_COLUMN_MISSING`, `SOCIAL_COLUMN_INVALID` or `SOCIAL_IMAGE_*` (the social alert issue opens); there is no fallback. A column the source has no data for (no slate) is reported as `SKIPPED_NO_DATA`.
-- `--column results` (17:30 / 17:52 slots), `--column schedule` (07:00 slot) or `--column all` (manual default, `workflow_dispatch` input `column`). 「今日賽程」 is refused with `SCHEDULE_ALREADY_STARTED` once its first game has started.
+- `--column results` (17:30 / 17:52 slots), `--column schedule` (06:30 slot) or `--column all` (manual default, `workflow_dispatch` input `column`). 「今日賽程」 is refused with `SCHEDULE_ALREADY_STARTED` once its first game has started.
 - After the daily JSON for the chosen ET day is live with the checked-out hash, the social file names those exact bytes, and each card is live, per column:
   - Threads: `POST /{user-id}/threads` (`media_type=IMAGE`, `image_url` = the column card, `text`) then `POST /{user-id}/threads_publish`
   - Instagram: `POST /{user-id}/media` with the column card as public `image_url` (JPEG only; Instagram rejects PNG) and `caption` = the column text, then `POST /{user-id}/media_publish`
@@ -111,7 +111,7 @@ Confirm `username` is `mosport.app`. A System User token has no 60-day refresh; 
 
 ### Before turning on the column slots
 
-`MOSPORT_SOCIAL_ENABLED` is not `on` today, so the 07:00 and 17:30 / 17:52 slots post nothing. Before
+`MOSPORT_SOCIAL_ENABLED` is not `on` today, so the 06:30 and 17:30 / 17:52 slots post nothing. Before
 Michael sets it (repository variable, his decision; no agent changes it):
 
 1. The first bot daily PR after this change carries `site/data/social/<ET day>.json` and both cards; check
@@ -123,7 +123,7 @@ Michael sets it (repository variable, his decision; no agent changes it):
    the column JPEG URL is only observable on the first live post.
 4. Point the manual X routine at the social file ([X-SOCIAL-SETUP.md](X-SOCIAL-SETUP.md#manual-x-post-current-2026-12-02)).
 5. Note: 「今日賽程」 exists only when a daily report exists for the previous ET night (the report needs at
-   least one verified final). After a night without games there is no 07:00 post.
+   least one verified final). After a night without games there is no morning 「今日賽程」 post.
 
 ## 6. Dedupe, corrections, and receipts
 

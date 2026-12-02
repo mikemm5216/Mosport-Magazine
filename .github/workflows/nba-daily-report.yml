@@ -16,7 +16,7 @@ run-name: >-
 #         X (@Mosportapp) is manual: this job never posts to X and receives no X secret; the run output and
 #         dry run show the X draft (the same column text and its sha256). Skip cleanly when Meta secrets are absent.
 #         A manual dry run (dry_run=true) gets no secrets and no network: it reads the checked-out files only.
-#         「昨日賽果」 at 17:30 / 17:52 Taipei, 「今日賽程」 at 07:00 Taipei (target, before the first tipoff).
+#         「昨日賽果」 at 17:30 / 17:52 Taipei, 「今日賽程」 slot at 06:30 Taipei (22:30 UTC; target on air by 07:00, buffer for GitHub schedule delay).
 #         Scheduled posting runs only when MOSPORT_DAILY_REPORT_ENABLED is 'all' AND MOSPORT_SOCIAL_ENABLED is 'on';
 #         the daily report is controlled separately by MOSPORT_DAILY_REPORT_ENABLED.
 # This workflow never posts during a dry run and never writes repo secrets.
@@ -30,8 +30,8 @@ on:
     # 17:30 Asia/Taipei — social post + token expiry check (after Vercel production)
     - cron: '30 9 * * *'
     - cron: '52 9 * * *'
-    # 07:00 Asia/Taipei — 「今日賽程」 social column (gated like every social slot)
-    - cron: '0 23 * * *'
+    # 06:30 Asia/Taipei — 「今日賽程」 social column, target on air by 07:00 (gated like every social slot)
+    - cron: '30 22 * * *'
   workflow_dispatch:
     inputs:
       step:
@@ -408,7 +408,7 @@ jobs:
   social:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.step == 'social' ||
-      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *' || github.event.schedule == '0 23 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'
+      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *' || github.event.schedule == '30 22 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -489,9 +489,9 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set +e
-          # 07:00 Taipei slot → 「今日賽程」; 17:30 / 17:52 slots → 「昨日賽果」; manual → the chosen column.
+          # 06:30 Taipei slot → 「今日賽程」; 17:30 / 17:52 slots → 「昨日賽果」; manual → the chosen column.
           case "$EVENT_NAME:$SCHEDULE" in
-            'schedule:0 23 * * *') column=schedule ;;
+            'schedule:30 22 * * *') column=schedule ;;
             schedule:*) column=results ;;
             *) column="${IN_COLUMN:-all}" ;;
           esac

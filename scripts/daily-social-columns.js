@@ -35,7 +35,8 @@ const X_LIMIT = D.X_LIMIT, THREADS_LIMIT = D.THREADS_LIMIT, IG_LIMIT = D.IG_LIMI
 const COLUMNS = ['schedule', 'results'];
 const TITLES = { schedule: '今日賽程', results: '昨日賽果' };
 const TZ_LABEL = { schedule: '台北', results: '美東' };
-/** Target posting times (Asia/Taipei). Documentation only: the workflow slot decides when anything runs. */
+/** Target posting times (Asia/Taipei). Documentation only: the workflow slot decides when anything runs
+ * (the 「今日賽程」 cron fires at 06:30 Taipei to leave room for GitHub schedule delay before the 07:00 target). */
 const TARGET_TAIPEI = { schedule: '07:00', results: '17:30' };
 /** At most this many score lines in the 「昨日賽果」 text; the card carries every final. */
 const RESULT_LINES = 3;

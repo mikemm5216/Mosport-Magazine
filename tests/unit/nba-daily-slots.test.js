@@ -27,7 +27,7 @@ test('rolling slot history attributes arrivals to their own cron and reports uno
   const runs = [{ databaseId: 42, displayTitle: 'NBA schedule: 57 8 * * *', createdAt: '2026-11-30T09:10:00Z' }];
   const expected = expectedSlots('report', now);
   assert.deepEqual(expected.map(slot => slot.at), [
-    '2026-11-29T09:52:00Z', '2026-11-29T23:00:00Z', '2026-11-30T08:30:00Z', '2026-11-30T08:57:00Z', '2026-11-30T09:30:00Z'
+    '2026-11-29T09:52:00Z', '2026-11-29T22:30:00Z', '2026-11-30T08:30:00Z', '2026-11-30T08:57:00Z', '2026-11-30T09:30:00Z'
   ]);
   assert.deepEqual(observedSlots('report', now, runs).map(slot => slot.run), [undefined, undefined, undefined, 42, undefined]);
 });
@@ -64,7 +64,7 @@ test('deadlines check product evidence even if GitHub lists a successful slot', 
   assert.deepEqual(missedProducts('report', 'all', now, site), []);
 });
 
-test('every scheduled social slot, 07:00 「今日賽程」 included, stays behind both repository switches', () => {
+test('every scheduled social slot, 06:30 「今日賽程」 included, stays behind both repository switches', () => {
   const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
   const job = name => {
     const start = yaml.indexOf('\n  ' + name + ':\n');
@@ -77,15 +77,15 @@ test('every scheduled social slot, 07:00 「今日賽程」 included, stays behi
   assert.equal(rest.length, 0);
   assert.equal(manual, "github.event_name == 'workflow_dispatch' && inputs.step == 'social'");
   assert.equal(scheduled, " == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *' || " +
-    "github.event.schedule == '0 23 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'");
+    "github.event.schedule == '30 22 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'");
   // Every cron routed to social is in that gated condition; no other job posts.
   const crons = [...yaml.matchAll(/^\s+- cron: '([^']+)'/gm)].map(m => m[1]).filter(c => scheduledStep('report', c) === 'social');
-  assert.deepEqual(crons, ['30 9 * * *', '52 9 * * *', '0 23 * * *']);
+  assert.deepEqual(crons, ['30 9 * * *', '52 9 * * *', '30 22 * * *']);
   for (const c of crons) assert.ok(scheduled.includes("github.event.schedule == '" + c + "'"));
   assert.equal(yaml.match(/nba-daily-social\.js "\$\{args\[@\]\}"/g).length, 1);
   assert.ok(job('social').includes('node scripts/nba-daily-social.js "${args[@]}"'));
-  // The 07:00 slot posts only 「今日賽程」; the afternoon slots only 「昨日賽果」.
-  assert.match(job('social'), /'schedule:0 23 \* \* \*'\) column=schedule ;;\n\s+schedule:\*\) column=results ;;/);
+  // The 06:30 slot posts only 「今日賽程」; the afternoon slots only 「昨日賽果」.
+  assert.match(job('social'), /'schedule:30 22 \* \* \*'\) column=schedule ;;\n\s+schedule:\*\) column=results ;;/);
   assert.match(job('social'), /--column "\$column"/);
   // The token check and the report keep their own slots.
   assert.doesNotMatch(job('token_check'), /0 23/);
