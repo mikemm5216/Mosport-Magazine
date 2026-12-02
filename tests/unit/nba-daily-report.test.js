@@ -279,3 +279,53 @@ test('scheduled social uses the newest league day only within the current postin
   write(days[1], '2026-12-01T10:00:00Z');
   assert.equal(R.scheduledSocialDay('2026-12-01T09:52:00Z'), '');
 });
+
+test('bot PR paths: the daily files plus that day\'s social columns, nothing else', () => {
+  const ok = ['site/data/daily/index.json', 'site/data/daily/2026-12-01.json', 'site/data/daily/2026-12-01-ig.jpg',
+    'site/data/social/2026-12-01.json', 'site/data/social/2026-12-01-results.jpg', 'site/data/social/2026-12-01-schedule.jpg'];
+  for (const f of ok) assert.match(f, R.PUBLISH_PATH_RE);
+  for (const f of ['site/data/social/index.json', 'site/data/social/2026-12-01-focus.jpg', 'site/data/social/2026-12-01.png',
+    'site/data/social/README.md', 'site/data/results/0022600319.json', 'site/data/social/../daily/x.json'])
+    assert.doesNotMatch(f, R.PUBLISH_PATH_RE);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-publish-'));
+  try {
+    const file = path.join(dir, 'run.json');
+    fs.writeFileSync(file, JSON.stringify({ schema: 'mosport-media/daily-report-run@1', publishFiles: ok }));
+    assert.equal(R.checkPublish(file).code, 0);
+    fs.writeFileSync(file, JSON.stringify({ schema: 'mosport-media/daily-report-run@1', publishFiles: [...ok, 'site/data/social/x.txt'] }));
+    assert.throws(() => R.checkPublish(file), /PUBLISH_PATH_NOT_ALLOWED/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // The workflow patch allowlist names the same social paths.
+  const yaml = fs.readFileSync(path.join(root, '.github/workflows/nba-daily-report.yml'), 'utf8');
+  assert.ok(yaml.includes('site/data/social/[0-9]{4}-[0-9]{2}-[0-9]{2}(\\.json|-(results|schedule)\\.jpg)'));
+  assert.match(yaml, /DATA_PATHS: site\/data\/daily site\/data\/social\n/);
+  assert.match(R.prBody({ leagueDay: '2026-12-01', finals: 8, slateDay: '2026-12-02', slate: 11, reportSha256: 'a'.repeat(64), socialSha256: 'b'.repeat(64) }),
+    /Social columns \(site\/data\/social\/2026-12-01\.json\) sha256 `b{64}`/);
+});
+
+test('writeReport writes the social columns from the exact daily bytes it just wrote (renderer stubbed)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-social-'));
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = Social.writeSocial;
+  try {
+    const site = fixtureSite(tmp, [FINAL_GAME, ['0022699004', 'BOS', 'NYK', '2026-11-30T23:00:00Z']]);
+    const pin = fixtureGame(site, ...FINAL_GAME, 112, 108);
+    writePins(site, { [FINAL_GAME[0]]: pin });
+    R.useSiteRoot(site);
+    const built = await R.buildReport({ date: '2026-11-29', now: NOW });
+    let seen;
+    Social.writeSocial = async (report, bytes, opts) => { seen = { report, bytes, opts }; return { files: ['data/social/2026-11-29.json'] }; };
+    // The English card renderer reads the brand mark and fonts from the site root.
+    for (const dir of ['assets/brand', 'assets/fonts', 'css']) fs.cpSync(path.join(root, 'site', dir), path.join(site, dir), { recursive: true });
+    const written = await R.writeReport(built.report, {});
+    assert.ok(written.files.includes('data/social/2026-11-29.json'));
+    assert.deepEqual(seen.bytes, fs.readFileSync(path.join(site, 'data/daily/2026-11-29.json')));
+    assert.equal(seen.opts.siteRoot, site);
+    const skipped = await R.writeReport(built.report, { skipCard: true });
+    assert.ok(!skipped.files.some(f => f.startsWith('data/social/')));
+  } finally {
+    Social.writeSocial = real;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
+});

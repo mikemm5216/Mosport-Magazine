@@ -354,8 +354,18 @@ async function writeReport(report, opts) {
   const latest = days[days.length - 1];
   const next = { schema: INDEX_SCHEMA, latest, days };
   fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(next, null, 2) + '\n');
-  return { report, wrote: true, reason: 'WRITTEN', files: [reportRel(day), next.latest && cardMeta ? cardRel(day) : null, 'data/daily/index.json'].filter(Boolean) };
+  // Same bot PR: the zh-TW social columns (site/data/social/<day>.json + cards) from these exact bytes.
+  const social = opts.skipCard || opts.skipSocial ? [] : await writeSocialFor(report, body);
+  return { report, wrote: true, reason: 'WRITTEN', files: [reportRel(day), next.latest && cardMeta ? cardRel(day) : null, 'data/daily/index.json', ...social].filter(Boolean) };
 }
+
+/** site/data/social for one written daily JSON (scripts/daily-social-columns.js). Returns site-relative files. */
+async function writeSocialFor(report, dailyBytes) {
+  const Social = require('./daily-social-columns.js');
+  return (await Social.writeSocial(report, dailyBytes, { siteRoot })).files;
+}
+
+function socialRel(day) { return 'data/social/' + day + '.json'; }
 
 function alreadySame(report) {
   const p = path.join(siteRoot, reportRel(report.leagueDay));
@@ -431,6 +441,24 @@ async function main(argv = process.argv.slice(2)) {
     return { code: 0, publish: false, summary, report: built.report };
   }
   if (alreadySame(built.report) && fs.existsSync(path.join(siteRoot, cardRel(built.report.leagueDay)))) {
+    const day = built.report.leagueDay;
+    if (!values['skip-card'] && !fs.existsSync(path.join(siteRoot, socialRel(day)))) {
+      // The published daily JSON is unchanged; add only its missing social columns from the committed bytes.
+      const bytes = fs.readFileSync(path.join(siteRoot, reportRel(day)));
+      const files = await writeSocialFor(JSON.parse(bytes.toString('utf8')), bytes);
+      if (files.length) {
+        summary.wrote = true;
+        summary.publish = true;
+        summary.reason = 'SOCIAL_ADDED';
+        summary.files = files;
+        summary.publishFiles = files.map(f => 'site/' + f);
+        summary.reportSha256 = sha256(bytes);
+        summary.socialSha256 = sha256(fs.readFileSync(path.join(siteRoot, socialRel(day))));
+        console.log(JSON.stringify(summary, null, 2));
+        writeOut();
+        return { code: 0, publish: true, summary, report: built.report };
+      }
+    }
     summary.reason = 'UNCHANGED';
     console.log(JSON.stringify(summary, null, 2));
     writeOut();
@@ -444,10 +472,15 @@ async function main(argv = process.argv.slice(2)) {
   summary.publishFiles = written.files.map(f => 'site/' + f);
   summary.reportSha256 = sha256(fs.readFileSync(path.join(siteRoot, reportRel(written.report.leagueDay))));
   if (written.report.card) summary.cardSha256 = written.report.card.sha256;
+  if (fs.existsSync(path.join(siteRoot, socialRel(written.report.leagueDay))))
+    summary.socialSha256 = sha256(fs.readFileSync(path.join(siteRoot, socialRel(written.report.leagueDay))));
   console.log(JSON.stringify(summary, null, 2));
   writeOut();
   return { code: 0, publish: true, summary, report: written.report };
 }
+
+/** Every path a daily-report bot PR may touch (the workflow's patch allowlist mirrors it). */
+const PUBLISH_PATH_RE = /^site\/data\/(daily\/index\.json|daily\/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg)|social\/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-(results|schedule)\.jpg))$/;
 
 function checkPublish(reportPath, base) {
   // Used by the publish job: the staged tree must contain exactly the report's daily files.
@@ -456,7 +489,7 @@ function checkPublish(reportPath, base) {
     throw new Blocked('PUBLISH_REPORT_INVALID');
   const allowed = new Set(run.publishFiles);
   // validated by the workflow path allowlist too
-  if (![...allowed].every(f => /^site\/data\/daily\/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg)$/.test(f) || f === 'site/data/daily/index.json'))
+  if (![...allowed].every(f => PUBLISH_PATH_RE.test(f)))
     throw new Blocked('PUBLISH_PATH_NOT_ALLOWED');
   console.log('PUBLISH_CHECK_OK base=' + (base || '') + ' files=' + run.publishFiles.length);
   return { code: 0 };
@@ -475,6 +508,7 @@ function prBody(summary) {
     '- Tonight slate (ET ' + summary.slateDay + '): ' + summary.slate,
     summary.reportSha256 ? '- Report sha256 `' + summary.reportSha256 + '`' : '',
     summary.cardSha256 ? '- Card sha256 `' + summary.cardSha256 + '`' : '',
+    summary.socialSha256 ? '- Social columns (site/data/social/' + summary.leagueDay + '.json) sha256 `' + summary.socialSha256 + '`' : '',
     '',
     'Facts only. No analysis, quotes or World probabilities. Social posts go out only after this page is live on www.mosport.app, from the scheduled social job, and never from this PR.',
     '',
@@ -487,7 +521,8 @@ module.exports = {
   useSiteRoot, buildReport, writeReport, alreadySame, qualifyingFinals, tonightSlate,
   buildCopy, defaultFinalsDay, addEtDays, etDate, pageUrl, SCHEMA, INDEX_SCHEMA,
   emptyIndex, main, Blocked, RECEIPT_PREFIX, officialUrl, cardRel, reportRel, sha256,
-  prTitle, prBody, checkPublish, loadTeams, selectScheduledDay, scheduledSocialDay, resultsDeadline
+  prTitle, prBody, checkPublish, loadTeams, selectScheduledDay, scheduledSocialDay, resultsDeadline,
+  socialRel, PUBLISH_PATH_RE
 };
 
 if (require.main === module) {

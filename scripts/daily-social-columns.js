@@ -1,0 +1,370 @@
+/* Daily social columns 「今日賽程」 and 「昨日賽果」 (Founder 2026-12-02, Magazine #35 comment 7333067200;
+ * "X還是手動但是內容要跟其他兩個一樣"). Contract: docs/contracts/DAILY_SOCIAL_V1.md.
+ *
+ * One verified `mosport-media/daily-report@1` JSON → one public file
+ *   site/data/social/<leagueDay>.json   (schema mosport-media/daily-social@1)
+ * plus one Design D card per column (site/data/social/<leagueDay>-results.jpg / -schedule.jpg).
+ *
+ * Each column has ONE shared `text`: Threads, the Instagram caption and the manual X draft use it
+ * byte for byte. No per-platform truncation, fallback wording or extra hashtags. If the text would
+ * pass X's 280 weighted limit the build fails with X_TOO_LONG instead of switching wording.
+ *
+ * Facts only: team names, final scores, tipoffs, counts, the link. Reuses daily-social-d.js (Design D
+ * zh-TW wording, FORBIDDEN_TERMS, cards) and x-text.js (weightedLength). No analysis, no picks, no
+ * focus games (those come only from MOSPORT-A, NBA #200/#201; not wired here). Missing data removes
+ * the whole column: no finals → no 「昨日賽果」, no slate → no 「今日賽程」, neither → no file.
+ * Never posts, never reads social secrets, never deploys.
+ *
+ *   node scripts/daily-social-columns.js --input site/data/daily/2026-12-01.json --out <dir>   (preview, outside site/)
+ *   node scripts/daily-social-columns.js --input site/data/daily/2026-12-01.json --write        (site/data/social)
+ */
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { parseArgs } = require('node:util');
+const D = require('./daily-social-d.js');
+const Report = require('./nba-daily-report.js');
+const { weightedLength } = require('./x-text.js');
+
+const SCHEMA = 'mosport-media/daily-social@1';
+const SITE = 'https://www.mosport.app';
+const LINK = 'www.mosport.app';
+const HASHTAGS = '#NBA #MOSPORT';
+const X_LIMIT = D.X_LIMIT, THREADS_LIMIT = D.THREADS_LIMIT, IG_LIMIT = D.IG_LIMIT;
+const COLUMNS = ['schedule', 'results'];
+const TITLES = { schedule: '今日賽程', results: '昨日賽果' };
+const TZ_LABEL = { schedule: '台北', results: '美東' };
+/** Target posting times (Asia/Taipei). Documentation only: the workflow slot decides when anything runs. */
+const TARGET_TAIPEI = { schedule: '07:00', results: '17:30' };
+/** At most this many score lines in the 「昨日賽果」 text; the card carries every final. */
+const RESULT_LINES = 3;
+/** Column cards with more rows than this use the compact two-column layout. */
+const DENSE_FROM = 8;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+const MARKER_RE = /MOSPORT (今日賽程|昨日賽果) · (台北|美東) (\d{4}-\d{2}-\d{2})/;
+const sha256 = b => crypto.createHash('sha256').update(b).digest('hex');
+const { Blocked } = D;
+
+function socialRel(day) { return 'data/social/' + day + '.json'; }
+function imageRel(day, column) { return 'data/social/' + day + '-' + column + '.jpg'; }
+function publicUrl(rel) { return SITE + '/' + rel; }
+
+/** 「MOSPORT 今日賽程 · 台北 2026-12-03」 / 「MOSPORT 昨日賽果 · 美東 2026-12-01」. */
+function columnMarker(column, day) {
+  if (!TITLES[column] || !DAY_RE.test(day || '')) throw new Blocked('BAD_MARKER', column + ' ' + day);
+  return 'MOSPORT ' + TITLES[column] + ' · ' + TZ_LABEL[column] + ' ' + day;
+}
+/** Parse a post's first column marker → { column, day, marker } or null. */
+function parseMarker(text) {
+  const m = MARKER_RE.exec(text || '');
+  if (!m) return null;
+  const column = m[1] === TITLES.schedule ? 'schedule' : 'results';
+  return { column, day: m[3], marker: m[0] };
+}
+
+/** X counts a bare www.* domain as a 23-weight link once it auto-links; budget for that as well. */
+function xAutolinkLength(text) {
+  return weightedLength(String(text).replace(/(^|\s)(www\.[^\s]+)/g, (_, pre, host) => pre + 'https://' + host));
+}
+
+/* ---------- shared text ---------- */
+function resultsText(facts) {
+  const shown = facts.finals.slice(0, RESULT_LINES);
+  const rest = facts.finals.length - shown.length;
+  return [
+    columnMarker('results', facts.leagueDay),
+    '美東 ' + D.md(facts.leagueDay) + ' 共 ' + facts.finals.length + ' 場終場（' + D.SOURCE_ZH + '）',
+    ...shown.map(D.scoreLine),
+    ...(rest > 0 ? ['其餘 ' + rest + ' 場比分見圖'] : []),
+    LINK,
+    HASHTAGS
+  ].join('\n');
+}
+function scheduleText(facts) {
+  return [
+    columnMarker('schedule', D.firstTip(facts).day),
+    D.slateOneLine(facts, false),
+    '完整賽程見圖（台灣時間，左客右主）',
+    LINK,
+    HASHTAGS
+  ].join('\n');
+}
+
+/** Every limit is checked on the one shared text. Any failure blocks the build; nothing is rewritten. */
+function measure(column, text) {
+  const counts = {
+    x_weighted_length: weightedLength(text),
+    x_weighted_length_autolink: xAutolinkLength(text),
+    threads_length: text.length,
+    threads_code_points: [...text].length,
+    ig_length: text.length
+  };
+  if (counts.x_weighted_length > X_LIMIT || counts.x_weighted_length_autolink > X_LIMIT)
+    throw new Blocked('X_TOO_LONG', column + ' ' + counts.x_weighted_length + '/' + counts.x_weighted_length_autolink);
+  if (counts.threads_length > THREADS_LIMIT || counts.threads_code_points > THREADS_LIMIT) throw new Blocked('THREADS_TOO_LONG', column);
+  if (counts.ig_length > IG_LIMIT) throw new Blocked('IG_TOO_LONG', column);
+  const hits = D.forbiddenHits(text);
+  if (hits.length) throw new Blocked('FORBIDDEN_WORDING', column + ' ' + hits.join(','));
+  if (!text.includes(LINK)) throw new Blocked('LINK_MISSING', column);
+  return counts;
+}
+
+/** Validated facts (finals may be empty here; the column is then dropped). */
+function columnFacts(report) {
+  return D.factsFrom(report, { allowNoFinals: true });
+}
+
+/**
+ * Pure text plan for the columns that have data, keyed by column. Each entry: column, title, marker,
+ * taipeiDate, publishTargetTaipei, text, counts, games and card (for the renderer).
+ */
+function planColumns(report) {
+  const facts = columnFacts(report);
+  const out = {};
+  if (facts.slate.length) {
+    const first = D.firstTip(facts);
+    const text = scheduleText(facts);
+    out.schedule = {
+      column: 'schedule', title: TITLES.schedule, marker: columnMarker('schedule', first.day),
+      leagueDay: facts.leagueDay, slateDay: facts.slateDay, taipeiDate: first.day,
+      firstTipoff: facts.slate.reduce((a, b) => (Date.parse(b.tipoff) < Date.parse(a.tipoff) ? b : a)).tipoff,
+      publishTargetTaipei: first.day + 'T' + TARGET_TAIPEI.schedule + ':00+08:00',
+      text, counts: measure('schedule', text), games: facts.slate.map(g => g.nbaGameId),
+      card: { kind: 'slate', items: facts.slate }
+    };
+  }
+  if (facts.finals.length) {
+    // Posted after the daily report, i.e. on the Taipei calendar day after the ET league day.
+    const taipeiDate = Report.addEtDays(facts.leagueDay, 1);
+    const text = resultsText(facts);
+    out.results = {
+      column: 'results', title: TITLES.results, marker: columnMarker('results', facts.leagueDay),
+      leagueDay: facts.leagueDay, taipeiDate,
+      publishTargetTaipei: taipeiDate + 'T' + TARGET_TAIPEI.results + ':00+08:00',
+      text, counts: measure('results', text), games: facts.finals.map(g => g.nbaGameId),
+      card: { kind: 'results', items: facts.finals }
+    };
+  }
+  return { facts, columns: out };
+}
+
+/** The canonical per-column fingerprint the publisher hashes (text + the facts it states). */
+function columnFacts4Hash(column, report) {
+  if (column === 'results') return (report.finals || []).map(({ nbaGameId, away, home, awayScore, homeScore }) => [nbaGameId, away, home, awayScore, homeScore]);
+  return (report.slate || []).map(({ nbaGameId, away, home, tipoff }) => [nbaGameId, away, home, tipoff]);
+}
+
+/**
+ * Assemble the public document. `images[column]` = { bytes, width, height } (JPEG) from the renderer.
+ * `dailyBytes` are the exact bytes of site/data/daily/<day>.json.
+ */
+function buildDocument(report, dailyBytes, images, generatedAt) {
+  const { columns } = planColumns(report);
+  if (!Object.keys(columns).length) throw new Blocked('NO_COLUMNS', report && report.leagueDay);
+  const day = report.leagueDay;
+  const source = { path: Report.reportRel(day), sha256: sha256(dailyBytes) };
+  const doc = {
+    schema: SCHEMA,
+    day,
+    dateBasis: 'day = ET league day of the source daily report (leagueDay); each column states its own taipeiDate',
+    generatedAt,
+    source: { ...source, url: publicUrl(source.path) },
+    posting: 'Threads, Instagram and the manual X draft use each column text byte for byte',
+    columns: {}
+  };
+  for (const column of COLUMNS) {
+    const c = columns[column];
+    if (!c) continue;
+    const img = images && images[column];
+    if (!img || !Buffer.isBuffer(img.bytes)) throw new Blocked('IMAGE_MISSING', column);
+    const rel = imageRel(day, column);
+    const entry = {
+      column, title: c.title, marker: c.marker, leagueDay: c.leagueDay,
+      ...(c.slateDay ? { slateDay: c.slateDay, firstTipoff: c.firstTipoff } : {}),
+      taipeiDate: c.taipeiDate, publishTargetTaipei: c.publishTargetTaipei,
+      text: c.text, link: LINK,
+      ...c.counts,
+      games: c.games,
+      image: { url: publicUrl(rel), file: rel, sha256: sha256(img.bytes), width: img.width, height: img.height, format: 'jpeg' },
+      generatedAt,
+      source
+    };
+    doc.columns[column] = entry;
+  }
+  const errors = validateDocument(doc);
+  if (errors.length) throw new Blocked('SOCIAL_INVALID', errors.join('; '));
+  return doc;
+}
+
+/* ---------- contract validation (pure) ---------- */
+const isInt = v => Number.isInteger(v) && v >= 0;
+const isIso = v => typeof v === 'string' && Number.isFinite(Date.parse(v));
+
+/** Returns a list of error codes; [] means the document satisfies mosport-media/daily-social@1. */
+function validateDocument(doc, opts = {}) {
+  const e = [];
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return ['NOT_OBJECT'];
+  if (doc.schema !== SCHEMA) e.push('SCHEMA');
+  if (!DAY_RE.test(doc.day || '')) e.push('DAY');
+  if (!isIso(doc.generatedAt)) e.push('GENERATED_AT');
+  const src = doc.source || {};
+  if (src.path !== Report.reportRel(doc.day) || !HEX64.test(src.sha256 || '') || src.url !== publicUrl(src.path)) e.push('SOURCE');
+  if (opts.sourceSha256 && src.sha256 !== opts.sourceSha256) e.push('SOURCE_SHA_MISMATCH');
+  const cols = doc.columns;
+  if (!cols || typeof cols !== 'object' || Array.isArray(cols)) return e.concat('COLUMNS');
+  const keys = Object.keys(cols);
+  if (!keys.length) e.push('NO_COLUMNS');
+  for (const k of keys) {
+    const c = cols[k];
+    const p = 'COLUMN_' + String(k).toUpperCase() + '_';
+    if (!COLUMNS.includes(k) || !c || c.column !== k) { e.push(p + 'UNKNOWN'); continue; }
+    if (c.title !== TITLES[k]) e.push(p + 'TITLE');
+    if (!DAY_RE.test(c.taipeiDate || '')) e.push(p + 'TAIPEI_DATE');
+    const markerDay = k === 'results' ? doc.day : c.taipeiDate;
+    if (!DAY_RE.test(markerDay || '') || c.marker !== columnMarker(k, markerDay)) e.push(p + 'MARKER');
+    if (c.leagueDay !== doc.day) e.push(p + 'LEAGUE_DAY');
+    if (typeof c.publishTargetTaipei !== 'string' || !c.publishTargetTaipei.startsWith(c.taipeiDate + 'T') || !isIso(c.publishTargetTaipei)) e.push(p + 'TARGET');
+    if (typeof c.text !== 'string' || !c.text) { e.push(p + 'TEXT'); continue; }
+    if (!c.text.startsWith(c.marker + '\n')) e.push(p + 'TEXT_MARKER');
+    if (c.link !== LINK || !c.text.includes(LINK)) e.push(p + 'LINK');
+    if (c.x_weighted_length !== weightedLength(c.text)) e.push(p + 'X_LENGTH_MISMATCH');
+    if (c.x_weighted_length_autolink !== xAutolinkLength(c.text)) e.push(p + 'X_AUTOLINK_MISMATCH');
+    if (!(c.x_weighted_length <= X_LIMIT) || !(c.x_weighted_length_autolink <= X_LIMIT)) e.push(p + 'X_TOO_LONG');
+    if (c.threads_length !== c.text.length || c.threads_code_points !== [...c.text].length || c.threads_length > THREADS_LIMIT || c.threads_code_points > THREADS_LIMIT) e.push(p + 'THREADS_LENGTH');
+    if (c.ig_length !== c.text.length || c.ig_length > IG_LIMIT) e.push(p + 'IG_LENGTH');
+    if (D.forbiddenHits(c.text).length) e.push(p + 'FORBIDDEN_WORDING');
+    if (!Array.isArray(c.games) || !c.games.length || !c.games.every(id => /^\d{10}$/.test(id))) e.push(p + 'GAMES');
+    if (k === 'schedule' && (!DAY_RE.test(c.slateDay || '') || !isIso(c.firstTipoff))) e.push(p + 'SLATE');
+    const img = c.image || {};
+    if (img.file !== imageRel(doc.day, k) || img.url !== publicUrl(img.file) || !HEX64.test(img.sha256 || '') ||
+        img.format !== 'jpeg' || !isInt(img.width) || !isInt(img.height) || !img.width || !img.height) e.push(p + 'IMAGE');
+    if (!isIso(c.generatedAt)) e.push(p + 'GENERATED_AT');
+    if (!c.source || c.source.path !== src.path || c.source.sha256 !== src.sha256) e.push(p + 'SOURCE');
+  }
+  return e;
+}
+
+/**
+ * Full check against the exact source daily bytes: the contract, the source hash, and that every
+ * column's text, marker and game list are what this generator produces from that source (no hand
+ * edits). Used by the public build. Returns errors.
+ */
+function checkAgainstSource(doc, dailyBytes) {
+  const e = validateDocument(doc, { sourceSha256: sha256(dailyBytes) });
+  if (e.length) return e;
+  let plan;
+  try { plan = planColumns(JSON.parse(dailyBytes.toString('utf8'))).columns; } catch (err) { return ['SOURCE_UNUSABLE:' + (err.code || err.message)]; }
+  for (const k of COLUMNS) {
+    const have = doc.columns[k], want = plan[k];
+    if (!have && !want) continue;
+    if (!have || !want) { e.push('COLUMN_' + k.toUpperCase() + (have ? '_NOT_SUPPORTED_BY_SOURCE' : '_MISSING')); continue; }
+    if (have.text !== want.text || have.marker !== want.marker || have.taipeiDate !== want.taipeiDate ||
+        JSON.stringify(have.games) !== JSON.stringify(want.games)) e.push('COLUMN_' + k.toUpperCase() + '_TEXT_MISMATCH');
+  }
+  return e;
+}
+
+/* ---------- rendering (Playwright, offline) ---------- */
+async function renderImages(plan, opts = {}) {
+  const R = require('./render-daily-social-d.js');
+  const { jpegSize } = require('./render-daily-card.js');
+  const siteRootSrc = path.resolve(__dirname, '..', 'site');
+  D.assertCharacters(siteRootSrc, Object.keys(D.CAST));
+  // Production assets: the public editorial team-identification registry, same as the website.
+  const siteRoot = R.prepareEditorialSite(siteRootSrc);
+  const tmpDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mo-social-columns-'));
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch();
+  const out = {};
+  try {
+    for (const column of COLUMNS) {
+      const c = plan.columns[column];
+      if (!c) continue;
+      // More than 8 rows: the compact two-column layout (single-image column cards only).
+      const dense = c.card.items.length > DENSE_FROM;
+      const html = D.cardHtml(plan.facts, { ...c.card, marker: c.marker, page: 1, pages: 1, dense, logoMode: 'production', siteRoot });
+      const r = await R.renderPage(browser, html, path.join(tmpDir, column + '.html'), true);
+      const [w, h] = jpegSize(r.jpg);
+      if (w !== D.W || h !== D.H) throw new Blocked('JPEG_SIZE', column + ' ' + w + 'x' + h);
+      out[column] = { bytes: r.jpg, png: r.png, width: w, height: h, layoutScale: Number(r.scale.toFixed(3)),
+        teamLogos: r.teamLogos.map(t => t.slot.replace('team-logo:', '') + ':' + t.state) };
+    }
+  } finally {
+    await browser.close();
+    fs.rmSync(siteRoot, { recursive: true, force: true });
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+  return out;
+}
+
+/**
+ * Build and write the social files for one daily JSON. `siteRoot` (default site/) receives
+ * data/social/<day>.json and the JPEGs. Returns { doc, files, images } (files are site-relative).
+ * A report without finals and slate writes nothing.
+ */
+async function writeSocial(report, dailyBytes, opts = {}) {
+  const siteRoot = path.resolve(opts.siteRoot || path.join(__dirname, '..', 'site'));
+  const plan = planColumns(report);
+  if (!Object.keys(plan.columns).length) return { doc: null, files: [], images: {} };
+  const images = opts.images || await renderImages(plan, opts);
+  const doc = buildDocument(report, dailyBytes, images, opts.generatedAt || new Date().toISOString());
+  const dir = path.join(siteRoot, 'data/social');
+  fs.mkdirSync(dir, { recursive: true });
+  // Remove this day's earlier column images so the folder matches the document.
+  for (const column of COLUMNS) {
+    const p = path.join(siteRoot, imageRel(report.leagueDay, column));
+    if (!doc.columns[column] && fs.existsSync(p)) fs.unlinkSync(p);
+  }
+  const files = [];
+  for (const column of COLUMNS) {
+    if (!doc.columns[column]) continue;
+    fs.writeFileSync(path.join(siteRoot, doc.columns[column].image.file), images[column].bytes);
+    files.push(doc.columns[column].image.file);
+  }
+  fs.writeFileSync(path.join(siteRoot, socialRel(report.leagueDay)), JSON.stringify(doc, null, 2) + '\n');
+  files.unshift(socialRel(report.leagueDay));
+  return { doc, files, images };
+}
+
+async function main(argv = process.argv.slice(2)) {
+  const { values } = parseArgs({ args: argv, options: {
+    input: { type: 'string' }, out: { type: 'string' }, write: { type: 'boolean', default: false }
+  } });
+  if (!values.input || (!values.out === !values.write)) throw Error('USAGE: --input <daily.json> (--out <dir> | --write)');
+  const bytes = fs.readFileSync(path.resolve(values.input));
+  const report = JSON.parse(bytes.toString('utf8'));
+  let siteRoot;
+  if (values.write) siteRoot = path.join(__dirname, '..', 'site');
+  else {
+    siteRoot = path.resolve(values.out);
+    const site = path.resolve(__dirname, '..', 'site');
+    if (siteRoot === site || siteRoot.startsWith(site + path.sep)) throw Error('PREVIEW_MUST_BE_OUTSIDE_SITE');
+  }
+  const r = await writeSocial(report, bytes, { siteRoot });
+  if (!values.write) {
+    for (const column of COLUMNS) if (r.images[column]) {
+      fs.writeFileSync(path.join(siteRoot, 'data/social', report.leagueDay + '-' + column + '.png'), r.images[column].png);
+    }
+  }
+  const summary = { day: report.leagueDay, files: r.files, columns: {} };
+  for (const [k, c] of Object.entries(r.doc ? r.doc.columns : {})) {
+    summary.columns[k] = { marker: c.marker, taipeiDate: c.taipeiDate, x: c.x_weighted_length, xAutolink: c.x_weighted_length_autolink,
+      threads: c.threads_length, ig: c.ig_length, image: c.image.file + ' ' + c.image.width + 'x' + c.image.height,
+      layoutScale: r.images[k].layoutScale };
+  }
+  console.log(JSON.stringify(summary, null, 2));
+  return summary;
+}
+
+if (require.main === module) {
+  main().catch(e => { console.error('SOCIAL_COLUMNS_BLOCKED: ' + (e && e.message)); process.exitCode = 1; });
+}
+
+module.exports = {
+  SCHEMA, COLUMNS, TITLES, TARGET_TAIPEI, LINK, HASHTAGS, RESULT_LINES, DENSE_FROM, MARKER_RE,
+  socialRel, imageRel, publicUrl, columnMarker, parseMarker, xAutolinkLength,
+  resultsText, scheduleText, measure, planColumns, columnFacts4Hash, buildDocument,
+  validateDocument, checkAgainstSource, renderImages, writeSocial, main, sha256
+};

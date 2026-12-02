@@ -1,6 +1,11 @@
-/* Post the daily report to Threads, Instagram (Meta) and X.
+/* Post the daily social columns 「今日賽程」 / 「昨日賽果」 to Threads, Instagram (Meta) and X.
+ * Source: the public https://www.mosport.app/data/social/<leagueDay>.json (mosport-media/daily-social@1,
+ * docs/contracts/DAILY_SOCIAL_V1.md). Every platform sends that column's `text` byte for byte, with the
+ * column card (`image.url`) on Threads and Instagram. The daily JSON's English `copy` is never posted:
+ * a missing or invalid social file skips with SOCIAL_COLUMN_MISSING / SOCIAL_COLUMN_INVALID (a failure
+ * the workflow alert sees), never a fallback.
  * Never prints access tokens. Skips cleanly when secrets are absent.
- * Dedupe and corrections use the ET league day.
+ * Dedupe and corrections are per column, keyed by the column marker and the ET league day file.
  * Publishing failures are isolated after the account checks pass.
  */
 'use strict';
@@ -10,13 +15,18 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { authorizationHeader } = require('./x-oauth1.js');
 const { weightedLength, fitsX } = require('./x-text.js');
+const Social = require('./daily-social-columns.js');
 
 const THREADS_BASE = 'https://graph.threads.net/v1.0';
 // Instagram API with Facebook Login (Unified login): the Mosport Daily app issues a
 // non-expiring System User token (EAA…), which is served by graph.facebook.com, not
 // graph.instagram.com. IG_USER_ID is the Instagram professional account ID (1784…).
 const IG_BASE = 'https://graph.facebook.com/v27.0';
+/* Legacy English daily marker (posts made before the social columns). Kept for reading old timelines. */
 const MARKER_RE = /MOSPORT daily report · (\d{4}-\d{2}-\d{2})/;
+const SITE = 'https://www.mosport.app';
+const LANDING_URL = SITE + '/';
+const COLUMN_CHOICES = { all: ['schedule', 'results'], schedule: ['schedule'], results: ['results'] };
 const THREADS_QUOTA = 250;
 const IG_QUOTA = 50;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -158,11 +168,10 @@ async function waitContainer(fetchImpl, base, id, token, field) {
   return { status: 'UNKNOWN' };
 }
 
-async function publishThreads(fetchImpl, creds, text) {
+async function publishThreads(fetchImpl, creds, text, imageUrl) {
   await checkThreadsQuota(fetchImpl, creds);
-  const container = await api(fetchImpl, 'POST', THREADS_BASE + '/' + creds.userId + '/threads', creds.token, {
-    media_type: 'TEXT', text
-  });
+  const container = await api(fetchImpl, 'POST', THREADS_BASE + '/' + creds.userId + '/threads', creds.token,
+    imageUrl ? { media_type: 'IMAGE', image_url: imageUrl, text } : { media_type: 'TEXT', text });
   if (!container || !container.id) throw new Error('THREADS_CONTAINER_MISSING');
   await waitContainer(fetchImpl, THREADS_BASE, container.id, creds.token, 'status');
   const pub = await api(fetchImpl, 'POST', THREADS_BASE + '/' + creds.userId + '/threads_publish', creds.token, {
@@ -338,25 +347,25 @@ async function readback(fetchImpl, platform, creds, id) {
   return fields;
 }
 
-function correctionText(text, day, tag, platform, landingUrl) {
-  const marker = 'MOSPORT daily report · ' + day;
+/** One correction text for every platform (X's limit is the strictest), so the platforms stay identical. */
+function correctionText(text, marker, tag, link) {
   if (!text.startsWith(marker)) throw new Error('COPY_MARKER_MISSING');
   const corrected = tag + text;
-  const fits = platform === 'x' ? fitsX : value => value.length <= (platform === 'threads' ? 500 : 2200);
-  return fits(corrected) ? corrected : tag + marker + '\n' + landingUrl;
+  const fits = value => fitsX(value) && Social.xAutolinkLength(value) <= 280;
+  return fits(corrected) ? corrected : tag + marker + '\n' + link;
 }
 
-async function publishOrSkip({ fetchImpl, platform, creds, text, live, correction, file, cache, publish }) {
+async function publishOrSkip({ fetchImpl, platform, creds, col, live, correction, file, cache, publish }) {
   const day = live.report.leagueDay;
+  const text = col.entry.text;
   if (!text) throw new Error(platform.toUpperCase() + '_COPY_MISSING');
-  const key = platform + ':' + creds.userId;
-  const dayRecords = cache.days[day];
-  const legacy = platform === 'x' && dayRecords?.accountId === creds.userId ? dayRecords : null;
-  let prior = dayRecords?.accounts?.[key] || legacy;
-  const hash = live.contentHash;
+  const key = platform + ':' + creds.userId + ':' + col.column;
+  let prior = cache.days[day]?.accounts?.[key];
+  const hash = col.contentHash;
   const tag = 'Correction [' + hash.slice(0, 16) + '] · ';
   const identity = {
-    platform, accountId: creds.userId, accountHandle: creds.handle, landingUrl: live.landingUrl
+    platform, column: col.column, marker: col.entry.marker, accountId: creds.userId, accountHandle: creds.handle,
+    landingUrl: LANDING_URL
   };
   const save = receipt => saveReceipt(file, cache, day, key, receipt);
 
@@ -390,7 +399,8 @@ async function publishOrSkip({ fetchImpl, platform, creds, text, live, correctio
   } catch (err) {
     throw new Error(platform.toUpperCase() + '_DEDUPE_UNAVAILABLE: ' + redact(err.message));
   }
-  const sameDay = posts.filter(post => post.id && markerDay(post.text || post.caption) === day);
+  // Same column and same day only: the other column's marker never counts as a duplicate.
+  const sameDay = posts.filter(post => post.id && Social.parseMarker(post.text || post.caption)?.marker === col.entry.marker);
   const latest = sameDay[0];
   const matchingCorrection = (latest?.text || latest?.caption || '').startsWith(tag) ? latest : null;
   const existing = matchingCorrection || (!prior?.contentHash && !correction ? sameDay[0] : null);
@@ -404,7 +414,7 @@ async function publishOrSkip({ fetchImpl, platform, creds, text, live, correctio
   }
 
   const isCorrection = Boolean(prior?.id || sameDay.length);
-  const id = await publish(isCorrection ? correctionText(text, day, tag, platform, live.landingUrl) : text);
+  const id = await publish(isCorrection ? correctionText(text, col.entry.marker, tag, col.entry.link) : text);
   const receipt = {
     ...identity, id, contentHash: hash, correction: isCorrection, via: 'publish',
     permalink: null, publishedAt: null, readbackPending: true
@@ -413,60 +423,108 @@ async function publishOrSkip({ fetchImpl, platform, creds, text, live, correctio
   return confirm(receipt, isCorrection ? 'CORRECTION_PUBLISHED' : 'PUBLISHED');
 }
 
-async function productionLive(fetchImpl, leagueDay, expectedSha) {
-  const jsonUrl = 'https://www.mosport.app/data/daily/' + leagueDay + '.json';
-  const imgUrl = 'https://www.mosport.app/data/daily/' + leagueDay + '-ig.jpg';
-  const res = await fetchImpl(jsonUrl, { redirect: 'manual' });
-  if (res.status !== 200) return { live: false, reason: 'PAGE_HTTP_' + res.status, jsonUrl, imgUrl };
-  const buf = Buffer.from(await res.arrayBuffer());
-  const sha = createHash('sha256').update(buf).digest('hex');
-  if (expectedSha && sha !== expectedSha) return { live: false, reason: 'PAGE_SHA_MISMATCH', jsonUrl, imgUrl };
-  const report = JSON.parse(buf.toString('utf8'));
+async function fetchBytes(fetchImpl, url) {
+  const res = await fetchImpl(url, { redirect: 'manual' });
+  if (res.status !== 200) return { status: res.status, buf: null };
+  return { status: 200, buf: Buffer.from(await res.arrayBuffer()) };
+}
+const shaOf = buf => createHash('sha256').update(buf).digest('hex');
+
+/** Whether a column has source data at all (no finals → no 昨日賽果, no slate → no 今日賽程). */
+function sourceHasColumn(report, column) {
+  return column === 'results' ? (report.finals || []).length > 0 : (report.slate || []).length > 0;
+}
+
+/**
+ * The daily JSON and the social file are both live on www.mosport.app, the daily JSON matches the
+ * expected sha (the checked-out main), the social file names those exact bytes, and each requested
+ * column card is a live JPEG with the recorded sha. Never falls back to the daily JSON's English copy.
+ */
+async function productionLive(fetchImpl, leagueDay, expectedSha, columns = COLUMN_CHOICES.all) {
+  const jsonUrl = SITE + '/data/daily/' + leagueDay + '.json';
+  const socialUrl = SITE + '/' + Social.socialRel(leagueDay);
+  const base = { jsonUrl, socialUrl };
+  const page = await fetchBytes(fetchImpl, jsonUrl);
+  if (page.status !== 200) return { ...base, live: false, reason: 'PAGE_HTTP_' + page.status };
+  const sha = shaOf(page.buf);
+  if (expectedSha && sha !== expectedSha) return { ...base, live: false, reason: 'PAGE_SHA_MISMATCH' };
+  const report = JSON.parse(page.buf.toString('utf8'));
   if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== leagueDay || report.skip)
-    return { live: false, reason: 'PAGE_SCHEMA', jsonUrl, imgUrl };
-  const img = await fetchImpl(imgUrl, { redirect: 'manual' });
-  if (img.status !== 200) return { live: false, reason: 'IMAGE_HTTP_' + img.status, jsonUrl, imgUrl, report };
-  const imgBuf = Buffer.from(await img.arrayBuffer());
-  if (imgBuf[0] !== 0xFF || imgBuf[1] !== 0xD8)
-    return { live: false, reason: 'IMAGE_NOT_JPEG', jsonUrl, imgUrl, report };
-  const imgSha = createHash('sha256').update(imgBuf).digest('hex');
-  if (report.card?.sha256 && imgSha !== report.card.sha256)
-    return { live: false, reason: 'IMAGE_SHA_MISMATCH', jsonUrl, imgUrl, report };
-  const landingUrl = 'https://www.mosport.app/daily.html?date=' + leagueDay;
-  const contentHash = createHash('sha256').update(JSON.stringify([
-    report.leagueDay, report.copy.threads, report.copy.instagram, report.copy.x,
-    (report.finals || []).map(({ away, home, awayScore, homeScore }) => [away, home, awayScore, homeScore]),
-    (report.slate || []).map(({ away, home, tipoff }) => [away, home, tipoff])
-  ])).digest('hex');
-  return { live: true, report, jsonUrl, imgUrl, sha, landingUrl, contentHash };
+    return { ...base, live: false, reason: 'PAGE_SCHEMA' };
+  const socialRes = await fetchBytes(fetchImpl, socialUrl);
+  if (socialRes.status !== 200)
+    return { ...base, live: false, reason: 'SOCIAL_COLUMN_MISSING', detail: 'SOCIAL_HTTP_' + socialRes.status, report };
+  let social;
+  try { social = JSON.parse(socialRes.buf.toString('utf8')); } catch {
+    return { ...base, live: false, reason: 'SOCIAL_COLUMN_INVALID', detail: 'NOT_JSON', report };
+  }
+  const errors = Social.validateDocument(social, { sourceSha256: sha });
+  if (social.day !== leagueDay) errors.push('DAY_MISMATCH');
+  if (errors.length) return { ...base, live: false, reason: 'SOCIAL_COLUMN_INVALID', detail: errors.join(','), report };
+  const cols = {};
+  const absent = [];
+  for (const column of columns) {
+    const entry = social.columns[column];
+    if (!entry) {
+      if (sourceHasColumn(report, column))
+        return { ...base, live: false, reason: 'SOCIAL_COLUMN_MISSING', detail: column, report };
+      absent.push(column);
+      continue;
+    }
+    const img = await fetchBytes(fetchImpl, entry.image.url);
+    if (img.status !== 200) return { ...base, live: false, reason: 'SOCIAL_IMAGE_HTTP_' + img.status, detail: column, report };
+    if (img.buf[0] !== 0xFF || img.buf[1] !== 0xD8) return { ...base, live: false, reason: 'SOCIAL_IMAGE_NOT_JPEG', detail: column, report };
+    if (shaOf(img.buf) !== entry.image.sha256) return { ...base, live: false, reason: 'SOCIAL_IMAGE_SHA_MISMATCH', detail: column, report };
+    // Text and the facts it states; a re-rendered card with the same facts is not a correction.
+    const contentHash = shaOf(JSON.stringify([column, entry.marker, entry.text, Social.columnFacts4Hash(column, report)]));
+    cols[column] = { column, entry, contentHash, imageUrl: entry.image.url };
+  }
+  return { ...base, live: true, report, social, sha, columns: cols, absent, landingUrl: LANDING_URL };
 }
 
 async function run(opts) {
   const fetchImpl = opts.fetch || globalThis.fetch;
   const sec = secretsFrom(opts.env || process.env);
   const env = opts.env || process.env;
-  const out = { schema: 'mosport-media/daily-social-run@1', skipped: false, threads: null, instagram: null, x: null, errors: [] };
+  const column = opts.column || 'all';
+  const out = { schema: 'mosport-media/daily-social-run@2', skipped: false, column, columns: {}, errors: [] };
+  if (!COLUMN_CHOICES[column]) {
+    out.reason = 'BAD_COLUMN';
+    throw Object.assign(new Error(out.reason), { result: out });
+  }
   if (!sec.threadsReady && !sec.igReady && !sec.xReady) {
     out.skipped = true;
     out.reason = 'SECRETS_MISSING';
     return out;
   }
-  const live = await productionLive(fetchImpl, opts.leagueDay, opts.expectedSha);
+  const live = await productionLive(fetchImpl, opts.leagueDay, opts.expectedSha, COLUMN_CHOICES[column]);
   if (!live.live) {
     out.reason = live.reason;
+    if (live.detail) out.detail = live.detail;
     throw Object.assign(new Error(live.reason), { result: out });
   }
-  out.imageUrl = live.imgUrl;
-  const report = live.report;
+  out.socialUrl = live.socialUrl;
+  for (const name of live.absent) out.columns[name] = { state: 'SKIPPED_NO_DATA', reason: 'SOCIAL_COLUMN_ABSENT' };
+  // 「今日賽程」 is a pregame post: never publish it once the first game has started.
+  const now = Date.parse(opts.now || new Date().toISOString());
+  const stale = Object.values(live.columns).filter(c => c.column === 'schedule' && now >= Date.parse(c.entry.firstTipoff));
+  for (const c of stale) {
+    delete live.columns[c.column];
+    out.columns[c.column] = { state: 'SKIPPED_STALE', reason: 'SCHEDULE_ALREADY_STARTED' };
+    out.errors.push(c.column + ':SCHEDULE_ALREADY_STARTED');
+  }
   if (opts.dryRun) {
     out.dryRun = true;
     out.reason = 'DRY_RUN';
-    out.wouldPost = {
-      threads: sec.threadsReady, instagram: sec.igReady, x: sec.xReady,
-      threadsChars: report.copy.threads.length,
-      instagramChars: report.copy.instagram.length,
-      xWeightedChars: report.copy.x ? weightedLength(report.copy.x) : 0
-    };
+    out.wouldPost = {};
+    for (const c of Object.values(live.columns)) {
+      out.wouldPost[c.column] = {
+        threads: sec.threadsReady, instagram: sec.igReady, x: sec.xReady,
+        marker: c.entry.marker, text: c.entry.text, imageUrl: c.imageUrl,
+        threadsChars: c.entry.text.length, instagramChars: c.entry.text.length,
+        xWeightedChars: weightedLength(c.entry.text)
+      };
+    }
     return out;
   }
   const file = env.SOCIAL_POST_RECEIPTS_FILE || env.X_POST_RECEIPTS_FILE;
@@ -479,27 +537,29 @@ async function run(opts) {
   }
   out.receiptsValid = true;
   await verifyAccounts(fetchImpl, sec, out);
-  const platforms = [
-    ['threads', sec.threadsReady, sec.threads, report.copy.threads,
-      text => publishThreads(fetchImpl, sec.threads, text)],
-    ['instagram', sec.igReady, sec.ig, report.copy.instagram,
-      text => publishInstagram(fetchImpl, sec.ig, text, live.imgUrl)],
-    ['x', sec.xReady, sec.x, report.copy.x, text => publishX(fetchImpl, sec.x, text)]
-  ];
-  for (const [platform, ready, creds, text, publish] of platforms) {
-    if (!ready) {
-      out[platform] = { state: 'SKIPPED_NO_SECRETS' };
-      continue;
-    }
-    try {
-      out[platform] = await publishOrSkip({
-        fetchImpl, platform, creds, text, live, correction: opts.correction, file, cache, publish
-      });
-      if (out[platform].error) out.errors.push(platform + ':' + out[platform].error);
-    } catch (err) {
-      const error = redact(err.message);
-      out.errors.push(platform + ':' + error);
-      out[platform] = { state: 'FAILED', error };
+  for (const col of Object.values(live.columns)) {
+    const result = out.columns[col.column] = {};
+    // The same text on every platform; Threads and Instagram attach the column card.
+    const platforms = [
+      ['threads', sec.threadsReady, sec.threads, text => publishThreads(fetchImpl, sec.threads, text, col.imageUrl)],
+      ['instagram', sec.igReady, sec.ig, text => publishInstagram(fetchImpl, sec.ig, text, col.imageUrl)],
+      ['x', sec.xReady, sec.x, text => publishX(fetchImpl, sec.x, text)]
+    ];
+    for (const [platform, ready, creds, publish] of platforms) {
+      if (!ready) {
+        result[platform] = { state: 'SKIPPED_NO_SECRETS' };
+        continue;
+      }
+      try {
+        result[platform] = await publishOrSkip({
+          fetchImpl, platform, creds, col, live, correction: opts.correction, file, cache, publish
+        });
+        if (result[platform].error) out.errors.push(col.column + ':' + platform + ':' + result[platform].error);
+      } catch (err) {
+        const error = redact(err.message);
+        out.errors.push(col.column + ':' + platform + ':' + error);
+        result[platform] = { state: 'FAILED', error };
+      }
     }
   }
   if (out.errors.length) {
@@ -519,7 +579,8 @@ async function main(argv = process.argv.slice(2)) {
       'expiry-summary': { type: 'boolean' },
       correction: { type: 'boolean' },
       'dry-run': { type: 'boolean', default: false },
-      sha: { type: 'string' }
+      sha: { type: 'string' },
+      column: { type: 'string', default: 'all' }
     }
   });
   if (values['expiry-summary']) {
@@ -527,14 +588,16 @@ async function main(argv = process.argv.slice(2)) {
     return;
   }
   if (!values.date) throw new Error('DATE_REQUIRED');
-  const result = await run({ leagueDay: values.date, dryRun: values['dry-run'], correction: values.correction, expectedSha: values.sha });
+  if (!COLUMN_CHOICES[values.column]) throw new Error('BAD_COLUMN: expected schedule, results or all');
+  const result = await run({ leagueDay: values.date, column: values.column, dryRun: values['dry-run'], correction: values.correction, expectedSha: values.sha });
   console.log(JSON.stringify(result, null, 2));
   return result;
 }
 
 module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
-  productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID
+  productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
+  COLUMN_CHOICES, LANDING_URL, correctionText
 };
 
 if (require.main === module) {

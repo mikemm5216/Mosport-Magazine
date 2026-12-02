@@ -71,12 +71,14 @@ function teamsApi() {
   return teamsApi.cached;
 }
 
-/** Validate the published daily JSON and return the facts this module may use. Throws Blocked. */
-function factsFrom(report) {
+/** Validate the published daily JSON and return the facts this module may use. Throws Blocked.
+ * opts.allowNoFinals (daily-social-columns.js only): an empty finals list yields facts without results,
+ * so a column builder can drop the results column instead of failing. The carousel never sets it. */
+function factsFrom(report, opts = {}) {
   if (!report || report.schema !== Report.SCHEMA) throw new Blocked('SCHEMA', report && report.schema);
-  if (report.skip === true) throw new Blocked('REPORT_SKIPPED');
+  if (report.skip === true && !opts.allowNoFinals) throw new Blocked('REPORT_SKIPPED');
   if (!DAY_RE.test(report.leagueDay || '')) throw new Blocked('BAD_LEAGUE_DAY', report.leagueDay);
-  if (!Array.isArray(report.finals) || !report.finals.length) throw new Blocked('NO_FINALS');
+  if (!Array.isArray(report.finals) || (!report.finals.length && !opts.allowNoFinals)) throw new Blocked('NO_FINALS');
   const teams = teamsApi();
   const team = code => {
     const t = teams.get(code);
@@ -250,9 +252,11 @@ function host(name, line) {
     (line ? `<span class="bubble">${esc(line)}</span>` : '') + '</div></div>';
 }
 
+/* card.marker: a single-image column card (daily-social-columns.js) shows its own column marker and no page count. */
 function pageHead(facts, card) {
   return `<header class="top"><mo-brand-logo tone="on-light"></mo-brand-logo><div class="meta"><span class="kicker">MOSPORT 每日賽報</span>` +
-    `<span class="mark">${esc(marker(facts.leagueDay))}</span><span class="pg">${card.page} / ${card.pages}</span></div></header>`;
+    `<span class="mark">${esc(card.marker || marker(facts.leagueDay))}</span>` +
+    (card.marker ? '' : `<span class="pg">${card.page} / ${card.pages}</span>`) + '</div></header>';
 }
 function foot(facts, src) {
   return `<footer class="foot"><span class="url" data-fit>${esc(shortUrl(facts.leagueDay))}</span><span class="src" data-fit>資料來源：${esc(src)}</span></footer>`;
@@ -274,7 +278,7 @@ function pageBody(facts, card) {
   }
   if (card.kind === 'slate') {
     return pageHead(facts, card) +
-      `<h1>今晚賽程<small>美東 ${esc(md(facts.slateDay))} · 台灣時間（括號 ET） · 左客右主</small></h1>` +
+      `<h1>今晚賽程<small>美東 ${esc(md(facts.slateDay))} · ${card.dense ? '台灣時間' : '台灣時間（括號 ET）'} · 左客右主</small></h1>` +
       `<section class="list">${card.items.map(slateRow).join('')}</section>` +
       host('fan', '今晚 ' + facts.slate.length + ' 場') + foot(facts, SLATE_SOURCE_ZH);
   }
@@ -338,7 +342,17 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .cast figcaption{font:700 calc(24px * var(--k))/1 var(--f-cond);background:var(--navy);color:var(--on);padding:7px 12px;border-radius:999px;white-space:nowrap}
 .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-top:1px solid var(--rule);padding-top:calc(16px * var(--k))}
 .url{flex:none;font:800 calc(30px * var(--k))/1 var(--f-cond);letter-spacing:.03em;white-space:nowrap;overflow:hidden}
-.src{min-width:0;font:500 calc(20px * var(--k))/1.35 var(--f-text);color:var(--ink2);text-align:right;white-space:nowrap;overflow:hidden}`;
+.src{min-width:0;font:500 calc(20px * var(--k))/1.35 var(--f-text);color:var(--ink2);text-align:right;white-space:nowrap;overflow:hidden}
+.dense .list{grid-template-columns:1fr 1fr;gap:calc(14px * var(--k)) 16px;flex:1;align-content:center}
+.dense .sr-in{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:6px;padding:calc(10px * var(--k)) 10px}
+.dense .tm{gap:6px;padding:4px 6px}
+.dense .tm i{display:none}
+.dense .tm mo-team-logo{--logo:calc(44px * var(--k))}
+.dense .tm b{font-size:calc(28px * var(--k))}
+.dense .vs{font-size:calc(22px * var(--k))}
+.dense .t{padding:6px 8px}
+.dense .t b{font-size:calc(34px * var(--k))}
+.dense .t small{display:none}`;
 }
 
 /**
@@ -357,7 +371,7 @@ function cardHtml(facts, opt) {
 <style>${css()}</style>
 <script>window.MOSPORT_CONFIG={mode:${JSON.stringify(mode)},assetRegistryUrl:null};window.MOSPORT_PAGE={id:"today"};</script>
 ${scripts.map(s => `<script src="${s}"></script>`).join('\n')}
-</head><body class="k-${esc(opt.kind)}"><main class="page">${pageBody(facts, opt)}</main></body></html>`;
+</head><body class="k-${esc(opt.kind)}${opt.dense ? ' dense' : ''}"><main class="page">${pageBody(facts, opt)}</main></body></html>`;
 }
 
 /** The IG carousel: cover, one results page with every final, slate (if any), [research: OFF], closing. */
@@ -385,6 +399,6 @@ function cardText(htmlDoc) {
 
 module.exports = {
   factsFrom, buildCopy, xText, cardHtml, cardPlan, cardText, attachmentFor, forbiddenHits, assertCharacters, canonicalUrl, publicUrl, marker,
-  scoreLine, resultPages, X_LIMIT, THREADS_LIMIT, IG_LIMIT, FORBIDDEN, FORBIDDEN_TERMS, CAST, RESEARCH_PAGE_ENABLED,
+  scoreLine, resultPages, slateOneLine, firstTip, twDay, md, SLATE_SOURCE_ZH, X_LIMIT, THREADS_LIMIT, IG_LIMIT, FORBIDDEN, FORBIDDEN_TERMS, CAST, RESEARCH_PAGE_ENABLED,
   Blocked, SOURCE_ZH, W, H
 };

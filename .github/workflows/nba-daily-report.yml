@@ -9,10 +9,14 @@ run-name: >-
 # report: after the results window (16:30 Taipei), wait for nba-daily-results.yml
 #         to be idle, then open one bot PR with the English daily page data
 #         (MAG-AUTO finals + tonight's slate) and squash-merge it.
-# social: after the page is live on www.mosport.app, post the same facts to Threads,
-#         Instagram (@mosport.app) and X (@Mosportapp) via official APIs. Skip cleanly when secrets are absent.
-#         Scheduled posting runs only when the variable MOSPORT_SOCIAL_ENABLED is 'on'; the daily report
-#         is controlled separately by MOSPORT_DAILY_REPORT_ENABLED.
+#         The same bot PR carries the zh-TW social columns site/data/social/<ET day>.json + cards
+#         (「今日賽程」 / 「昨日賽果」, docs/contracts/DAILY_SOCIAL_V1.md).
+# social: after the page is live on www.mosport.app, post each column's one shared text (from
+#         /data/social/<ET day>.json, never the English copy) to Threads and Instagram (@mosport.app);
+#         X (@Mosportapp) only if X secrets exist (X stays manual today). Skip cleanly when secrets are absent.
+#         「昨日賽果」 at 17:30 / 17:52 Taipei, 「今日賽程」 at 07:00 Taipei (target, before the first tipoff).
+#         Scheduled posting runs only when MOSPORT_DAILY_REPORT_ENABLED is 'all' AND MOSPORT_SOCIAL_ENABLED is 'on';
+#         the daily report is controlled separately by MOSPORT_DAILY_REPORT_ENABLED.
 # This workflow never posts during a dry run and never writes repo secrets.
 
 on:
@@ -24,6 +28,8 @@ on:
     # 17:30 Asia/Taipei — social post + token expiry check (after Vercel production)
     - cron: '30 9 * * *'
     - cron: '52 9 * * *'
+    # 07:00 Asia/Taipei — 「今日賽程」 social column (gated like every social slot)
+    - cron: '0 23 * * *'
   workflow_dispatch:
     inputs:
       step:
@@ -46,6 +52,12 @@ on:
         required: false
         default: false
         type: boolean
+      column:
+        description: Social column to post (step=social only)
+        required: false
+        default: all
+        type: choice
+        options: [all, results, schedule]
 
 permissions: {}
 
@@ -56,7 +68,7 @@ concurrency:
 env:
   BOT_PREFIX: bot/nba-daily-report/
   ALERT_TITLE: 'NBA 每日日報：需要處理'
-  DATA_PATHS: site/data/daily
+  DATA_PATHS: site/data/daily site/data/social
 
 jobs:
   report_verify:
@@ -169,7 +181,10 @@ jobs:
           fi
           npm ci
           npx playwright install --with-deps chromium
+          # The zh-TW social column cards (daily-social-columns.js) need a local Noto Sans CJK TC.
+          sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
           node scripts/nba-daily-report.js "${args[@]}" --write --out-report "$RUNNER_TEMP/out/report.json"
+          mkdir -p site/data/social
           git add -A -- $DATA_PATHS
           if git diff --cached --quiet; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
@@ -270,7 +285,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/trusted" "$BASE"
           trusted="$RUNNER_TEMP/trusted/scripts"
           paths=$(git apply --numstat --binary -z "$in/data.patch" | tr '\0' '\n' | awk -F'\t' 'NF==3{print $3} NF!=3 && $0!=""{print "BAD_NUMSTAT"}')
-          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/daily/index\.json|site/data/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg))$' || [ $? = 1 ]; })
+          bad=$(printf '%s\n' "$paths" | sed '/^$/d' | { grep -Ev '^(site/data/daily/index\.json|site/data/daily/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-ig\.jpg)|site/data/social/[0-9]{4}-[0-9]{2}-[0-9]{2}(\.json|-(results|schedule)\.jpg))$' || [ $? = 1 ]; })
           [ -n "$paths" ] && [ -z "$bad" ] || { echo "PATCH_PATHS_NOT_ALLOWED:"; echo "$bad"; exit 1; }
           git apply --index --binary "$in/data.patch"
           node "$trusted/nba-daily-report.js" --check-publish "$in/report.json" --publish-base "$BASE"
@@ -391,7 +406,7 @@ jobs:
   social:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.step == 'social' ||
-      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'
+      github.event_name == 'schedule' && (github.event.schedule == '30 9 * * *' || github.event.schedule == '52 9 * * *' || github.event.schedule == '0 23 * * *') && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -440,9 +455,18 @@ jobs:
           CORRECTION: ${{ github.event_name == 'workflow_dispatch' && inputs.correction || false }}
           DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
+          IN_COLUMN: ${{ github.event_name == 'workflow_dispatch' && inputs.column || '' }}
+          SCHEDULE: ${{ github.event.schedule }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set +e
+          # 07:00 Taipei slot → 「今日賽程」; 17:30 / 17:52 slots → 「昨日賽果」; manual → the chosen column.
+          case "$EVENT_NAME:$SCHEDULE" in
+            'schedule:0 23 * * *') column=schedule ;;
+            schedule:*) column=results ;;
+            *) column="${IN_COLUMN:-all}" ;;
+          esac
+          case "$column" in all|results|schedule) ;; *) echo "Invalid column"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1 ;; esac
           if [ -z "${THREADS_USER_ID}${THREADS_ACCESS_TOKEN}" ] || [ -z "$THREADS_USER_ID" ] || [ -z "$THREADS_ACCESS_TOKEN" ]; then
             threads_ready=0
           else
@@ -486,7 +510,7 @@ jobs:
             exit 0
           fi
           expected_sha=$(node -e "const fs=require('fs'),c=require('crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'))" "$report")
-          args=(--date "$date" --sha "$expected_sha")
+          args=(--date "$date" --sha "$expected_sha" --column "$column")
           [ "$CORRECTION" = true ] && args+=(--correction)
           [ "$DRY" = true ] && args+=(--dry-run)
           # Wait for the checked-out revision to be live on Vercel (live runs only).

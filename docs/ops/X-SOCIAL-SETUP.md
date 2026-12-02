@@ -6,6 +6,26 @@ On 2026-11-30, Michael confirmed **@Mosportapp** as the X account for the verifi
 
 The site daily report runs without these secrets. Until the secrets exist, the X path (and the whole social job, if Meta secrets are also absent) skips cleanly (it does not fail red).
 
+## Manual X post (current, 2026-12-02)
+
+X stays **manual**; this PR adds no X automation. Michael (t154u): 「X還是手動但是內容要跟其他兩個一樣啊」.
+The CONTROL routine **「Mosport daily X post draft」** must read the public social file and paste the
+column `text` **as is** — no rewording, shortening, extra hashtags or emoji — and attach the column
+`image`:
+
+- File: `https://www.mosport.app/data/social/YYYY-MM-DD.json` (`YYYY-MM-DD` = ET league day; contract and
+  date mapping in [DAILY_SOCIAL_V1.md](../contracts/DAILY_SOCIAL_V1.md)).
+- 「今日賽程」: `columns.schedule.text` + `columns.schedule.image.url`. For Taipei day D, use the file of
+  ET day D−2 (e.g. Taipei 12/3 07:00 → `2026-12-01.json`, ET 12/2 slate). Check `taipeiDate` equals D.
+  Target 07:00 Taipei, before `firstTipoff`; do not post after the first game has started.
+- 「昨日賽果」: `columns.results.text` + `columns.results.image.url`. For Taipei day D, use the file of ET day
+  D−1 (e.g. Taipei 12/2 17:30 → `2026-12-01.json`, ET 12/1 finals). Check `taipeiDate` equals D.
+- When the file is live: the daily bot PR merges after the 16:30 Taipei report run and Vercel deploys it,
+  normally before 17:30 Taipei on `results.taipeiDate`. Missing file or missing column → no X post that slot.
+- `x_weighted_length` is the weighted count, and `x_weighted_length_autolink` counts the bare
+  `www.mosport.app` as an auto-linked URL (23); both are ≤ 280. If X still refuses the text, report it —
+  do not edit the text.
+
 ## Status notes (2026-11-30)
 
 - Threads and Instagram target `@mosport.app`. Live credential binding and publication status are **UNKNOWN**.
@@ -60,11 +80,11 @@ Pay-per-use requires credits purchased in the Developer Console. If the credit b
 
 ## 3. How posting and dedupe work
 
-- After the daily page is live, the 17:30 Asia/Taipei social job posts text to `POST https://api.x.com/2/tweets` with OAuth 1.0a user context. The text is at most 280 **weighted** characters (CJK and emoji count as 2; every URL counts as 23) per https://docs.x.com/fundamentals/counting-characters. It always includes the marker `MOSPORT daily report · YYYY-MM-DD` and the page link `https://www.mosport.app/daily.html?date=YYYY-MM-DD`.
-- An account-scoped receipt or a recent post with the same ET league-day marker is used for dedupe. Before any new write, the job checks `GET /2/users/{X_USER_ID}/tweets?max_results=20`. An unavailable timeline blocks a new post when dedupe cannot be verified.
+- If X secrets are ever set (a separate Founder L2 spend decision), the social job posts the same column `text` from `https://www.mosport.app/data/social/YYYY-MM-DD.json` to `POST https://api.x.com/2/tweets` with OAuth 1.0a user context, text only (no media upload). The text is at most 280 **weighted** characters (CJK and emoji count as 2; every URL counts as 23) per https://docs.x.com/fundamentals/counting-characters. It starts with the column marker and contains `www.mosport.app`.
+- An account-scoped per-column receipt or a recent post with the same column marker is used for dedupe. Before any new write, the job checks `GET /2/users/{X_USER_ID}/tweets?max_results=20`. An unavailable timeline blocks a new post when dedupe cannot be verified.
 - The [same-day correction rule](META-SOCIAL-SETUP.md#6-dedupe-corrections-and-receipts) also applies to X. If the correction heading pushes the text over X's weighted limit, the post shows the correction heading and report link.
 - After publishing, the job reads `GET /2/tweets/{id}`, checks the author ID, and records the platform timestamp and account-derived permalink with the post ID and landing URL. It preserves the acknowledged ID if readback is pending, so a rerun with the receipt can recover it without another post.
-- The workflow caches receipts via `SOCIAL_POST_RECEIPTS_FILE` and `mosport-social-receipts-v2-*`. It can still recover account-scoped legacy X receipts. Readback and timeline reads are subject to the separate X spend decision.
+- The workflow caches receipts via `SOCIAL_POST_RECEIPTS_FILE` and `mosport-social-receipts-v2-*`. Legacy single-post receipts (before the columns) are still read as valid files but do not count as a post for either column. Readback and timeline reads are subject to the separate X spend decision.
 - `dry_run=true` never calls `POST /2/tweets`. Missing X secrets skip the X path (green) and do not block Threads or Instagram, or the site report.
 - Before publishing, the job verifies every configured account. After verification passes, publishing failures are recorded per platform.
 
