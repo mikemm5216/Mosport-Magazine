@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-03T01:00:00Z",
+  "game": {
+    "gameId": "0022600331",
+    "away": "NYK",
+    "home": "MIL",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-03T01:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600331-20261202T060110",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/nyk-vs-mil-0022600331",
+    "publisher": "NBA",
+    "observedAt": "2026-12-02T06:01:10.416Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "0f0905c9fc40f623e0e6ba57f07bfca2c56b87f896ee32d221a0df4d5039c88e",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-03T03:30:00Z",
+  "game": {
+    "gameId": "0022600335",
+    "away": "MIN",
+    "home": "LAC",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-03T03:30:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600335-20261202T060114",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/min-vs-lac-0022600335",
+    "publisher": "NBA",
+    "observedAt": "2026-12-02T06:01:14.617Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "0357fd514dc17bb57ea484f834dbbd651536be4fc4e81218619b0ae600a5750a",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

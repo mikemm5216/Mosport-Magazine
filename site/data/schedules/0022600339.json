@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-03T01:00:00Z",
+  "game": {
+    "gameId": "0022600339",
+    "away": "TOR",
+    "home": "SAS",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-03T01:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600339-20261202T060112",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/tor-vs-sas-0022600339",
+    "publisher": "NBA",
+    "observedAt": "2026-12-02T06:01:12.960Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "0cf6a39d36c01db74642e2ddac9bcb93795889083b76c2c752ba608eaa764b6e",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

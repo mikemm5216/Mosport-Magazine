@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-03T02:00:00Z",
+  "game": {
+    "gameId": "0022600334",
+    "away": "SAC",
+    "home": "PHX",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-03T02:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600334-20261202T060113",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/sac-vs-phx-0022600334",
+    "publisher": "NBA",
+    "observedAt": "2026-12-02T06:01:13.634Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "576362c75eda2f959767e46d449078460ce898382b2c1b52ee9e6f29d7eeb406",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-03T00:00:00Z",
+  "game": {
+    "gameId": "0022600328",
+    "away": "DEN",
+    "home": "PHI",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-03T00:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600328-20261202T060108",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/den-vs-phi-0022600328",
+    "publisher": "NBA",
+    "observedAt": "2026-12-02T06:01:08.874Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "528f40400f8c480f4cea5ea4a5e15dcc3aca80ae1b1389dcfc6e940449b43af1",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
