@@ -1,0 +1,137 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600332",
+  "away": "LAL",
+  "home": "NOP",
+  "tipoffAt": "2026-12-03T01:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-12-02T07:26:38.503Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/lal-vs-nop-0022600332",
+        "observedAt": "2026-12-02T07:26:38.501Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-02T07:26:15.783Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/lakers/schedule",
+        "observedAt": "2026-11-28T06:03:00.915Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600315/box-score",
+        "observedAt": "2026-12-01T03:27:59.905Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/pelicans/schedule",
+        "observedAt": "2026-11-28T06:03:56.205Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600318/box-score",
+        "observedAt": "2026-12-01T09:29:25.866Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 16,
+        "losses": 5,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 7,
+        "losses": 15,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Smoothie King Center",
+        "city": "New Orleans"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "LAL",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 16,
+          "losses": 5
+        },
+        "home": {
+          "wins": 7,
+          "losses": 15
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "NOP"
+      },
+      "lockedAt": "2026-12-02T07:26:38.503Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/lal-vs-nop-0022600332",
+        "observedAt": "2026-12-02T07:26:38.501Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "LAL season record: 16 wins, 5 losses.",
+        "zh": "LAL 本季戰績為 16 勝 5 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "LAL plays 2 calendar days after its previous game.",
+        "zh": "LAL 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "NOP season record: 7 wins, 15 losses.",
+        "zh": "NOP 本季戰績為 7 勝 15 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "NOP plays 2 calendar days after its previous game.",
+        "zh": "NOP 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Smoothie King Center, New Orleans.",
+        "zh": "場館：New Orleans，Smoothie King Center。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}
