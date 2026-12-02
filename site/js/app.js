@@ -274,14 +274,41 @@
     railHint();
   }
   /* Reader V3 score strip markup, shared by the reader and Daily: the chips plus the two overflow buttons.
-     The strip scrolls by hand only, never by itself (Founder 2026-12-02 09:53): ‹ and › appear at an edge
-     with cards beyond it. */
+     It runs as a ticker like Mosport-Terminal's LiveTicker (Founder 2026-12-02 10:48): the games loop to the
+     left and stop under the pointer, keyboard focus or a held finger. With reduced motion it stays a
+     hand-scrolled strip, where ‹ and › appear at an edge with cards beyond it. */
   function scoreStrip(label, chips) {
     return '<div class="rail" aria-label="' + esc(label) + '"><button type="button" class="rail-back" data-act="rail-back" hidden aria-label="' +
       esc(T('scrollBack')) + '"><span aria-hidden="true">‹</span></button><button type="button" class="rail-more" data-act="rail-more" hidden aria-label="' +
       esc(T('scrollMore')) + '"><span aria-hidden="true">›</span></button><div class="rail-inner">' + chips + '</div></div>';
   }
-  /* Reader V3 score strip: when cards overflow at either edge, a fade and a ‹ / › button say so and scroll. */
+  /* Reader V3 score strip. Ticker: copies of the chips (hidden from assistive tech and the keyboard) follow the
+     originals until the band is full, and the row moves left by exactly one set of chips per loop, about 40 px
+     a second. Reduced motion: when cards overflow at either edge, a fade and a ‹ / › button say so and scroll. */
+  var reducedMotion = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  if (reducedMotion && typeof reducedMotion.addEventListener === 'function') reducedMotion.addEventListener('change', function () { railHint(); });
+  function railTicker(rail, inner) {
+    Array.prototype.forEach.call(inner.querySelectorAll('[data-rail-clone]'), function (n) { n.remove(); });
+    var chips = Array.prototype.filter.call(inner.children, function (el) { return el.classList.contains('chip'); });
+    var on = !(reducedMotion && reducedMotion.matches) && chips.length > 1;
+    rail.classList.toggle('is-marquee', on);
+    if (!on) { rail.classList.remove('is-held'); return false; }
+    var first = chips[0], last = chips[chips.length - 1];
+    var loop = last.offsetLeft + last.offsetWidth - first.offsetLeft, total = loop;
+    for (var copies = 0; total < loop + rail.clientWidth && copies < 8; copies++, total += loop) {
+      chips.forEach(function (chip) {
+        var copy = chip.cloneNode(true);
+        copy.setAttribute('data-rail-clone', '');
+        copy.setAttribute('aria-hidden', 'true');
+        copy.setAttribute('tabindex', '-1');
+        copy.removeAttribute('aria-current');
+        inner.appendChild(copy);
+      });
+    }
+    rail.style.setProperty('--rail-loop', loop + 'px');
+    rail.style.setProperty('--rail-duration', Math.max(20, Math.round(loop / 40)) + 's');
+    return true;
+  }
   function railHint() {
     if (!document.querySelectorAll) return;
     Array.prototype.forEach.call(document.querySelectorAll('.rail'), function (rail) {
@@ -309,13 +336,27 @@
         }
         more.hidden = !(rest > 4);
       }
+      function refresh() {
+        if (railTicker(rail, inner)) {
+          more.hidden = true; if (back) back.hidden = true;
+          rail.classList.remove('has-more', 'has-back');
+          return;
+        }
+        update();
+      }
       if (!inner.dataset.hint) {
         inner.dataset.hint = '1';
-        inner.addEventListener('scroll', update, { passive: true });
+        inner.addEventListener('scroll', function () { if (!rail.classList.contains('is-marquee')) update(); }, { passive: true });
+        // A held finger stops the ticker like a pointer over it does.
+        rail.addEventListener('pointerdown', function (e) { if (e.pointerType !== 'mouse') rail.classList.add('is-held'); });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (type) { rail.addEventListener(type, function () { rail.classList.remove('is-held'); }); });
         // Any later change of the band's size (fonts, logos, a new fit) re-measures.
-        if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(rail);
+        if (typeof ResizeObserver === 'function') {
+          var width = rail.clientWidth;
+          new ResizeObserver(function () { if (rail.clientWidth !== width) { width = rail.clientWidth; refresh(); } else if (!rail.classList.contains('is-marquee')) update(); }).observe(rail);
+        }
       }
-      update();
+      refresh();
     });
   }
   if (typeof window.addEventListener === 'function') window.addEventListener('resize', railHint);

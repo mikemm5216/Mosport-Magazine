@@ -314,6 +314,15 @@ html[data-fit] .cover-lines {grid-template-columns:repeat(auto-fit,minmax(calc(1
 .rail-back {left:calc(var(--rail-start,0px) + 8px)}
 :is(.rail-more,.rail-back)[hidden] {display:none}
 :is(.rail-more,.rail-back):hover,:is(.rail-more,.rail-back):focus-visible {background:#2152d6}
+/* Ticker (Founder 2026-12-02 10:48, as Mosport-Terminal's LiveTicker): the row moves left by one set of chips
+   (--rail-loop) per loop and stops under the pointer, keyboard focus or a held finger. Reduced motion never
+   gets .is-marquee (app.js railTicker). */
+.rail.is-marquee {overflow:hidden}
+.rail.is-marquee .rail-inner {width:max-content;max-width:none;margin:0;padding:0;overflow:visible;animation:rail-marquee var(--rail-duration,45s) linear infinite}
+.rail.is-marquee .chip {flex-grow:0;flex-shrink:0}
+.rail.is-marquee .chip:first-child {border-inline-start:0}
+.rail.is-marquee:is(:hover,:focus-within) .rail-inner,.rail.is-held .rail-inner {animation-play-state:paused}
+@keyframes rail-marquee {to {transform:translateX(calc(-1 * var(--rail-loop,50%)))}}
 /* Date picker: the site's date label with the native picker laid invisibly over it. */
 .day-pick {position:relative;display:inline-flex;align-items:center;border:1px solid var(--rule);border-radius:5px;background:var(--card);color:var(--ink);padding:4px 30px 4px 10px;cursor:pointer;min-height:32px}
 .day-pick::after {content:"";position:absolute;right:9px;top:50%;width:12px;height:12px;transform:translateY(-50%);border:2px solid currentColor;border-top-width:4px;border-radius:2px;opacity:.7}

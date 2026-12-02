@@ -236,10 +236,10 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
         assert.equal(await page.locator('footer .foot-inner').count(), 1);
         if (latest) {
           assert.match(await page.locator('#daily-root h1').innerText(), /^日報 · \d{1,2}月\d{1,2}日$/);
-          assert.equal(await page.locator('.rail .chip').count(), latest.finals.length);
+          assert.equal(await page.locator('.rail .chip:not([data-rail-clone])').count(), latest.finals.length);
           assert.deepEqual(await page.locator('.daily ul').first().locator('.score').allTextContents(), latest.finals.map(g => g.awayScore + '–' + g.homeScore));
           assert.equal(await page.locator('.daily mo-team-logo, .rail mo-team-logo').count(), 0);
-          for (const href of await page.locator('.rail .chip').evaluateAll(as => as.map(a => a.getAttribute('href'))))
+          for (const href of await page.locator('.rail .chip:not([data-rail-clone])').evaluateAll(as => as.map(a => a.getAttribute('href'))))
             assert.match(href, /^reader-v3\.html\?.*game=\d{10}/);
         }
         assert.equal(await page.evaluate(() => document.documentElement.lang), 'zh-Hant');
