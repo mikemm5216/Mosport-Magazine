@@ -1,9 +1,10 @@
 {
   "schema": "mosport-media/daily-social@1",
   "day": "2026-12-01",
-  "dateBasis": "day = ET league day of the source daily report (leagueDay); each column states its own taipeiDate",
-  "generatedAt": "2026-12-02T12:19:46.533Z",
+  "dateBasis": "day = ET league day before the slate (the daily report's leagueDay when one exists); each column states its own taipeiDate",
+  "generatedAt": "2026-12-02T13:26:35.787Z",
   "source": {
+    "kind": "daily-report",
     "path": "data/daily/2026-12-01.json",
     "sha256": "af7bd6898cb185ca6051bb9c85d204ca967652fe2f2961321bfbc49ddaa8a7a5",
     "url": "https://www.mosport.app/data/daily/2026-12-01.json"
@@ -39,6 +40,7 @@
         "0022600334",
         "0022600335"
       ],
+      "facts_sha256": "abb13ab747a81f0a6c6ef1e820661785fe54689cd9063f15f6f23b82fd33126a",
       "image": {
         "url": "https://www.mosport.app/data/social/2026-12-01-schedule.jpg",
         "file": "data/social/2026-12-01-schedule.jpg",
@@ -47,8 +49,9 @@
         "height": 1350,
         "format": "jpeg"
       },
-      "generatedAt": "2026-12-02T12:19:46.533Z",
+      "generatedAt": "2026-12-02T13:26:35.787Z",
       "source": {
+        "kind": "daily-report",
         "path": "data/daily/2026-12-01.json",
         "sha256": "af7bd6898cb185ca6051bb9c85d204ca967652fe2f2961321bfbc49ddaa8a7a5"
       }
@@ -77,6 +80,7 @@
         "0022600326",
         "0022600325"
       ],
+      "facts_sha256": "fe8ce4147ebd2ae68d7d143790bbb260a6cf294ea009f445e6517e9fbc75d180",
       "image": {
         "url": "https://www.mosport.app/data/social/2026-12-01-results.jpg",
         "file": "data/social/2026-12-01-results.jpg",
@@ -85,8 +89,9 @@
         "height": 1350,
         "format": "jpeg"
       },
-      "generatedAt": "2026-12-02T12:19:46.533Z",
+      "generatedAt": "2026-12-02T13:26:35.787Z",
       "source": {
+        "kind": "daily-report",
         "path": "data/daily/2026-12-01.json",
         "sha256": "af7bd6898cb185ca6051bb9c85d204ca967652fe2f2961321bfbc49ddaa8a7a5"
       }

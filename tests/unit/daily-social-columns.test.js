@@ -150,9 +150,9 @@ test('the document names the exact source bytes; the validator refuses every mis
   const d = doc();
   assert.equal(d.schema, 'mosport-media/daily-social@1');
   assert.equal(d.day, '2026-12-01');
-  assert.deepEqual(d.source, { path: 'data/daily/2026-12-01.json', sha256: FIXTURE_SHA, url: 'https://www.mosport.app/data/daily/2026-12-01.json' });
+  assert.deepEqual(d.source, { kind: 'daily-report', path: 'data/daily/2026-12-01.json', sha256: FIXTURE_SHA, url: 'https://www.mosport.app/data/daily/2026-12-01.json' });
   for (const c of Object.values(d.columns)) {
-    assert.deepEqual(c.source, { path: 'data/daily/2026-12-01.json', sha256: FIXTURE_SHA });
+    assert.deepEqual(c.source, { kind: 'daily-report', path: 'data/daily/2026-12-01.json', sha256: FIXTURE_SHA });
     assert.equal(c.generatedAt, GEN);
     assert.deepEqual(c.image, { url: 'https://www.mosport.app/data/social/2026-12-01-' + c.column + '.jpg',
       file: 'data/social/2026-12-01-' + c.column + '.jpg', sha256: sha(JPEG[c.column]), width: 1080, height: 1350, format: 'jpeg' });
@@ -281,4 +281,68 @@ test('column wording: no 今晚 / 昨夜 in the shared text; each card is titled
   assert.deepEqual(D.forbiddenHits(sched + ' ' + res), []);
   // The carousel (no column title) keeps its own wording.
   assert.match(D.cardText(D.cardHtml(plan.facts, { kind: 'slate', items: plan.facts.slate, page: 3, pages: 4, logoMode: 'prototype' })), /今晚賽程/);
+});
+
+/* ---------- 今日賽程 does not depend on last night's results (DOT review 2026-12-02, PR #123) ---------- */
+const slate = () => load().slate;
+const onlyDoc = (s = slate()) => Social.buildDocument(Social.scheduleOnlyReport('2026-12-01', s), null, fakeImages(['schedule']), GEN);
+
+test('schedule-only document: built from the official schedule, 今日賽程 only, same text and facts hash as the daily-report build', () => {
+  const d = onlyDoc();
+  assert.deepEqual(Object.keys(d.columns), ['schedule']);
+  assert.deepEqual(d.source, { kind: 'official-schedule', slateDay: '2026-12-02', sha256: Social.factsSha('schedule', load()) });
+  const full = doc().columns.schedule;
+  assert.equal(d.columns.schedule.text, full.text);
+  assert.equal(d.columns.schedule.marker, full.marker);
+  assert.equal(d.columns.schedule.facts_sha256, full.facts_sha256);
+  assert.deepEqual(d.columns.schedule.games, full.games);
+  assert.deepEqual(Social.validateDocument(d), []);
+  assert.deepEqual(Social.checkAgainstSchedule(d, slate()), []);
+  // A different official schedule (moved tipoff, dropped game) no longer matches.
+  const moved = slate().map((g, i) => (i === 3 ? { ...g, tipoff: '2026-12-03T03:00:00Z' } : g));
+  assert.ok(Social.checkAgainstSchedule(d, moved).length);
+  assert.ok(Social.checkAgainstSchedule(d, slate().slice(1)).length);
+  assert.deepEqual(Social.checkAgainstSchedule(doc(), slate()), ['SOURCE_KIND']);
+  assert.deepEqual(Social.checkAgainstSource(d, bytes), ['SOURCE_KIND']);
+  // It can never carry 昨日賽果: results need the verified daily report.
+  const forged = JSON.parse(JSON.stringify(d));
+  forged.columns.results = JSON.parse(JSON.stringify(doc().columns.results));
+  assert.ok(Social.validateDocument(forged).includes('COLUMN_RESULTS_NEEDS_DAILY_REPORT'));
+  assert.throws(() => Social.buildDocument({ ...load(), slate: slate() }, null, fakeImages(), GEN), /RESULTS_NEED_DAILY_REPORT/);
+  // No games on the official schedule: no column, no file.
+  assert.throws(() => onlyDoc([]), /NO_COLUMNS/);
+});
+
+test('scheduled 今日賽程 slot picks the file for today\'s ET slate; no finals last night does not matter; zero games skips; a missing file fails', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'social-sched-'));
+  try {
+    const now = '2026-12-02T22:30:00Z'; // 06:30 Taipei 12/3 = 17:30 ET 12/2
+    const none = () => [];
+    // Games on the schedule but no social file yet: a failure, never a quiet skip.
+    assert.throws(() => Social.scheduledScheduleDay(now, { siteRoot: root, slateFor: slate }), /SCHEDULE_FILE_MISSING/);
+    // No game that ET day: normal skip.
+    assert.deepEqual(Social.scheduledScheduleDay(now, { siteRoot: root, slateFor: none }), { day: '', slateDay: '2026-12-02' });
+    // A schedule-only file (no daily JSON anywhere in this tree, i.e. no finals last night) is enough.
+    const out = await Social.writeSocial(Social.scheduleOnlyReport('2026-12-01', slate()), null, { siteRoot: root, images: fakeImages(['schedule']), generatedAt: GEN });
+    assert.deepEqual(out.files, ['data/social/2026-12-01.json', 'data/social/2026-12-01-schedule.jpg']);
+    assert.ok(!fs.existsSync(path.join(root, 'data/daily')));
+    assert.deepEqual(Social.scheduledScheduleDay(now, { siteRoot: root, slateFor: () => { throw new Error('NOT_NEEDED'); } }), { day: '2026-12-01', slateDay: '2026-12-02' });
+    // The next morning this file is yesterday's slate: it is not reused.
+    assert.throws(() => Social.scheduledScheduleDay('2026-12-03T22:30:00Z', { siteRoot: root, slateFor: slate }), /SCHEDULE_FILE_MISSING/);
+    assert.equal(Social.scheduledScheduleDay('2026-12-03T22:30:00Z', { siteRoot: root, slateFor: none }).day, '');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('public build gate: a schedule-only file ships without a daily report, is checked against the official schedule, and must give way once the daily report exists', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'social-gate-only-'));
+  try {
+    const out = await Social.writeSocial(Social.scheduleOnlyReport('2026-12-01', slate()), null, { siteRoot: root, images: fakeImages(['schedule']), generatedAt: GEN });
+    // jpegSize needs a real SOF header; rewrite the card with one and refresh its hash.
+    const jpeg = Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 1350 >> 8, 1350 & 255, 1080 >> 8, 1080 & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xFF, 0xD9]);
+    const made = await Social.writeSocial(Social.scheduleOnlyReport('2026-12-01', slate()), null, { siteRoot: root, images: { schedule: { bytes: jpeg, width: 1080, height: 1350 } }, generatedAt: GEN });
+    assert.deepEqual(made.files, out.files);
+    assert.deepEqual(socialGate(new Set(), root, slate).sort(), [...made.files].sort());
+    assert.throws(() => socialGate(new Set(), root, () => slate().slice(2)), /SOCIAL_INVALID: 2026-12-01/);
+    assert.throws(() => socialGate(new Set(['2026-12-01']), root, slate), /SOCIAL_SCHEDULE_ONLY_BUT_DAILY_EXISTS/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

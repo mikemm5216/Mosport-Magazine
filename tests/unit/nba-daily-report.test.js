@@ -329,3 +329,89 @@ test('writeReport writes the social columns from the exact daily bytes it just w
     R.useSiteRoot(path.join(root, 'site'));
   }
 });
+
+/* ---------- 今日賽程 does not depend on last night's results (DOT review 2026-12-02, PR #123) ---------- */
+test('no finals last night: the scheduled run still writes the 今日賽程 social column from the official schedule', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-schedule-only-'));
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = Social.writeSocial;
+  try {
+    // Nothing was played on ET 2026-11-29; two games are on the official schedule for ET 2026-11-30.
+    const site = fixtureSite(tmp, [['0022699004', 'BOS', 'NYK', '2026-11-30T23:00:00Z'], ['0022699005', 'LAL', 'DEN', '2026-12-01T02:00:00Z']]);
+    writePins(site, {});
+    R.useSiteRoot(site);
+    const calls = [];
+    Social.writeSocial = async (report, bytes, opts) => {
+      calls.push({ report, bytes });
+      const rel = 'data/social/' + report.leagueDay + '.json';
+      fs.mkdirSync(path.join(opts.siteRoot, 'data/social'), { recursive: true });
+      fs.writeFileSync(path.join(opts.siteRoot, rel), JSON.stringify({ columns: { schedule: { slateDay: report.slateDay } } }));
+      return { files: [rel, 'data/social/' + report.leagueDay + '-schedule.jpg'] };
+    };
+    const out = path.join(tmp, 'run.json');
+    const run = await R.main(['--schedule-only', '--write', '--now', NOW, '--out-report', out]);
+    assert.equal(run.publish, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].bytes, null); // no daily JSON: schedule-only source
+    assert.equal(calls[0].report.leagueDay, '2026-11-29');
+    assert.equal(calls[0].report.slateDay, '2026-11-30');
+    assert.deepEqual(calls[0].report.finals, []);
+    assert.deepEqual(calls[0].report.slate.map(g => g.nbaGameId), ['0022699004', '0022699005']);
+    const summary = JSON.parse(fs.readFileSync(out, 'utf8'));
+    assert.equal(summary.reason, 'SOCIAL_SCHEDULE_ADDED');
+    assert.deepEqual(summary.publishFiles, ['site/data/social/2026-11-29.json', 'site/data/social/2026-11-29-schedule.jpg']);
+    assert.ok(!fs.existsSync(path.join(site, 'data/daily/2026-11-29.json')));
+    assert.equal(R.checkPublish(out).code, 0);
+    assert.equal(R.prTitle(summary), 'Social 今日賽程 column for ET slate 2026-11-30 (no daily report in this run)');
+    assert.match(R.prBody(summary), /site\/data\/social\/2026-11-29\.json\) sha256 `[0-9a-f]{64}`/);
+    // Second slot the same day: the column is already there, nothing is written or published again.
+    const again = await R.main(['--schedule-only', '--write', '--now', '2026-11-30T08:57:00Z']);
+    assert.equal(again.publish, false);
+    assert.equal(calls.length, 1);
+    // A dry run writes nothing.
+    fs.rmSync(path.join(site, 'data/social'), { recursive: true });
+    const dry = await R.main(['--schedule-only', '--now', NOW]);
+    assert.equal(dry.publish, false);
+    assert.equal(calls.length, 1);
+  } finally {
+    Social.writeSocial = real;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
+});
+
+test('ensureScheduleSocial: zero games writes nothing; an existing daily JSON is used as the source', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-report-ensure-'));
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = Social.writeSocial;
+  try {
+    const site = fixtureSite(tmp, [FINAL_GAME]); // nothing scheduled for ET 2026-11-30
+    writePins(site, {});
+    R.useSiteRoot(site);
+    const calls = [];
+    Social.writeSocial = async (report, bytes) => { calls.push({ report, bytes }); return { files: ['data/social/' + report.leagueDay + '.json'] }; };
+    assert.deepEqual(await R.ensureScheduleSocial(NOW), { day: '2026-11-29', slateDay: '2026-11-30', files: [] });
+    assert.equal(calls.length, 0);
+    // The daily JSON for that ET day is already published but has no social file: both columns come from its bytes.
+    fs.mkdirSync(path.join(site, 'data/daily'), { recursive: true });
+    const daily = Buffer.from(JSON.stringify({ schema: R.SCHEMA, leagueDay: '2026-11-29', slateDay: '2026-11-30', finals: [], slate: [] }));
+    fs.writeFileSync(path.join(site, 'data/daily/2026-11-29.json'), daily);
+    const made = await R.ensureScheduleSocial(NOW);
+    assert.deepEqual(made.files, ['data/social/2026-11-29.json']);
+    assert.deepEqual(calls[0].bytes, daily);
+  } finally {
+    Social.writeSocial = real;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    R.useSiteRoot(path.join(root, 'site'));
+  }
+});
+
+test('workflow: scheduled report runs always reach the generate step and ask for the 今日賽程 column', () => {
+  const yaml = fs.readFileSync(path.join(root, '.github/workflows/nba-daily-report.yml'), 'utf8');
+  const verify = yaml.slice(yaml.indexOf('\n  report_verify:\n'), yaml.indexOf('\n  report_publish:\n'));
+  assert.ok(verify.includes("if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'"));
+  assert.ok(verify.includes('if [ -n "$DATE" ]; then args+=(--scheduled --ensure-schedule); else args+=(--schedule-only); fi'));
+  const social = yaml.slice(yaml.indexOf('\n  social:\n'), yaml.indexOf('\n  social_alert:\n'));
+  // The 今日賽程 slot selects its file from the official schedule, not from the daily report index.
+  assert.ok(social.includes('date=$(node scripts/daily-social-columns.js scheduled-schedule-day) || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }'));
+});

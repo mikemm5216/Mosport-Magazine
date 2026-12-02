@@ -21,7 +21,10 @@ column `text` **as is** — no rewording, shortening, extra hashtags or emoji �
 - 「昨日賽果」: `columns.results.text` + `columns.results.image.url`. For Taipei day D, use the file of ET day
   D−1 (e.g. Taipei 12/2 17:30 → `2026-12-01.json`, ET 12/1 finals). Check `taipeiDate` equals D.
 - When the file is live: the daily bot PR merges after the 16:30 Taipei report run and Vercel deploys it,
-  normally before 17:30 Taipei on `results.taipeiDate`. Missing file or missing column → no X post that slot.
+  normally before 17:30 Taipei on `results.taipeiDate`. 「今日賽程」 exists even after a night without finals (built from
+  the official schedule). Missing file or missing column → no X post that slot.
+- Corrections: when the Meta run for that column published a correction, the X post must be the same correction text.
+  Take it from that run's output (`columns.<column>.x.text`, sha256 in `columns.<column>.x.sha256`), not from the file.
 - `x_weighted_length` is the weighted count, and `x_weighted_length_autolink` counts the bare
   `www.mosport.app` as an auto-linked URL (23); both are ≤ 280. If X still refuses the text, report it —
   do not edit the text.

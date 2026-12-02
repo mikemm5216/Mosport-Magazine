@@ -14,7 +14,8 @@ run-name: >-
 # social: after the page is live on www.mosport.app, post each column's one shared text (from
 #         /data/social/<ET day>.json, never the English copy) to Threads and Instagram (@mosport.app);
 #         X (@Mosportapp) is manual: this job never posts to X and receives no X secret; the run output and
-#         dry run show the X draft (the same column text and its sha256). Skip cleanly when Meta secrets are absent.
+#         dry run show the X draft (the same column text and its sha256). Both Meta platforms are required: a platform that is not
+#         configured or does not get this version fails the job and opens the per-column alert.
 #         A manual dry run (dry_run=true) gets no secrets and no network: it reads the checked-out files only.
 #         「昨日賽果」 at 17:30 / 17:52 Taipei, 「今日賽程」 slot at 06:30 Taipei (22:30 UTC; target on air by 07:00, buffer for GitHub schedule delay).
 #         Scheduled posting runs only when MOSPORT_DAILY_REPORT_ENABLED is 'all' AND MOSPORT_SOCIAL_ENABLED is 'on';
@@ -163,7 +164,10 @@ jobs:
 
       - name: Generate the daily report and freeze the change
         id: gate
-        if: github.event_name == 'workflow_dispatch' || steps.scheduled_day.outputs.day != ''
+        # Scheduled runs always reach this step: even with no report to write (no finals last night, or the
+        # report is not ready), the 「今日賽程」 social column for today's ET slate is built from the verified
+        # official schedule, so the morning post never depends on last night's results.
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         env:
           DRY: ${{ steps.mode.outputs.dry }}
           DATE: ${{ steps.scheduled_day.outputs.day || steps.mode.outputs.date }}
@@ -173,7 +177,9 @@ jobs:
           base=$(git rev-parse HEAD)
           echo "base=$base" >> "$GITHUB_OUTPUT"
           args=()
-          [ "$EVENT_NAME" = schedule ] && args+=(--scheduled)
+          if [ "$EVENT_NAME" = schedule ]; then
+            if [ -n "$DATE" ]; then args+=(--scheduled --ensure-schedule); else args+=(--schedule-only); fi
+          fi
           [ -n "$DATE" ] && args+=(--date "$DATE")
           if [ "$DRY" = true ]; then
             node scripts/nba-daily-report.js "${args[@]}" --out-report "$RUNNER_TEMP/out/report.json"
@@ -416,7 +422,24 @@ jobs:
     outputs:
       skipped: ${{ steps.post.outputs.skipped }}
       failed: ${{ steps.post.outputs.failed }}
+      column: ${{ steps.column.outputs.column }}
     steps:
+      # 06:30 Taipei slot → 「今日賽程」; 17:30 / 17:52 slots → 「昨日賽果」; manual → the chosen column.
+      # Resolved first so a failure anywhere later can still be alerted per column.
+      - name: Resolve the column
+        id: column
+        env:
+          IN_COLUMN: ${{ github.event_name == 'workflow_dispatch' && inputs.column || '' }}
+          SCHEDULE: ${{ github.event.schedule }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          case "$EVENT_NAME:$SCHEDULE" in
+            'schedule:30 22 * * *') column=schedule ;;
+            schedule:*) column=results ;;
+            *) column="${IN_COLUMN:-all}" ;;
+          esac
+          case "$column" in all|results|schedule) ;; *) echo "Invalid column"; exit 1 ;; esac
+          echo "column=$column" >> "$GITHUB_OUTPUT"
       # Scheduled runs post from main. A manual dispatch runs the ref it was dispatched on (github.sha), so a
       # dry run can check a branch before merge; the workflow file itself also comes from that ref.
       - uses: actions/checkout@v4
@@ -442,18 +465,24 @@ jobs:
             date=$(node -e "const R=require('./scripts/nba-daily-report.js'); process.stdout.write(R.defaultFinalsDay(new Date().toISOString()))")
           fi
           if ! [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "Invalid date (expected YYYY-MM-DD)"; exit 1; fi
+          social="site/data/social/${date}.json"
+          [ -f "$social" ] || { echo "No social file in this checkout for $date"; exit 1; }
+          args=(--date "$date" --social-sha "$(sha256sum "$social" | awk '{print $1}')" --column "$column" --dry-run)
           report="site/data/daily/${date}.json"
-          [ -f "$report" ] || { echo "No report in this checkout for $date"; exit 1; }
-          expected_sha=$(sha256sum "$report" | awk '{print $1}')
-          node scripts/nba-daily-social.js --date "$date" --sha "$expected_sha" --column "$column" --dry-run > "$RUNNER_TEMP/dry.json"
+          [ -f "$report" ] && args+=(--sha "$(sha256sum "$report" | awk '{print $1}')")
+          node scripts/nba-daily-social.js "${args[@]}" > "$RUNNER_TEMP/dry.json"
           cat "$RUNNER_TEMP/dry.json"
           node -e '
             const r = require(process.argv[1]);
-            const rows = ["### Social dry run " + r.source.daily + " (sha256 " + r.source.dailySha256 + ")", "",
+            const rows = ["### Social dry run " + r.source.social + " (sha256 " + r.source.socialSha256 + ", source " + r.source.kind + ")", "",
               "secretsRead=" + r.secretsRead + " network=" + r.network + " posted=none", "",
-              "| column | platform | sha256 of text | identical |", "| --- | --- | --- | --- |"];
+              "| column | version | platform | sha256 of text | identical |", "| --- | --- | --- | --- | --- |"];
             for (const [c, w] of Object.entries(r.wouldPost))
-              for (const p of ["threads", "instagram", "x"]) rows.push("| " + c + " | " + (p === "x" ? "x (manual draft)" : p) + " | `" + w[p].sha256 + "` | " + w.identicalAcrossPlatforms + " |");
+              for (const p of ["threads", "instagram", "x"]) {
+                const name = p === "x" ? "x (manual draft)" : p;
+                rows.push("| " + c + " | normal | " + name + " | `" + w[p].sha256 + "` | " + w.identicalAcrossPlatforms + " |");
+                rows.push("| " + c + " | correction | " + name + " | `" + w.ifCorrection[p] + "` | " + w.ifCorrection.identicalAcrossPlatforms + " |");
+              }
             console.log(rows.join("\n"));
           ' "$RUNNER_TEMP/dry.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Summarize Meta credential expiry
@@ -484,36 +513,24 @@ jobs:
           SOCIAL_POST_RECEIPTS_FILE: ${{ runner.temp }}/x-receipts.json
           CORRECTION: ${{ github.event_name == 'workflow_dispatch' && inputs.correction || false }}
           DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.date || '' }}
-          IN_COLUMN: ${{ github.event_name == 'workflow_dispatch' && inputs.column || '' }}
-          SCHEDULE: ${{ github.event.schedule }}
+          COLUMN: ${{ steps.column.outputs.column }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set +e
-          # 06:30 Taipei slot → 「今日賽程」; 17:30 / 17:52 slots → 「昨日賽果」; manual → the chosen column.
-          case "$EVENT_NAME:$SCHEDULE" in
-            'schedule:30 22 * * *') column=schedule ;;
-            schedule:*) column=results ;;
-            *) column="${IN_COLUMN:-all}" ;;
-          esac
-          case "$column" in all|results|schedule) ;; *) echo "Invalid column"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1 ;; esac
-          if [ -z "${THREADS_USER_ID}${THREADS_ACCESS_TOKEN}" ] || [ -z "$THREADS_USER_ID" ] || [ -z "$THREADS_ACCESS_TOKEN" ]; then
-            threads_ready=0
-          else
-            threads_ready=1
-          fi
-          if [ -z "${IG_USER_ID}${IG_ACCESS_TOKEN}" ] || [ -z "$IG_USER_ID" ] || [ -z "$IG_ACCESS_TOKEN" ]; then
-            ig_ready=0
-          else
-            ig_ready=1
-          fi
-          # X stays manual: no X secret is passed to this step and nothing is posted to X.
-          if [ "$threads_ready" != 1 ] && [ "$ig_ready" != 1 ]; then
-            echo "skipped=true" >> "$GITHUB_OUTPUT"
-            echo "Social secrets are not set; social skipped (site report is independent)."
-            exit 0
-          fi
+          column="$COLUMN"
+          # No pre-check for secrets here: a required platform without credentials is a missed post and the
+          # script fails for it (so the alert opens). X stays manual: no X secret reaches this step.
           date="${DATE}"
-          if [ "$EVENT_NAME" = schedule ]; then
+          if [ "$EVENT_NAME" = schedule ] && [ "$column" = schedule ]; then
+            # 「今日賽程」: the file that covers today's ET slate. Independent of last night's results; empty
+            # only when the official schedule has no game; a missing file with games on the schedule fails.
+            date=$(node scripts/daily-social-columns.js scheduled-schedule-day) || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
+            if [ -z "$date" ]; then
+              echo "skipped=true" >> "$GITHUB_OUTPUT"
+              echo "No game on the official schedule for today's ET slate."
+              exit 0
+            fi
+          elif [ "$EVENT_NAME" = schedule ]; then
             date=$(node scripts/nba-daily-report.js scheduled-social-day) || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
             if [ -z "$date" ]; then
               echo "skipped=true" >> "$GITHUB_OUTPUT"
@@ -528,21 +545,28 @@ jobs:
             echo "failed=true" >> "$GITHUB_OUTPUT"
             exit 1
           fi
+          social="site/data/social/${date}.json"
           report="site/data/daily/${date}.json"
-          if [ ! -f "$report" ]; then
-            echo "skipped=true" >> "$GITHUB_OUTPUT"
-            echo "No report on main for $date (likely no qualifying finals)."
-            exit 0
+          if [ ! -f "$social" ]; then
+            if [ "$column" != schedule ] && [ ! -f "$report" ]; then
+              echo "skipped=true" >> "$GITHUB_OUTPUT"
+              echo "No report on main for $date (likely no qualifying finals)."
+              exit 0
+            fi
+            echo "SOCIAL_FILE_MISSING: $social"
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            exit 1
           fi
-          expected_sha=$(node -e "const fs=require('fs'),c=require('crypto');process.stdout.write(c.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'))" "$report")
-          args=(--date "$date" --sha "$expected_sha" --column "$column")
+          social_sha=$(sha256sum "$social" | awk '{print $1}')
+          args=(--date "$date" --social-sha "$social_sha" --column "$column")
+          [ -f "$report" ] && args+=(--sha "$(sha256sum "$report" | awk '{print $1}')")
           [ "$CORRECTION" = true ] && args+=(--correction)
           # Wait for the checked-out revision to be live on Vercel.
           for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o /tmp/daily.json -w '%{http_code}' "https://www.mosport.app/data/daily/${date}.json" || true)
+            code=$(curl -s -o /tmp/social.json -w '%{http_code}' "https://www.mosport.app/data/social/${date}.json" || true)
             if [ "$code" = 200 ]; then
-              got=$(sha256sum /tmp/daily.json | awk '{print $1}')
-              [ "$got" = "$expected_sha" ] && break
+              got=$(sha256sum /tmp/social.json | awk '{print $1}')
+              [ "$got" = "$social_sha" ] && break
             fi
             sleep 150
           done
@@ -550,12 +574,6 @@ jobs:
           rc=$?
           set -e
           cat "$RUNNER_TEMP/social.json"
-          reason=$(node -e "const r=require(process.argv[1]); process.stdout.write(r.reason||'')" "$RUNNER_TEMP/social.json" || true)
-          if [ "$reason" = SECRETS_MISSING ]; then
-            echo "skipped=true" >> "$GITHUB_OUTPUT"
-            echo "Social secrets are not set; social skipped (site report is independent)."
-            exit 0
-          fi
           if [ $rc -eq 0 ]; then
             echo "skipped=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -598,13 +616,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COLUMN: ${{ needs.social.outputs.column }}
         run: |
           body="$RUNNER_TEMP/issue.md"
-          key="<!-- mosport-daily-social-failure:$(date -u +%F) -->"
+          # One alert per target Taipei date + column: 「昨日賽果」 17:30 and the next 「今日賽程」 06:30 fall on the
+          # same UTC day but get separate entries; a retry of the same column on the same day is deduped.
+          case "$COLUMN" in all|results|schedule) ;; *) COLUMN=unknown ;; esac
+          key="<!-- mosport-daily-social-failure:$(TZ=Asia/Taipei date +%F):$COLUMN -->"
           {
             echo '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。'
             echo
-            echo "**每日社群發文失敗。** 未完成的平台沒有重試亂發；請查看執行紀錄（不會包含 token）。"
+            echo "**每日社群發文未完成（欄目：$COLUMN，台北 $(TZ=Asia/Taipei date +%F)）。** 至少一個必發平台沒有送達本版文案；已送達的平台保留收據，補跑只補缺的平台，不會重發。請查看執行紀錄（不會包含 token）。"
             echo "執行紀錄：$RUN_URL"
             echo "$key"
           } > "$body"

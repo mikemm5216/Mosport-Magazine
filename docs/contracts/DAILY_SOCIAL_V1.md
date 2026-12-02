@@ -46,7 +46,7 @@ slot decides when anything runs (the 「今日賽程」 cron is `30 22 * * *` UT
   "day": "2026-12-01",
   "dateBasis": "day = ET league day of the source daily report (leagueDay); each column states its own taipeiDate",
   "generatedAt": "2026-12-02T08:31:00.000Z",
-  "source": { "path": "data/daily/2026-12-01.json", "sha256": "<64 hex>", "url": "https://www.mosport.app/data/daily/2026-12-01.json" },
+  "source": { "kind": "daily-report", "path": "data/daily/2026-12-01.json", "sha256": "<64 hex>", "url": "https://www.mosport.app/data/daily/2026-12-01.json" },
   "posting": "Threads, Instagram and the manual X draft use each column text byte for byte",
   "columns": { "schedule": { ... }, "results": { ... } }
 }
@@ -69,9 +69,10 @@ Every column object:
 | `threads_length`, `threads_code_points` | `text.length` and code points; ≤ 500 |
 | `ig_length` | `text.length`; ≤ 2200 |
 | `games` | NBA game IDs the column covers, in source order |
+| `facts_sha256` | sha256 of the facts the column states (results: game, teams, final scores; schedule: game, teams, tipoffs). The same value whichever source built the column; the publisher's version hash is `sha256([column, marker, text, facts_sha256])` |
 | `image` | `{ url, file, sha256, width, height, format: "jpeg" }` — the Design D column card |
 | `generatedAt` | ISO time of generation |
-| `source` | `{ path, sha256 }` of the exact daily JSON bytes |
+| `source` | `{ kind, path, sha256 }` of the exact daily JSON bytes, or `{ kind, slateDay, sha256 }` for a schedule-only file (see Sources) |
 
 A column is **absent** when the source has no data for it (no finals → no `results`, no slate → no
 `schedule`); with neither, no file is written. Nothing is filled with 0, a placeholder or a default.
@@ -101,10 +102,12 @@ two-column layout. Threads and Instagram attach the column card; X attaches it m
 ## Producers and consumers
 
 - Producer: `nba-daily-report.js --write` writes the columns in the same bot PR as the daily JSON
-  (`writeReport` → `daily-social-columns.js writeSocial`). If the daily JSON is unchanged but the social
+  (`writeReport` → `daily-social-columns.js writeSocial`). Every scheduled report run also calls
+  `ensureScheduleSocial()` (`--ensure-schedule`, or `--schedule-only` when no report is written), see Sources. If the daily JSON is unchanged but the social
   file is missing, a manual report run adds only the social files (`SOCIAL_ADDED`).
-- Public build: `build-public-release.js socialGate` ships a file only if its day is in the daily index,
-  `checkAgainstSource()` passes against the exact daily bytes (schema, hash, texts the generator would
+- Public build: `build-public-release.js socialGate` ships a daily-report file only if its day is in the daily index and
+  `checkAgainstSource()` passes against the exact daily bytes; a schedule-only file only if its day is **not** in the
+  daily index and `checkAgainstSchedule()` passes against the repository's official schedule. In both cases it checks (schema, hash, texts the generator would
   produce), and each JPEG's hash and size match. Any other file in `site/data/social` stops the build.
 - Publisher: `nba-daily-social.js --column schedule|results|all` (see `docs/ops/META-SOCIAL-SETUP.md`).
 - Manual X: the CONTROL routine 「Mosport daily X post draft」 (see `docs/ops/X-SOCIAL-SETUP.md`).
@@ -115,3 +118,37 @@ Focus games, analysis and postgame review come only from MOSPORT-A (Mosport-NBA 
 after a separate decision. They would be a new column key with its own validator; `RESEARCH_PAGE_ENABLED`
 in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any column key other than
 `schedule` and `results` until then.
+
+## Sources: 「今日賽程」 does not depend on last night's results
+
+| `source.kind` | When | Columns | `source` |
+|---|---|---|---|
+| `daily-report` | a daily report exists for the ET day `day` | `results` and/or `schedule` | `path`, `sha256` of the daily JSON bytes, `url` |
+| `official-schedule` | no daily report for `day` (no finals last night, or the report is not out yet) | `schedule` only | `slateDay` (= `day` + 1), `sha256` = the schedule column's `facts_sha256` |
+
+- Every scheduled report run (16:30 / 16:57 Taipei) makes sure the file for today's ET slate has a schedule column:
+  from the daily JSON if one exists for that day, otherwise from the verified official schedule
+  (`nba-daily-report.js tonightSlate`: season catalog + saved schedule observations). No game on the schedule → no file.
+- When the daily report for that day is published later, the file is rebuilt from it (both columns). The schedule
+  column keeps the same marker, text and `facts_sha256`, so it is not a new version and is not posted twice.
+- A schedule-only file never carries 「昨日賽果」; the validator refuses it.
+- The 06:30 slot picks its file with `daily-social-columns.js scheduled-schedule-day`: the file whose schedule column
+  covers today's ET slate. It does not read the daily report index. No game that ET day → skip (normal). Games on the
+  schedule but no such file → `SCHEDULE_FILE_MISSING`, the job fails and the alert opens.
+
+## Versions, corrections and what counts as delivered
+
+- A column **version** = marker + text + facts (`columnContentHash`). The first post of a version is the plain `text`.
+- A correction is decided once per column per run. If any platform needs a correction (its receipt holds another
+  version, or the operator passed `correction=true`), **every** platform that posts in that run sends the same
+  correction text (`Correction [<16 hex of the version hash>] · ` + text, or the short fallback when that would pass
+  X's limit), and the manual X draft in the run output is that same text with the same sha256
+  (`columns.<column>.version` and `.x`).
+- A platform has this version only if a receipt holds this version hash or a live post's text equals this version's
+  text. An older post with the same marker but another text is reported as `OLD_POST_FOUND_VERSION_UNCONFIRMED`:
+  nothing is posted, no delivery receipt is written, and the run fails so someone looks. Publishing over it needs the
+  explicit `correction=true` dispatch.
+- Threads and Instagram are both required (`REQUIRED_PLATFORMS`). A platform without credentials
+  (`REQUIRED_PLATFORM_NOT_CONFIGURED`), a failed post or an unconfirmed old post makes the run
+  `SOCIAL_PARTIAL_OR_FAILED` (`partial: true` when the other platform delivered). The delivered platform keeps its
+  receipt; a rerun only posts where the version is missing. One platform never waits for the other.

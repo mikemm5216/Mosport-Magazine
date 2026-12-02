@@ -13,6 +13,8 @@
  * zh-TW wording, FORBIDDEN_TERMS, cards) and x-text.js (weightedLength). No analysis, no picks, no
  * focus games (those come only from MOSPORT-A, NBA #200/#201; not wired here). Missing data removes
  * the whole column: no finals → no 「昨日賽果」, no slate → no 「今日賽程」, neither → no file.
+ * 「今日賽程」 does not depend on last night's results: with no daily report for the ET day, the file is built
+ * from the verified official schedule alone (source.kind "official-schedule", schedule column only).
  * Never posts, never reads social secrets, never deploys.
  *
  *   node scripts/daily-social-columns.js --input site/data/daily/2026-12-01.json --out <dir>   (preview, outside site/)
@@ -159,6 +161,19 @@ function columnFacts4Hash(column, report) {
   if (column === 'results') return (report.finals || []).map(({ nbaGameId, away, home, awayScore, homeScore }) => [nbaGameId, away, home, awayScore, homeScore]);
   return (report.slate || []).map(({ nbaGameId, away, home, tipoff }) => [nbaGameId, away, home, tipoff]);
 }
+/** sha256 of that fingerprint, stored per column as `facts_sha256` (same value whichever source built the column). */
+function factsSha(column, report) { return sha256(JSON.stringify(columnFacts4Hash(column, report))); }
+
+/* Sources. A document is built either from the published daily report (both columns) or, when no daily
+ * report exists for that ET day (no finals last night, or the report is not out yet), from the verified
+ * official schedule alone (「今日賽程」 only). 「今日賽程」 never depends on last night's results. */
+const KIND_DAILY = 'daily-report', KIND_SCHEDULE = 'official-schedule';
+/** A report-shaped object carrying only the official slate (no finals): input for a schedule-only document. */
+function scheduleOnlyReport(day, slate) {
+  if (!DAY_RE.test(day || '')) throw new Blocked('BAD_LEAGUE_DAY', day);
+  return { schema: Report.SCHEMA, leagueDay: day, slateDay: Report.addEtDays(day, 1), skip: true, finals: [],
+    slate: (slate || []).map(({ nbaGameId, away, home, tipoff }) => ({ nbaGameId, away, home, tipoff })) };
+}
 
 /**
  * Assemble the public document. `images[column]` = { bytes, width, height } (JPEG) from the renderer.
@@ -168,13 +183,17 @@ function buildDocument(report, dailyBytes, images, generatedAt) {
   const { columns } = planColumns(report);
   if (!Object.keys(columns).length) throw new Blocked('NO_COLUMNS', report && report.leagueDay);
   const day = report.leagueDay;
-  const source = { path: Report.reportRel(day), sha256: sha256(dailyBytes) };
+  const scheduleOnly = !dailyBytes;
+  if (scheduleOnly && columns.results) throw new Blocked('RESULTS_NEED_DAILY_REPORT', day);
+  const source = scheduleOnly
+    ? { kind: KIND_SCHEDULE, slateDay: report.slateDay, sha256: factsSha('schedule', report) }
+    : { kind: KIND_DAILY, path: Report.reportRel(day), sha256: sha256(dailyBytes) };
   const doc = {
     schema: SCHEMA,
     day,
-    dateBasis: 'day = ET league day of the source daily report (leagueDay); each column states its own taipeiDate',
+    dateBasis: 'day = ET league day before the slate (the daily report\'s leagueDay when one exists); each column states its own taipeiDate',
     generatedAt,
-    source: { ...source, url: publicUrl(source.path) },
+    source: scheduleOnly ? { ...source } : { ...source, url: publicUrl(source.path) },
     posting: 'Threads, Instagram and the manual X draft use each column text byte for byte',
     columns: {}
   };
@@ -191,6 +210,7 @@ function buildDocument(report, dailyBytes, images, generatedAt) {
       text: c.text, link: LINK,
       ...c.counts,
       games: c.games,
+      facts_sha256: factsSha(column, report),
       image: { url: publicUrl(rel), file: rel, sha256: sha256(img.bytes), width: img.width, height: img.height, format: 'jpeg' },
       generatedAt,
       source
@@ -214,7 +234,10 @@ function validateDocument(doc, opts = {}) {
   if (!DAY_RE.test(doc.day || '')) e.push('DAY');
   if (!isIso(doc.generatedAt)) e.push('GENERATED_AT');
   const src = doc.source || {};
-  if (src.path !== Report.reportRel(doc.day) || !HEX64.test(src.sha256 || '') || src.url !== publicUrl(src.path)) e.push('SOURCE');
+  const scheduleOnly = src.kind === KIND_SCHEDULE;
+  if (scheduleOnly) {
+    if (!DAY_RE.test(doc.day || '') || src.slateDay !== Report.addEtDays(doc.day, 1) || !HEX64.test(src.sha256 || '') || 'path' in src || 'url' in src) e.push('SOURCE');
+  } else if (src.kind !== KIND_DAILY || src.path !== Report.reportRel(doc.day) || !HEX64.test(src.sha256 || '') || src.url !== publicUrl(src.path)) e.push('SOURCE');
   if (opts.sourceSha256 && src.sha256 !== opts.sourceSha256) e.push('SOURCE_SHA_MISMATCH');
   const cols = doc.columns;
   if (!cols || typeof cols !== 'object' || Array.isArray(cols)) return e.concat('COLUMNS');
@@ -224,6 +247,9 @@ function validateDocument(doc, opts = {}) {
     const c = cols[k];
     const p = 'COLUMN_' + String(k).toUpperCase() + '_';
     if (!COLUMNS.includes(k) || !c || c.column !== k) { e.push(p + 'UNKNOWN'); continue; }
+    if (scheduleOnly && k !== 'schedule') { e.push(p + 'NEEDS_DAILY_REPORT'); continue; }
+    if (!HEX64.test(c.facts_sha256 || '')) e.push(p + 'FACTS_SHA');
+    if (scheduleOnly && c.facts_sha256 !== src.sha256) e.push(p + 'FACTS_SOURCE_MISMATCH');
     if (c.title !== TITLES[k]) e.push(p + 'TITLE');
     if (!DAY_RE.test(c.taipeiDate || '')) e.push(p + 'TAIPEI_DATE');
     const markerDay = k === 'results' ? doc.day : c.taipeiDate;
@@ -245,7 +271,7 @@ function validateDocument(doc, opts = {}) {
     if (img.file !== imageRel(doc.day, k) || img.url !== publicUrl(img.file) || !HEX64.test(img.sha256 || '') ||
         img.format !== 'jpeg' || !isInt(img.width) || !isInt(img.height) || !img.width || !img.height) e.push(p + 'IMAGE');
     if (!isIso(c.generatedAt)) e.push(p + 'GENERATED_AT');
-    if (!c.source || c.source.path !== src.path || c.source.sha256 !== src.sha256) e.push(p + 'SOURCE');
+    if (!c.source || c.source.kind !== src.kind || c.source.path !== src.path || c.source.sha256 !== src.sha256) e.push(p + 'SOURCE');
   }
   return e;
 }
@@ -256,18 +282,61 @@ function validateDocument(doc, opts = {}) {
  * edits). Used by the public build. Returns errors.
  */
 function checkAgainstSource(doc, dailyBytes) {
+  if (doc && doc.source && doc.source.kind !== KIND_DAILY) return ['SOURCE_KIND'];
   const e = validateDocument(doc, { sourceSha256: sha256(dailyBytes) });
   if (e.length) return e;
+  let report;
+  try { report = JSON.parse(dailyBytes.toString('utf8')); } catch (err) { return ['SOURCE_UNUSABLE:' + err.message]; }
+  return comparePlan(doc, report, e);
+}
+
+/**
+ * The same check for a schedule-only document: `slate` is the verified official schedule of
+ * doc.source.slateDay as the repository holds it (nba-daily-report.js tonightSlate). Returns errors.
+ */
+function checkAgainstSchedule(doc, slate) {
+  if (!doc || !doc.source || doc.source.kind !== KIND_SCHEDULE) return ['SOURCE_KIND'];
+  let report;
+  try { report = scheduleOnlyReport(doc.day, slate); } catch (err) { return ['SOURCE_UNUSABLE:' + (err.code || err.message)]; }
+  const e = validateDocument(doc, { sourceSha256: factsSha('schedule', report) });
+  if (e.length) return e;
+  return comparePlan(doc, report, e);
+}
+
+function comparePlan(doc, report, e) {
   let plan;
-  try { plan = planColumns(JSON.parse(dailyBytes.toString('utf8'))).columns; } catch (err) { return ['SOURCE_UNUSABLE:' + (err.code || err.message)]; }
+  try { plan = planColumns(report).columns; } catch (err) { return ['SOURCE_UNUSABLE:' + (err.code || err.message)]; }
   for (const k of COLUMNS) {
     const have = doc.columns[k], want = plan[k];
     if (!have && !want) continue;
     if (!have || !want) { e.push('COLUMN_' + k.toUpperCase() + (have ? '_NOT_SUPPORTED_BY_SOURCE' : '_MISSING')); continue; }
     if (have.text !== want.text || have.marker !== want.marker || have.taipeiDate !== want.taipeiDate ||
         JSON.stringify(have.games) !== JSON.stringify(want.games)) e.push('COLUMN_' + k.toUpperCase() + '_TEXT_MISMATCH');
+    else if (have.facts_sha256 !== factsSha(k, report)) e.push('COLUMN_' + k.toUpperCase() + '_FACTS_MISMATCH');
   }
   return e;
+}
+
+/**
+ * Which social file the scheduled 「今日賽程」 slot posts: the one whose schedule column covers the ET slate
+ * day of `nowIso`. It does not look at the daily report or last night's finals. Returns { day } to post,
+ * { day: '' } when the official schedule has no game that ET day (normal skip), and throws
+ * SCHEDULE_FILE_MISSING when games exist but no social file carries them (a failure the alert sees).
+ */
+function scheduledScheduleDay(nowIso, opts = {}) {
+  const siteRoot = path.resolve(opts.siteRoot || path.join(__dirname, '..', 'site'));
+  const slateDay = Report.etDate(nowIso);
+  const day = Report.addEtDays(slateDay, -1);
+  const file = path.join(siteRoot, socialRel(day));
+  if (fs.existsSync(file)) {
+    let doc = null;
+    try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* reported below */ }
+    const c = doc && doc.columns && doc.columns.schedule;
+    if (c && c.slateDay === slateDay) return { day, slateDay };
+  }
+  const slate = (opts.slateFor || Report.tonightSlate)(slateDay);
+  if (!slate.length) return { day: '', slateDay };
+  throw new Blocked('SCHEDULE_FILE_MISSING', 'ET ' + slateDay + ' has ' + slate.length + ' games but ' + socialRel(day) + ' has no 今日賽程 column');
 }
 
 /* ---------- rendering (Playwright, offline) ---------- */
@@ -333,6 +402,11 @@ async function writeSocial(report, dailyBytes, opts = {}) {
 }
 
 async function main(argv = process.argv.slice(2)) {
+  if (argv[0] === 'scheduled-schedule-day') {
+    // Prints the ET day file the 「今日賽程」 slot posts now ('' = no games that ET day). Exits 1 on SCHEDULE_FILE_MISSING.
+    console.log(scheduledScheduleDay(argv[1] || new Date().toISOString()).day);
+    return null;
+  }
   const { values } = parseArgs({ args: argv, options: {
     input: { type: 'string' }, out: { type: 'string' }, write: { type: 'boolean', default: false }
   } });
@@ -368,7 +442,8 @@ if (require.main === module) {
 
 module.exports = {
   SCHEMA, COLUMNS, TITLES, TARGET_TAIPEI, LINK, HASHTAGS, RESULT_LINES, DENSE_FROM, MARKER_RE,
+  KIND_DAILY, KIND_SCHEDULE,
   socialRel, imageRel, publicUrl, columnMarker, parseMarker, xAutolinkLength,
-  resultsText, scheduleText, measure, planColumns, columnFacts4Hash, buildDocument,
-  validateDocument, checkAgainstSource, renderImages, writeSocial, main, sha256
+  resultsText, scheduleText, measure, planColumns, columnFacts4Hash, factsSha, scheduleOnlyReport, buildDocument,
+  validateDocument, checkAgainstSource, checkAgainstSchedule, scheduledScheduleDay, renderImages, writeSocial, main, sha256
 };

@@ -122,8 +122,8 @@ Michael sets it (repository variable, his decision; no agent changes it):
 3. Confirm the Meta secrets and account verification (section 7). Instagram and Threads acceptance of
    the column JPEG URL is only observable on the first live post.
 4. Point the manual X routine at the social file ([X-SOCIAL-SETUP.md](X-SOCIAL-SETUP.md#manual-x-post-current-2026-12-02)).
-5. Note: 「今日賽程」 exists only when a daily report exists for the previous ET night (the report needs at
-   least one verified final). After a night without games there is no morning 「今日賽程」 post.
+5. Note: 「今日賽程」 does not need a daily report for the previous ET night. With no report it is built from the
+   verified official schedule alone (section 8). Only a day with no game on the official schedule has no morning post.
 
 ## 6. Dedupe, corrections, and receipts
 
@@ -138,3 +138,22 @@ Michael sets it (repository variable, his decision; no agent changes it):
 Michael adds the repository secrets on his own device. CONTROL reports only whether each secret is set.
 
 Before any live post, the job uses the Threads publishing credentials to read `GET /me?fields=id,username` and checks the returned ID and username against `THREADS_USER_ID` and `THREADS_HANDLE`. It uses the Instagram publishing credentials to read `GET /{IG_USER_ID}?fields=username` and checks the returned username against `IG_HANDLE`. A mismatch reports `CREDENTIAL_ACCOUNT_MISMATCH`. A failed verification request reports `CREDENTIAL_ACCOUNT_UNVERIFIED`. Either status fails the job before any platform can publish. A dry run skips account verification and publishing.
+
+## 8. Not delivered: alerts, partial runs and old posts (2026-12-02)
+
+- **Both platforms are required.** If Threads or Instagram has no credentials, fails, or only carries an older post,
+  the social job fails and the alert issue gets an entry. The other platform still posts and keeps its receipt.
+  Rerun the same slot (`workflow_dispatch`, `step=social`, the ET `date`, the `column`, `dry_run=false`) after fixing
+  the cause: only the missing platform is posted. No Meta secret at all also fails the job (`SECRETS_MISSING`).
+- **Alert entries are per target Taipei date and column** (`mosport-daily-social-failure:<Taipei date>:<column>`), in
+  the existing alert issue. 「昨日賽果」 17:30 and the next morning's 「今日賽程」 06:30 get separate entries even though
+  they fall on the same UTC day; the 17:52 retry of the same column adds nothing new.
+- **`OLD_POST_FOUND_VERSION_UNCONFIRMED`**: the account already has a post with this column's marker, but its text is
+  not the current version and no receipt says otherwise. Nothing was posted. Look at the post (`id` / `permalink` in
+  the run output); if the current version should replace it, dispatch with `correction=true`.
+- **Corrections** use one text for Threads, Instagram and the manual X draft in that run (see
+  [contract](../contracts/DAILY_SOCIAL_V1.md#versions-corrections-and-what-counts-as-delivered)). Paste the X draft
+  from `columns.<column>.x.text` of that run, not from the social file, when the run was a correction.
+- **「今日賽程」 without a daily report**: after a night with no finals the 16:30 run opens a bot PR that only adds
+  `site/data/social/<ET day>.json` and its schedule card (title "Social 今日賽程 column for ET slate …"). It goes through
+  the same verify, public build and squash-merge path as the daily report PR.

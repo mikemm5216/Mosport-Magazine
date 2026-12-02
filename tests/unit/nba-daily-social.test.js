@@ -63,14 +63,12 @@ function liveSite(state = {}) {
 const site = liveSite();
 const runAt = opts => S.run({ leagueDay: '2026-11-29', now: NOW, ...opts });
 
-test('missing secrets skip cleanly and never look like a failure', async () => {
-  const out = await S.run({
-    leagueDay: '2026-11-29',
-    env: {},
-    fetch: async () => { throw new Error('FETCH_SHOULD_NOT_RUN'); }
+test('no Meta secrets at all is a missed post: the run fails (alert) without any request', async () => {
+  await assert.rejects(S.run({ leagueDay: '2026-11-29', env: {}, fetch: async () => { throw new Error('FETCH_SHOULD_NOT_RUN'); } }), err => {
+    assert.equal(err.result.reason, 'SECRETS_MISSING');
+    assert.deepEqual(err.result.errors, ['threads:REQUIRED_PLATFORM_NOT_CONFIGURED', 'instagram:REQUIRED_PLATFORM_NOT_CONFIGURED']);
+    return true;
   });
-  assert.equal(out.skipped, true);
-  assert.equal(out.reason, 'SECRETS_MISSING');
 });
 
 test('redact strips tokens from logs', () => {
@@ -246,10 +244,10 @@ test('Threads and Instagram send each column text byte for byte with the card; X
   assert.equal(out.columns.results.instagram.permalink, 'https://www.instagram.com/p/igp2/');
 });
 
-test('X secrets alone post nothing: the job skips as SECRETS_MISSING without any request', async () => {
-  const out = await runAt({ env: xEnv, fetch: async () => { throw new Error('FETCH_SHOULD_NOT_RUN'); } });
-  assert.equal(out.reason, 'SECRETS_MISSING');
+test('X secrets alone post nothing: the run fails as SECRETS_MISSING without any request', async () => {
+  await assert.rejects(runAt({ env: xEnv, fetch: async () => { throw new Error('FETCH_SHOULD_NOT_RUN'); } }), err => err.result.reason === 'SECRETS_MISSING');
   assert.equal(S.X_AUTOMATION, false);
+  assert.deepEqual(S.REQUIRED_PLATFORMS, ['threads', 'instagram']);
 });
 
 test('dedupes an already-published Threads post for the same column and day', async () => {
@@ -267,22 +265,22 @@ test('dedupes an already-published Threads post for the same column and day', as
 
 test('dedupes Instagram using the column text as the caption', async () => {
   const fake = platformFake({ instagram: [{ id: 'ig1', caption: resultsText, permalink: 'https://www.instagram.com/p/x/' }] });
-  const out = await runAt({ column: 'results', fetch: fake.fetch, env: { IG_USER_ID: '2', IG_ACCESS_TOKEN: 'i' } });
+  const out = await runAt({ column: 'results', requiredPlatforms: ['instagram'], fetch: fake.fetch, env: { IG_USER_ID: '2', IG_ACCESS_TOKEN: 'i' } });
   assert.equal(out.columns.results.instagram.state, 'ALREADY_POSTED');
-  assert.equal(out.columns.results.threads.state, 'SKIPPED_NO_SECRETS');
+  assert.equal(out.columns.results.threads.state, 'SKIPPED_NOT_REQUIRED');
   assert.equal(fake.sent.instagram.length, 0);
 });
 
 test('each column dedupes on its own marker: a posted 昨日賽果 never blocks 今日賽程', async () => {
   const threadsEnv = { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't' };
   const fake = platformFake({ threads: [{ id: 'old', text: resultsText, permalink: 'https://www.threads.com/@mosport.app/post/old' }] });
-  const out = await runAt({ fetch: fake.fetch, env: threadsEnv });
+  const out = await runAt({ requiredPlatforms: ['threads'], fetch: fake.fetch, env: threadsEnv });
   assert.equal(out.columns.results.threads.state, 'ALREADY_POSTED');
   assert.equal(out.columns.schedule.threads.state, 'PUBLISHED');
   assert.deepEqual(fake.sent.threads.map(p => p.text), [scheduleText]);
   // A legacy English post for the same ET day is not a column post either.
   const legacy = platformFake({ threads: [{ id: 'eng', text: copy.threads }] });
-  const again = await runAt({ column: 'results', fetch: legacy.fetch, env: threadsEnv });
+  const again = await runAt({ column: 'results', requiredPlatforms: ['threads'], fetch: legacy.fetch, env: threadsEnv });
   assert.equal(again.columns.results.threads.state, 'PUBLISHED');
   assert.deepEqual(legacy.sent.threads.map(p => p.text), [resultsText]);
 });
@@ -298,7 +296,7 @@ test('--column limits the run to one column', async () => {
 test('refuses to post when the live JSON does not match the expected digest', async () => {
   const fetchImpl = async url => site(url) || (() => { throw new Error('unexpected ' + url); })();
   await assert.rejects(
-    () => runAt({ expectedSha: '0'.repeat(64), fetch: fetchImpl, env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't' } }),
+    () => runAt({ expectedSha: '0'.repeat(64), requiredPlatforms: ['threads'], fetch: fetchImpl, env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't' } }),
     err => err.message === 'PAGE_SHA_MISMATCH'
   );
 });
@@ -532,7 +530,7 @@ function correctionFixture(t, column = 'results') {
     setReport(value, images) { state.report = value; state.social = socialFor(value, images); },
     setImages(images) { state.resultsImage = images.results; state.scheduleImage = images.schedule; },
     failReadback(value) { readbackError = value; },
-    run: (opts = {}) => runAt({ column, fetch, env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't', SOCIAL_POST_RECEIPTS_FILE: file }, ...opts }),
+    run: (opts = {}) => runAt({ column, requiredPlatforms: ['threads'], fetch, env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't', SOCIAL_POST_RECEIPTS_FILE: file }, ...opts }),
     state: o => o.columns[column].threads
   };
 }
@@ -697,4 +695,210 @@ test('workflow: the social job passes no X secret, and the dry-run step gets no 
   // 06:30 Asia/Taipei slot (target 07:00) exists and is gated by MOSPORT_SOCIAL_ENABLED like the other social slots.
   assert.match(yaml, /- cron: '30 22 \* \* \*'/);
   assert.match(job, /github\.event\.schedule == '30 22 \* \* \*'\) && vars\.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars\.MOSPORT_SOCIAL_ENABLED == 'on'/);
+});
+
+/* ---------- DOT review 2026-12-02 (PR #123): corrections, required platforms, old posts, alert key, schedule-only ---------- */
+const bothEnv = file => ({ ...metaEnv, SOCIAL_POST_RECEIPTS_FILE: file });
+function tmpReceipts(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'social-dot-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return path.join(dir, 'receipts.json');
+}
+const v2 = { ...report, finals: [{ ...report.finals[0], awayScore: 113 }] };
+
+test('correction: one shared text and sha256 for Threads, Instagram and the manual X draft', async t => {
+  // DOT case: both Meta platforms already carry a same-day older post (no receipts), operator sends --correction.
+  const oldText = resultsText.replace('112', '110');
+  assert.notEqual(oldText, resultsText);
+  const fake = platformFake({
+    threads: [{ id: 'th-old', text: oldText, permalink: 'https://www.threads.com/@mosport.app/post/th-old' }],
+    instagram: [{ id: 'ig-old', caption: oldText, permalink: 'https://www.instagram.com/p/ig-old/' }]
+  });
+  const out = await runAt({ column: 'results', correction: true, fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) });
+  const c = out.columns.results;
+  assert.equal(c.threads.state, 'CORRECTION_PUBLISHED');
+  assert.equal(c.instagram.state, 'CORRECTION_PUBLISHED');
+  assert.equal(fake.sent.threads.length, 1);
+  assert.equal(fake.sent.instagram.length, 1);
+  const sentText = fake.sent.threads[0].text;
+  assert.match(sentText, /^Correction \[.{16}\] · MOSPORT 昨日賽果 · 美東 2026-11-29\n/);
+  assert.equal(fake.sent.instagram[0].caption, sentText);
+  assert.equal(c.x.text, sentText);
+  assert.equal(c.x.state, 'MANUAL_DRAFT');
+  assert.deepEqual([...new Set([c.x.sha256, c.version.sha256, c.threads.textSha256, c.instagram.textSha256, sha(Buffer.from(sentText, 'utf8'))])].length, 1);
+  assert.equal(c.version.correction, true);
+  assert.deepEqual(fake.xCalls, []);
+});
+
+test('correction with different platform states: same text on both, no duplicate, rerun posts nothing', async t => {
+  const file = tmpReceipts(t);
+  // v1 reached Threads only (Instagram failed that day and has nothing).
+  const first = platformFake();
+  await assert.rejects(runAt({ column: 'results', fetch: first.fetch, env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't', SOCIAL_POST_RECEIPTS_FILE: file } }));
+  assert.equal(first.sent.threads.length, 1);
+  // v2 (a corrected final) arrives; both platforms are configured now.
+  const fake = platformFake({ site: liveSite({ report: v2, social: socialFor(v2) }), threads: first.timelines.threads });
+  const out = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) });
+  const c = out.columns.results;
+  assert.equal(c.threads.state, 'CORRECTION_PUBLISHED');
+  assert.equal(c.instagram.state, 'CORRECTION_PUBLISHED');
+  assert.equal(fake.sent.threads.length, 1);
+  assert.equal(fake.sent.instagram.length, 1);
+  assert.equal(fake.sent.threads[0].text, fake.sent.instagram[0].caption);
+  assert.equal(c.x.text, fake.sent.threads[0].text);
+  assert.match(c.x.text, /^Correction \[.{16}\] · /);
+  assert.match(c.x.text, /熱火 113–108 騎士/);
+  // Rerun of the same version: nothing is posted again and the X draft is still that same correction text.
+  const again = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) });
+  assert.equal(again.columns.results.threads.state, 'ALREADY_POSTED');
+  assert.equal(again.columns.results.instagram.state, 'ALREADY_POSTED');
+  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, 2);
+  assert.equal(again.columns.results.x.text, c.x.text);
+  assert.equal(again.columns.results.x.sha256, c.x.sha256);
+});
+
+test('a required platform that is not configured: the other still posts and keeps its receipt, the run fails as partial, the rerun fills only the gap', async t => {
+  const file = tmpReceipts(t);
+  const fake = platformFake();
+  await assert.rejects(runAt({ column: 'results', fetch: fake.fetch, env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't', SOCIAL_POST_RECEIPTS_FILE: file } }), err => {
+    assert.equal(err.message, 'SOCIAL_PARTIAL_OR_FAILED');
+    const c = err.result.columns.results;
+    assert.equal(c.threads.state, 'PUBLISHED');
+    assert.deepEqual(c.instagram, { state: 'NOT_DELIVERED', error: 'REQUIRED_PLATFORM_NOT_CONFIGURED' });
+    assert.deepEqual(c.delivered, ['threads']);
+    assert.deepEqual(c.notDelivered, ['instagram']);
+    assert.equal(err.result.partial, true);
+    assert.deepEqual(err.result.errors, ['results:instagram:REQUIRED_PLATFORM_NOT_CONFIGURED']);
+    assert.equal(err.result.receiptsValid, true);
+    return true;
+  });
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts['threads:1:results'].id, 'tp1');
+  // Instagram credentials are added; the rerun posts only to Instagram, with the same text.
+  const out = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) });
+  assert.equal(out.reason, 'OK');
+  assert.equal(out.columns.results.threads.state, 'ALREADY_POSTED');
+  assert.equal(out.columns.results.instagram.state, 'PUBLISHED');
+  assert.equal(fake.sent.threads.length, 1);
+  assert.deepEqual(fake.sent.instagram.map(b => b.caption), [resultsText]);
+  assert.deepEqual(out.columns.results.notDelivered, []);
+});
+
+test('a platform failure is also partial: Threads fails, Instagram posts, the run fails for the alert', async t => {
+  const fake = platformFake({ failThreads: true });
+  await assert.rejects(runAt({ column: 'schedule', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) }), err => {
+    assert.equal(err.result.columns.schedule.threads.state, 'FAILED');
+    assert.equal(err.result.columns.schedule.instagram.state, 'PUBLISHED');
+    assert.equal(err.result.partial, true);
+    return true;
+  });
+});
+
+test('an older post with the same marker is not this version: no repost, reported as unconfirmed, the run fails', async t => {
+  // DOT case: no receipt; the platform has a 08:00 post, this version says 08:30.
+  const moved = { ...report, slate: [{ ...report.slate[0], tipoff: '2026-11-30T00:30:00Z' }] };
+  const movedSocial = socialFor(moved);
+  assert.equal(movedSocial.columns.schedule.marker, social.columns.schedule.marker);
+  assert.notEqual(movedSocial.columns.schedule.text, scheduleText);
+  const fake = platformFake({
+    site: liveSite({ report: moved, social: movedSocial }),
+    threads: [{ id: 'th-0800', text: scheduleText, permalink: 'https://www.threads.com/@mosport.app/post/th-0800' }],
+    instagram: [{ id: 'ig-same', caption: movedSocial.columns.schedule.text, permalink: 'https://www.instagram.com/p/ig-same/' }]
+  });
+  const file = tmpReceipts(t);
+  await assert.rejects(runAt({ column: 'schedule', fetch: fake.fetch, env: bothEnv(file) }), err => {
+    const c = err.result.columns.schedule;
+    assert.equal(c.threads.state, 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+    assert.equal(c.threads.id, 'th-0800');
+    assert.equal(c.threads.contentHash, null);
+    assert.equal(c.threads.versionConfirmed, false);
+    // Only an exact text match counts as this version delivered.
+    assert.equal(c.instagram.state, 'ALREADY_POSTED');
+    assert.equal(c.instagram.contentHash, S.columnContentHash('schedule', movedSocial.columns.schedule));
+    assert.deepEqual(c.delivered, ['instagram']);
+    assert.deepEqual(c.notDelivered, ['threads']);
+    assert.deepEqual(err.result.errors, ['schedule:threads:OLD_POST_FOUND_VERSION_UNCONFIRMED']);
+    return true;
+  });
+  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, 0);
+  // The unconfirmed find is not stored as a delivery receipt.
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts;
+  assert.equal(saved['threads:1:schedule'], undefined);
+  // The explicit correction path publishes this version once on the platform that lacks it.
+  const fixed = await runAt({ column: 'schedule', correction: true, fetch: fake.fetch, env: bothEnv(file) });
+  assert.equal(fixed.columns.schedule.threads.state, 'CORRECTION_PUBLISHED');
+  assert.equal(fake.sent.threads.length, 1);
+});
+
+test('alert key: target Taipei date + column; two columns on one UTC day differ, a retry of one column does not', () => {
+  // 昨日賽果 17:30 Taipei 12/2 and 今日賽程 06:30 Taipei 12/3 both fall on UTC 2026-12-02.
+  const results = S.alertKey('results', '2026-12-02T09:30:00Z');
+  const retry = S.alertKey('results', '2026-12-02T09:52:00Z');
+  const schedule = S.alertKey('schedule', '2026-12-02T22:30:00Z');
+  assert.equal(results, 'mosport-daily-social-failure:2026-12-02:results');
+  assert.equal(schedule, 'mosport-daily-social-failure:2026-12-03:schedule');
+  assert.equal(retry, results);
+  assert.notEqual(schedule, results);
+  assert.equal(S.alertKey('nonsense', '2026-12-02T09:30:00Z'), 'mosport-daily-social-failure:2026-12-02:unknown');
+  // The workflow builds the same key and keeps the existing issue + comment dedupe (no new alert pipeline).
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const alert = yaml.slice(yaml.indexOf('\n  social_alert:\n'), yaml.indexOf('\n  token_check:\n'));
+  assert.ok(alert.includes('key="<!-- mosport-daily-social-failure:$(TZ=Asia/Taipei date +%F):$COLUMN -->"'));
+  assert.ok(alert.includes('COLUMN: ${{ needs.social.outputs.column }}'));
+  assert.ok(alert.includes('if ! grep -qF "$key" <<< "$seen"; then gh issue comment'));
+  assert.doesNotMatch(alert, /date -u \+%F/);
+  const job = yaml.slice(yaml.indexOf('\n  social:\n'), yaml.indexOf('\n  social_alert:\n'));
+  assert.match(job, /column: \$\{\{ steps\.column\.outputs\.column \}\}/);
+  // No shell pre-check that could turn a missing required platform into a quiet skip.
+  assert.doesNotMatch(job, /threads_ready|ig_ready|SECRETS_MISSING/);
+});
+
+test('今日賽程 from the official schedule alone: posted without any daily report for that ET day', async t => {
+  const only = Social.buildDocument(Social.scheduleOnlyReport('2026-11-29', report.slate), null,
+    { schedule: { bytes: schedJpeg, width: 1080, height: 1350 } }, '2026-11-30T08:31:00Z');
+  assert.equal(only.source.kind, 'official-schedule');
+  assert.deepEqual(Object.keys(only.columns), ['schedule']);
+  // Same facts, same text and same content hash as the column built from a daily report.
+  assert.equal(only.columns.schedule.text, scheduleText);
+  assert.equal(S.columnContentHash('schedule', only.columns.schedule), S.columnContentHash('schedule', social.columns.schedule));
+  const fake = platformFake();
+  const requested = [];
+  const fetch = async (url, o = {}) => {
+    const u = String(url);
+    requested.push(u);
+    if (u === 'https://www.mosport.app/data/social/2026-11-29.json') return bufRes(Buffer.from(JSON.stringify(only)));
+    if (u.startsWith('https://www.mosport.app/data/daily/')) return bufRes(Buffer.from('not found'), 404);
+    return fake.fetch(url, o);
+  };
+  const out = await runAt({ column: 'schedule', fetch, env: bothEnv(tmpReceipts(t)) });
+  assert.equal(out.reason, 'OK');
+  assert.equal(out.columns.schedule.threads.state, 'PUBLISHED');
+  assert.equal(out.columns.schedule.instagram.state, 'PUBLISHED');
+  assert.deepEqual(fake.sent.threads.map(b => b.text), [scheduleText]);
+  assert.ok(!requested.some(u => u.includes('/data/daily/')));
+  // 昨日賽果 has no data in a schedule-only file: reported, never invented.
+  const all = await runAt({ column: 'all', fetch, env: bothEnv(tmpReceipts(t)) });
+  assert.deepEqual(all.columns.results, { state: 'SKIPPED_NO_DATA', reason: 'SOCIAL_COLUMN_ABSENT' });
+  // Dry run of the schedule-only file checks it against the official schedule (no daily JSON needed).
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'social-site-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'data/social'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'data/social/2026-11-29.json'), JSON.stringify(only, null, 2) + '\n');
+  fs.writeFileSync(path.join(root, 'data/social/2026-11-29-schedule.jpg'), schedJpeg);
+  const dry = await runAt({ dryRun: true, column: 'schedule', siteRoot: root, slateFor: () => report.slate });
+  assert.equal(dry.source.kind, 'official-schedule');
+  assert.equal(dry.wouldPost.schedule.identicalAcrossPlatforms, true);
+  assert.equal(dry.wouldPost.schedule.ifCorrection.identicalAcrossPlatforms, true);
+  await assert.rejects(runAt({ dryRun: true, column: 'schedule', siteRoot: root, slateFor: () => [{ ...report.slate[0], tipoff: '2026-11-30T01:00:00Z' }] }),
+    err => err.result.reason === 'SOCIAL_COLUMN_INVALID');
+});
+
+test('dry run shows the correction text and that it is identical on every platform and within X 280', async t => {
+  const out = await runAt({ dryRun: true, siteRoot: localSite(t) });
+  for (const column of ['results', 'schedule']) {
+    const c = out.wouldPost[column].ifCorrection;
+    assert.match(c.text, /^Correction \[.{16}\] · MOSPORT /);
+    assert.equal(c.threads, c.instagram);
+    assert.equal(c.threads, c.x);
+    assert.ok(c.xWeighted <= 280);
+  }
 });

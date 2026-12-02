@@ -82,12 +82,16 @@ test('every scheduled social slot, 06:30 「今日賽程」 included, stays behi
   const crons = [...yaml.matchAll(/^\s+- cron: '([^']+)'/gm)].map(m => m[1]).filter(c => scheduledStep('report', c) === 'social');
   assert.deepEqual(crons, ['30 9 * * *', '52 9 * * *', '30 22 * * *']);
   for (const c of crons) assert.ok(scheduled.includes("github.event.schedule == '" + c + "'"));
-  assert.equal(yaml.match(/nba-daily-social\.js "\$\{args\[@\]\}"/g).length, 1);
-  assert.ok(job('social').includes('node scripts/nba-daily-social.js "${args[@]}"'));
+  // Only the social job runs the publisher: once in the secret-free dry-run step (--dry-run), once in the posting step.
+  assert.equal(yaml.match(/nba-daily-social\.js "\$\{args\[@\]\}"/g).length, 2);
+  assert.equal(job('social').match(/nba-daily-social\.js "\$\{args\[@\]\}"/g).length, 2);
+  const dryStep = job('social').slice(job('social').indexOf('- name: Dry run (no secrets, no network)'), job('social').indexOf('- name: Summarize Meta credential expiry'));
+  assert.match(dryStep, /args=\(.*--dry-run\)/);
+  assert.equal(dryStep.match(/nba-daily-social\.js "\$\{args\[@\]\}"/g).length, 1);
   // The 06:30 slot posts only 「今日賽程」; the afternoon slots only 「昨日賽果」.
   assert.match(job('social'), /'schedule:30 22 \* \* \*'\) column=schedule ;;\n\s+schedule:\*\) column=results ;;/);
   assert.match(job('social'), /--column "\$column"/);
   // The token check and the report keep their own slots.
-  assert.doesNotMatch(job('token_check'), /0 23/);
-  assert.doesNotMatch(job('report_verify'), /0 23/);
+  assert.doesNotMatch(job('token_check'), /30 22/);
+  assert.doesNotMatch(job('report_verify'), /30 22/);
 });

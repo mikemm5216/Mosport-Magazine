@@ -340,7 +340,7 @@ function dailyGate() {
    data/social/<day>.json simply publishes none. A present file must satisfy mosport-media/daily-social@1, name
    the exact bytes of its daily JSON, carry the texts the generator produces from those bytes, and point at
    JPEGs whose hash and size match. Anything else in data/social stops the build. */
-function socialGate(dailyDays, from = sourceRoot) {
+function socialGate(dailyDays, from = sourceRoot, slateFor = null) {
   const read = rel => {
     if (!/^[a-zA-Z0-9._/-]+$/.test(rel) || rel.split('/').includes('..')) throw Error('INVALID_SOURCE_PATH');
     const p = path.join(from, rel);
@@ -358,11 +358,20 @@ function socialGate(dailyDays, from = sourceRoot) {
     const m = /^(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
     if (!m) continue;
     const day = m[1];
-    if (!dailyDays.has(day)) throw Error('SOCIAL_DAY_NOT_INDEXED: ' + day);
     const rel = Social.socialRel(day);
     let doc;
     try { doc = JSON.parse(read(rel).toString('utf8')); } catch { throw Error('SOCIAL_JSON_INVALID: ' + day); }
-    const errors = Social.checkAgainstSource(doc, read('data/daily/' + day + '.json'));
+    let errors;
+    if (doc && doc.source && doc.source.kind === Social.KIND_SCHEDULE) {
+      // 今日賽程 only, built from the verified official schedule because no daily report exists for this ET day.
+      // Once that day's daily report is published the file must be rebuilt from it (both columns).
+      if (dailyDays.has(day)) throw Error('SOCIAL_SCHEDULE_ONLY_BUT_DAILY_EXISTS: ' + day);
+      const slate = (slateFor || require(path.join(__dirname, 'nba-daily-report.js')).tonightSlate)(doc.source.slateDay);
+      errors = Social.checkAgainstSchedule(doc, slate);
+    } else {
+      if (!dailyDays.has(day)) throw Error('SOCIAL_DAY_NOT_INDEXED: ' + day);
+      errors = Social.checkAgainstSource(doc, read('data/daily/' + day + '.json'));
+    }
     if (errors.length) throw Error('SOCIAL_INVALID: ' + day + ':' + errors.join(','));
     files.push(rel);
     expected.add(name);
