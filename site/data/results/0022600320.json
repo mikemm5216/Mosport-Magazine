@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600320",
+  "espnGameId": "401910069",
+  "away": "MEM",
+  "home": "PHI",
+  "awayScore": 97,
+  "homeScore": 103,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/mem-vs-phi-0022600320",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-02T02:22:42.761Z",
+      "url": "https://www.nba.com/game/0022600320/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-02T02:22:42.893Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600320-R1"
+}
