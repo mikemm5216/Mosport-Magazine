@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-02T02:22:42.900Z",
+    "receiptRef": "MAG-AUTO-0022600320-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600320/box-score",
+        "observedAt": "2026-12-02T02:22:42.761Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200",
+        "observedAt": "2026-12-02T02:22:42.893Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 97,
+        "home": 103,
+        "winner": "PHI"
+      },
+      "decisiveQuarter": {
+        "period": 4,
+        "away": 12,
+        "home": 23,
+        "team": "PHI",
+        "margin": 11
+      },
+      "biggestLead": {
+        "away": 10,
+        "home": 9
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 40,
+          "home": 60,
+          "leader": "PHI",
+          "diff": 20
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 4,
+          "home": 16,
+          "leader": "PHI",
+          "diff": 12
+        },
+        {
+          "stat": "rebounds",
+          "away": 50,
+          "home": 55,
+          "leader": "PHI",
+          "diff": 5
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "PHI",
+      "winner": "PHI",
+      "baseline": {
+        "pick": "PHI",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: MEM 97, PHI 103.",
+        "zh": "終場比分：MEM 97，PHI 103。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 4: MEM 12, PHI 23.",
+        "zh": "第 4 節：MEM 12，PHI 23。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: MEM 10, PHI 9.",
+        "zh": "最大領先：MEM 10，PHI 9。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: MEM 40, PHI 60.",
+        "zh": "禁區得分：MEM 40，PHI 60。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: MEM 4, PHI 16.",
+        "zh": "利用失誤得分：MEM 4，PHI 16。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: MEM 50, PHI 55.",
+        "zh": "籃板：MEM 50，PHI 55。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }
