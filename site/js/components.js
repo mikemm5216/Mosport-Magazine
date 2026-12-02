@@ -112,9 +112,13 @@
   class MoBrandLogo extends HTMLElement {
     connectedCallback() { this.render(); }
     render() {
-      var res = R().resolveLogo(REG(), 'brand-mark', opts());
-      this.className = 'mo-brand mo-tone-' + (this.getAttribute('tone') || 'on-dark');
-      tag(this, 'brand-mark', res);
+      /* On a dark bar the reversed mark (white M, pink S) is used; the original stays for light backgrounds and
+         the favicon (Founder 2026-12-02 09:53). Without a usable reversed mark, the original is drawn. */
+      var tone = this.getAttribute('tone') || 'on-dark', slot = 'brand-mark';
+      var res = tone === 'on-dark' ? R().resolveLogo(REG(), 'brand-mark-on-dark', opts()) : null;
+      if (res && res.state === 'art') slot = 'brand-mark-on-dark'; else res = R().resolveLogo(REG(), 'brand-mark', opts());
+      this.className = 'mo-brand mo-tone-' + tone;
+      tag(this, slot, res);
       if (res.state === 'art') {
         this.innerHTML = '<img src="' + esc(res.src) + '" alt="MOSPORT">';
         var self = this;
