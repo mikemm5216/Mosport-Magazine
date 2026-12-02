@@ -420,7 +420,15 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
           page.locator('[data-reader-day]').fill('2026-11-21')
         ]);
         await waitForFinalCards(1);
-        assert.deepEqual(scheduleRequests, ['0022600051']);
+        // The selected day's game, plus only the ticker's real yesterday / today / tomorrow (Founder 2026-12-02 11:14).
+        const tickerIds = await page.evaluate(() => {
+          const k = v => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(v));
+          const today = k(Date.now()), noon = Date.parse(today + 'T12:00:00+08:00'), days = [k(noon - 864e5), today, k(noon + 864e5)];
+          const cfg = window.MOSPORT_CONFIG;
+          return [...(cfg.editions || []), ...(cfg.seasonEditions || [])].filter(e => days.includes(k(e.tipoff))).map(e => e.id);
+        });
+        assert.ok(scheduleRequests.includes('0022600051'), JSON.stringify(scheduleRequests));
+        assert.deepEqual(scheduleRequests.filter(id => id !== '0022600051' && !tickerIds.includes(id)), []);
         await openMatch('0022600051');
         await page.waitForFunction(() => document.querySelectorAll('.duo-mid strong span').length === 2);
         assert.deepEqual(await page.locator('.duo-mid strong span').allTextContents(), ['104', '106']);
@@ -430,7 +438,19 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
       scheduleRequests.length = 0;
       await page.goto(base + 'reader-v3.html?date=2026-11-28');
       await page.waitForFunction(() => document.querySelectorAll('.cards .card[data-game]').length === 11);
-      assert.equal(new Set(scheduleRequests).size, 11);
+      {
+        // The 11 games of the day, plus only the ticker's real yesterday / today / tomorrow.
+        const dayIds = await page.locator('.cards .card[data-game]').evaluateAll(cs => cs.map(c => c.dataset.game));
+        const tickerIds = await page.evaluate(() => {
+          const k = v => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date(v));
+          const today = k(Date.now()), noon = Date.parse(today + 'T12:00:00+08:00'), days = [k(noon - 864e5), today, k(noon + 864e5)];
+          const cfg = window.MOSPORT_CONFIG;
+          return [...(cfg.editions || []), ...(cfg.seasonEditions || [])].filter(e => days.includes(k(e.tipoff))).map(e => e.id);
+        });
+        const asked = new Set(scheduleRequests);
+        assert.ok(dayIds.length === 11 && dayIds.every(id => asked.has(id)), JSON.stringify([...asked]));
+        assert.deepEqual([...asked].filter(id => !dayIds.includes(id) && !tickerIds.includes(id)), []);
+      }
       assert.equal(await page.locator('.board .card[data-game] .pts').count(), 6);
       assert.equal(await page.getByText(/verified/i).count(), 0);
       assert.equal(await page.locator('.board .ls.has-periods').count(), 3);

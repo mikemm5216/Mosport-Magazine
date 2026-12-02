@@ -39,6 +39,11 @@ mo-brand-logo img {max-width:100%;max-height:100%}
 .rail-inner {display:flex;overflow-x:auto;scrollbar-width:thin}
 .chip {min-width:160px;flex:0 1 215px;padding:8px 17px 11px;border-inline-end:1px solid #394762}
 .chip:first-child {border-inline-start:1px solid #394762}
+/* Ticker day label (昨天 / 今天 / 明天 + date) before each day's games. */
+.rail-day {flex:0 0 auto;display:grid;align-content:center;justify-items:center;gap:2px;padding:0 14px;border-inline-end:1px solid #394762;white-space:nowrap;
+  font:700 calc(14px * var(--fit-up,1))/1 var(--f-cond);letter-spacing:.6px;color:#ffb168;background:#0c1a3b}
+.rail-day small {font:600 calc(13px * var(--fit-up,1))/1 var(--f-cond);color:#c2cde3;letter-spacing:.4px}
+.rail-day:first-child {border-inline-start:1px solid #394762}
 .chip:hover,.chip[aria-current] {background:#1b3159}
 .chip-status {display:block;font:600 calc(14px * var(--fit-up,1)) var(--f-cond);letter-spacing:.6px;color:#c2cde3}
 .team-row {display:flex;align-items:center;gap:10px;min-width:0}
@@ -320,7 +325,7 @@ html[data-fit] .cover-lines {grid-template-columns:repeat(auto-fit,minmax(calc(1
 .rail.is-marquee {overflow:hidden}
 .rail.is-marquee .rail-inner {width:max-content;max-width:none;margin:0;padding:0;overflow:visible;animation:rail-marquee var(--rail-duration,45s) linear infinite}
 .rail.is-marquee .chip {flex-grow:0;flex-shrink:0}
-.rail.is-marquee .chip:first-child {border-inline-start:0}
+.rail.is-marquee :is(.chip,.rail-day):first-child {border-inline-start:0}
 .rail.is-marquee:is(:hover,:focus-within) .rail-inner,.rail.is-held .rail-inner {animation-play-state:paused}
 @keyframes rail-marquee {to {transform:translateX(calc(-1 * var(--rail-loop,50%)))}}
 /* Date picker: the site's date label with the native picker laid invisibly over it. */

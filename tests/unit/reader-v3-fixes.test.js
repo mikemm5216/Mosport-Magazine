@@ -177,6 +177,26 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.locator('.rail-inner .chip').first().focus();
       assert.equal(await page.evaluate(() => document.querySelector('.rail-inner').getAnimations()[0].playState), 'paused', 'stops with keyboard focus');
       await page.evaluate(() => document.activeElement.blur());
+      // Content: the real yesterday (finals only), today and tomorrow, each after its day label, whatever date is shown.
+      const strip = () => page.evaluate(() => {
+        const out = []; let day = null;
+        for (const el of document.querySelector('.rail-inner').children) {
+          if (el.hasAttribute('data-rail-clone')) break;
+          if (el.classList.contains('rail-day')) { day = el.querySelector('b').textContent; out.push({ day, date: el.querySelector('small').textContent, games: [] }); }
+          else out[out.length - 1].games.push({ id: new URL(el.href).searchParams.get('game'), status: el.querySelector('.chip-status').textContent });
+        }
+        return out;
+      });
+      const shown = await strip();
+      const order = ['Yesterday', 'Today', 'Tomorrow'];
+      assert.ok(shown.length >= 1 && shown.every(d => d.games.length > 0), JSON.stringify(shown));
+      assert.deepEqual(shown.map(d => order.indexOf(d.day)), [...shown.map(d => order.indexOf(d.day))].sort((a, b) => a - b));
+      assert.ok(shown.every(d => order.includes(d.day) && /^\d{1,2} [A-Z][a-z]{2}$/.test(d.date)), JSON.stringify(shown));
+      for (const d of shown.filter(d => d.day === 'Yesterday')) assert.ok(d.games.every(g => g.status === 'Final'), JSON.stringify(d));
+      await page.goto(base + 'index.html?lang=en&theme=' + theme + '&date=2026-11-21');
+      await page.locator('.rail.is-marquee').waitFor();
+      await page.waitForFunction(n => document.querySelectorAll('.rail-inner .chip:not([data-rail-clone])').length === n, shown.reduce((t, d) => t + d.games.length, 0));
+      assert.deepEqual(await strip(), shown, 'the ticker does not follow the selected date');
 
       // 7b. Reduced motion: no ticker, no copies; score strip overflow at 1024 shows a fade + › button, which scrolls on.
       await page.emulateMedia({ reducedMotion: 'reduce' });

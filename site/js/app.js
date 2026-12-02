@@ -289,7 +289,8 @@
   if (reducedMotion && typeof reducedMotion.addEventListener === 'function') reducedMotion.addEventListener('change', function () { railHint(); });
   function railTicker(rail, inner) {
     Array.prototype.forEach.call(inner.querySelectorAll('[data-rail-clone]'), function (n) { n.remove(); });
-    var chips = Array.prototype.filter.call(inner.children, function (el) { return el.classList.contains('chip'); });
+    // Day labels travel with their games, so a copy carries them too.
+    var chips = Array.prototype.filter.call(inner.children, function (el) { return el.classList.contains('chip') || el.classList.contains('rail-day'); });
     var on = !(reducedMotion && reducedMotion.matches) && chips.length > 1;
     rail.classList.toggle('is-marquee', on);
     if (!on) { rail.classList.remove('is-held'); return false; }
