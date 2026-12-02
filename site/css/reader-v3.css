@@ -42,7 +42,7 @@ mo-brand-logo img {max-width:100%;max-height:100%}
 /* Ticker day label (昨天 / 今天 / 明天 + date) before each day's games. */
 .rail-day {flex:0 0 auto;display:grid;align-content:center;justify-items:center;gap:2px;padding:0 14px;border-inline-end:1px solid #394762;white-space:nowrap;
   font:700 calc(14px * var(--fit-up,1))/1 var(--f-cond);letter-spacing:.6px;color:#ffb168;background:#0c1a3b}
-.rail-day small {font:600 calc(13px * var(--fit-up,1))/1 var(--f-cond);color:#c2cde3;letter-spacing:.4px}
+.rail-day small {font:600 calc(14px * var(--fit-up,1))/1 var(--f-cond);color:#c2cde3;letter-spacing:.4px}
 .rail-day:first-child {border-inline-start:1px solid #394762}
 .chip:hover,.chip[aria-current] {background:#1b3159}
 .chip-status {display:block;font:600 calc(14px * var(--fit-up,1)) var(--f-cond);letter-spacing:.6px;color:#c2cde3}
