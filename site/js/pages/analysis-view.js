@@ -277,12 +277,12 @@
     return '<section class="rv-index" aria-labelledby="rv-index-h"><h2 id="rv-index-h" class="sr-only">' + tr(c, 'Published postgame reviews', '已刊出的賽後檢討') + '</h2>' +
       byDay.map(function (group) {
         return '<h3 class="rv-day">' + c.esc(group.day) + '</h3><ul class="rv-list">' + group.ids.map(function (id) {
+          // No pick or Hit/Miss line: an older index's checkStatus is ignored like the board card's (Founder 2026-12-01).
           var g = games[id], f = index[id];
           var line = (f.postgameLines || []).filter(function (l) { return l && l.id === 'final' && typeof l[c.lang] === 'string'; })[0];
           return '<li><a class="pa-card rv-item" href="' + c.esc(c.href('review.html', { game: id })) + '" data-review="' + c.esc(id) + '">' +
             '<span class="rv-teams">' + mark(c, g.away, 'sm') + mark(c, g.home, 'sm') + '<b>' + nick(c, g.away) + ' @ ' + nick(c, g.home) + '</b></span>' +
             (line ? '<span class="rv-final">' + c.esc(line[c.lang]) + '</span>' : '') +
-            (f.checkStatus && CHECK[f.checkStatus] ? '<span class="rv-check">' + tr(c, 'Research prediction', '研究預測') + ' · ' + checkBadge(c, f.checkStatus) + '</span>' : '') +
             '<span class="rv-go">' + tr(c, 'Read the review', '閱讀檢討') + ' →</span></a></li>';
         }).join('') + '</ul>';
       }).join('') + '</section>';

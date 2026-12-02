@@ -277,6 +277,16 @@ test('public analysis renders only from valid data, without B picks or B-derived
       });
     }, PROSE);
     assert.deepEqual(direct, { prose: false, dropped: 0, canonical: 1, foreign: false });
+    // An older index that still carries pick / checkStatus: the review list shows neither and does not throw.
+    const legacyList = await page.evaluate(() => {
+      const cfg = window.MOSPORT_CONFIG, saved = cfg.publicAnalysis;
+      cfg.publicAnalysis = Object.fromEntries(Object.entries(saved || {}).map(([id, f]) => [id, { ...f, pick: 'PHI', checkStatus: 'MISS' }]));
+      const c = { lang: 'en', esc: s => String(s), teamName: x => x, href: (p, q) => p + '?game=' + q.game, T: k => k };
+      try { const html = window.MOSPORT_ANALYSIS_VIEW.reviewList(c, Date.now()); return { rows: (html.match(/data-review=/g) || []).length, check: html.includes('rv-check'), text: /Research prediction|研究預測|\bMiss\b/.test(html.replace(/<[^>]+>/g, ' ')) }; }
+      catch (e) { return { error: String(e) }; } finally { cfg.publicAnalysis = saved; }
+    });
+    assert.ok(legacyList.rows > 0, JSON.stringify(legacyList));
+    assert.deepEqual({ check: legacyList.check, text: legacyList.text }, { check: false, text: false });
     // A game the build did not list is never fetched.
     let asked = false;
     await page.route('**/data/analysis/0022600297.json', r => { asked = true; r.fulfill({ status: 404, body: '' }); });
