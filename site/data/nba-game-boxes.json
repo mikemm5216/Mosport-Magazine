@@ -3080,5 +3080,84 @@
       "name": "Mortgage Matchup Center",
       "city": "Phoenix"
     }
+  },
+  "0022600326": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600326",
+    "receiptRef": "MAG-AUTO-0022600326-R1",
+    "officialUrl": "https://www.nba.com/game/0022600326/box-score",
+    "observedAt": "2026-12-02T05:51:52.709Z",
+    "away": {
+      "team": "UTA",
+      "periods": [
+        18,
+        29,
+        27,
+        40
+      ],
+      "fieldGoals": [
+        39,
+        78
+      ],
+      "threePointers": [
+        15,
+        38
+      ],
+      "freeThrows": [
+        21,
+        26
+      ],
+      "rebounds": 50,
+      "assists": 31,
+      "record": {
+        "wins": 5,
+        "losses": 17
+      },
+      "steals": 11,
+      "blocks": 4,
+      "turnovers": 24,
+      "pointsOffTurnovers": 24,
+      "pointsInPaint": 38,
+      "fastBreakPoints": 18,
+      "biggestLead": 14
+    },
+    "home": {
+      "team": "GSW",
+      "periods": [
+        34,
+        26,
+        14,
+        36
+      ],
+      "fieldGoals": [
+        37,
+        88
+      ],
+      "threePointers": [
+        13,
+        51
+      ],
+      "freeThrows": [
+        23,
+        31
+      ],
+      "rebounds": 53,
+      "assists": 25,
+      "record": {
+        "wins": 11,
+        "losses": 10
+      },
+      "steals": 16,
+      "blocks": 5,
+      "turnovers": 17,
+      "pointsOffTurnovers": 23,
+      "pointsInPaint": 40,
+      "fastBreakPoints": 18,
+      "biggestLead": 21
+    },
+    "arena": {
+      "name": "Chase Center",
+      "city": "San Francisco"
+    }
   }
 }
