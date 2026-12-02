@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-03T00:30:00Z",
+  "game": {
+    "gameId": "0022600329",
+    "away": "CHA",
+    "home": "BOS",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-03T00:30:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600329-20261202T060110",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/cha-vs-bos-0022600329",
+    "publisher": "NBA",
+    "observedAt": "2026-12-02T06:01:10.120Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "6e5d842832e90fc751ccf2c8d9e21e5455098475e3fd8c91d77fea787044a897",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

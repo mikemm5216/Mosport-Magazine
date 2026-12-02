@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-03T01:00:00Z",
+  "game": {
+    "gameId": "0022600333",
+    "away": "BKN",
+    "home": "OKC",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-03T01:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600333-20261202T060111",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/bkn-vs-okc-0022600333",
+    "publisher": "NBA",
+    "observedAt": "2026-12-02T06:01:11.717Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "bab771e39a6d49445f31420a63da5f0949911964df706ee9b91ab448fed1eace",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

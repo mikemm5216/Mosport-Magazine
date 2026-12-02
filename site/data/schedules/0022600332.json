@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-03T01:00:00Z",
+  "game": {
+    "gameId": "0022600332",
+    "away": "LAL",
+    "home": "NOP",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-03T01:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600332-20261202T060111",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/lal-vs-nop-0022600332",
+    "publisher": "NBA",
+    "observedAt": "2026-12-02T06:01:11.288Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "dfe7eaeb2c01fd2484d409d67330e32d4f06729503b3b0b06e44fdb76e95aa79",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

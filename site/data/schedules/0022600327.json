@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-03T00:00:00Z",
+  "game": {
+    "gameId": "0022600327",
+    "away": "MEM",
+    "home": "DET",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-03T00:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600327-20261202T060048",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/mem-vs-det-0022600327",
+    "publisher": "NBA",
+    "observedAt": "2026-12-02T06:00:48.007Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "37358b886de0cb3a66800b8e5c0d8fbc70dc7f9688994c92b1c7a6bc66aa96a0",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
