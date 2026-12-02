@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600324",
+  "espnGameId": "401910073",
+  "away": "LAC",
+  "home": "PHX",
+  "awayScore": 104,
+  "homeScore": 94,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/lac-vs-phx-0022600324",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-02T05:36:13.803Z",
+      "url": "https://www.nba.com/game/0022600324/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-02T05:36:13.951Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261201&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600324-R1"
+}

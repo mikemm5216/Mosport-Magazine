@@ -3001,5 +3001,84 @@
       "name": "Toyota Center",
       "city": "Houston"
     }
+  },
+  "0022600324": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600324",
+    "receiptRef": "MAG-AUTO-0022600324-R1",
+    "officialUrl": "https://www.nba.com/game/0022600324/box-score",
+    "observedAt": "2026-12-02T05:36:13.803Z",
+    "away": {
+      "team": "LAC",
+      "periods": [
+        33,
+        22,
+        28,
+        21
+      ],
+      "fieldGoals": [
+        38,
+        84
+      ],
+      "threePointers": [
+        16,
+        32
+      ],
+      "freeThrows": [
+        12,
+        15
+      ],
+      "rebounds": 39,
+      "assists": 26,
+      "record": {
+        "wins": 5,
+        "losses": 15
+      },
+      "steals": 10,
+      "blocks": 7,
+      "turnovers": 15,
+      "pointsOffTurnovers": 23,
+      "pointsInPaint": 28,
+      "fastBreakPoints": 12,
+      "biggestLead": 14
+    },
+    "home": {
+      "team": "PHX",
+      "periods": [
+        22,
+        22,
+        28,
+        22
+      ],
+      "fieldGoals": [
+        36,
+        81
+      ],
+      "threePointers": [
+        9,
+        29
+      ],
+      "freeThrows": [
+        13,
+        22
+      ],
+      "rebounds": 43,
+      "assists": 20,
+      "record": {
+        "wins": 9,
+        "losses": 11
+      },
+      "steals": 5,
+      "blocks": 3,
+      "turnovers": 17,
+      "pointsOffTurnovers": 15,
+      "pointsInPaint": 40,
+      "fastBreakPoints": 13,
+      "biggestLead": 2
+    },
+    "arena": {
+      "name": "Mortgage Matchup Center",
+      "city": "Phoenix"
+    }
   }
 }
