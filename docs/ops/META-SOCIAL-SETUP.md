@@ -179,6 +179,9 @@ Before any live post, the job uses the Threads publishing credentials to read `G
 
 ## 9. After the 2026-12-03 first run (issue #124)
 
+- **One entry per task even when two runs report it together.** The alert job runs in its own concurrency group
+  (`mosport-nba-daily-social-alert`), so a failed posting run and the 07:00 monitor, which carry the same key, write
+  one after the other; the second finds the key and adds nothing.
 - **The alert job is green when the alert was recorded.** `social_alert` succeeds when it created the issue, found the
   key already there, or added a comment; it fails only when the GitHub API call failed or was refused. The failed
   post itself shows on the `social` job. One entry per target Taipei date and column, as before.

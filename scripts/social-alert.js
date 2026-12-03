@@ -8,6 +8,9 @@
  * correctly recorded alert look like a second failure (2026-12-03, issue #124).
  *
  * One entry per key (target Taipei date + column): a retry or a rerun of the same task adds nothing.
+ * Reading the issue and then commenting is not atomic. Callers must be serialised: the workflow runs this
+ * job in the concurrency group `mosport-nba-daily-social-alert`, so a posting run and the monitor run that carry
+ * the same key never execute it at the same time.
  * Uses the `gh` CLI with GH_TOKEN; prints no token. `gh` is injectable for tests.
  */
 'use strict';

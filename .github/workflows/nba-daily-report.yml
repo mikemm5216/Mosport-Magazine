@@ -723,6 +723,15 @@ jobs:
     if: >-
       always() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) &&
       (needs.social.result == 'failure' || needs.slot_check.outputs.social_missing != '')
+    # Alert writes are serialised across runs. A posting run and the 07:00 monitor run are in different
+    # workflow-level groups and can reach this job at the same time with the same alert key; reading the issue
+    # and then commenting is not atomic, so without this lock both could add the entry. With it the second job
+    # starts after the first has written and finds the key. Only this job is in the group, so the monitor run
+    # still never waits in (or displaces anything from) the posting group. At most two jobs can contend here,
+    # one per workflow-level group (each of those runs one run at a time): one runs, one waits, none is cancelled.
+    concurrency:
+      group: mosport-nba-daily-social-alert
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

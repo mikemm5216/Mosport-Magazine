@@ -1652,3 +1652,135 @@ test('monitor beside a running slot: a posting slot that has not finished is nam
   // The monitor never posts and never writes the receipts file, so running beside a posting slot cannot double post.
   assert.equal(fs.readFileSync(receiptsFile, 'utf8'), JSON.stringify({ days: {} }));
 });
+
+/* ---------- DOT QA 2026-12-03 (PR #125, 466a627): publisher alert and monitor alert must not both write one key ---------- */
+/** A shared alert issue behind a fake `gh`; `onView` lets a test interleave another writer between view and comment. */
+function alertIssue({ title = 'NBA 每日日報：需要處理', exists = true, failStep = null } = {}) {
+  const state = { number: 124, body: exists ? 'opened earlier' : null, comments: [], writes: [] };
+  const gh = hooks => args => {
+    const step = args[1];
+    if (failStep === step) throw new Error('HTTP 403');
+    if (step === 'list') return JSON.stringify(state.body === null ? [] : [{ number: state.number, title }]);
+    if (step === 'view') {
+      const snapshot = JSON.stringify({ body: state.body, comments: state.comments.map(b => ({ body: b })) });
+      if (hooks && hooks.afterView) { const h = hooks.afterView; hooks.afterView = null; h(); }
+      return snapshot;
+    }
+    const text = args[args.indexOf('--body') + 1];
+    if (step === 'create') { state.body = text; state.writes.push('create'); return 'https://github.com/o/r/issues/124\n'; }
+    if (step === 'comment') { state.comments.push(text); state.writes.push('comment'); return ''; }
+    throw new Error('UNEXPECTED ' + step);
+  };
+  const count = key => [state.body || '', ...state.comments].filter(b => b.includes('<!-- ' + key + ' -->')).length;
+  return { state, gh, count, title };
+}
+const alertBody = (key, who) => who + '\n<!-- ' + key + ' -->\n';
+
+test('alert writers interleaved: unserialised they both write one key (the DOT case); in the job\'s group exactly one entry is written', () => {
+  const key = 'mosport-daily-social-failure:2026-12-03:schedule';
+  const other = 'mosport-daily-social-failure:2026-12-03:results';
+  // 1) The race, reproduced: the monitor reads the issue (no key yet); before it comments, the publisher's alert
+  //    reads and comments; then the monitor comments too. Two entries for one key.
+  let issue = alertIssue();
+  const publisher = () => Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'publisher'), gh: issue.gh() });
+  const racing = Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'monitor'), gh: issue.gh({ afterView: publisher }) });
+  assert.equal(racing.outcome, 'COMMENTED');
+  assert.equal(issue.count(key), 2);
+
+  // 2) The fix is in the workflow: both writers run the job `social_alert`, which is in one concurrency group,
+  //    so the second starts only after the first has finished. Take the group from the workflow and run the same
+  //    two writers through that queue.
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const job = yaml.slice(yaml.indexOf('\n  social_alert:\n'), yaml.indexOf('\n  token_check:\n'));
+  const m = job.match(/\n    concurrency:\n      group: ([^\n]+)\n      cancel-in-progress: false\n/);
+  assert.ok(m, 'social_alert must have a job-level concurrency group');
+  assert.equal(m[1], 'mosport-nba-daily-social-alert');
+  assert.doesNotMatch(m[1], /\$\{\{/); // one fixed group for every run: publisher and monitor share it
+  /** A job group as GitHub runs it: one job at a time, the next starts when the running one has finished. */
+  const serial = () => {
+    const waiting = [];
+    let busy = false;
+    const pump = () => { while (!busy && waiting.length) { busy = true; try { waiting.shift()(); } finally { busy = false; } } };
+    return job => { waiting.push(job); pump(); };
+  };
+  for (const order of [['monitor', 'publisher'], ['publisher', 'monitor']]) {
+    issue = alertIssue();
+    const enqueue = serial();
+    const results = {};
+    const writer = who => () => { results[who] = Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, who), gh: issue.gh() }).outcome; };
+    // The second writer arrives while the first is between view and comment: it is queued, not run in between.
+    enqueue(() => {
+      results[order[0]] = Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, order[0]),
+        gh: issue.gh({ afterView: () => enqueue(writer(order[1])) }) }).outcome;
+    });
+    assert.deepEqual(results, { [order[0]]: 'COMMENTED', [order[1]]: 'EXISTS' }, order.join(' then '));
+    assert.equal(issue.count(key), 1, order.join(' then '));
+    assert.deepEqual(issue.state.writes, ['comment']);
+  }
+  // Different keys (another column the same day): one entry each, also when they arrive together.
+  issue = alertIssue();
+  let enqueue = serial();
+  enqueue(() => Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'monitor'),
+    gh: issue.gh({ afterView: () => enqueue(() => Alert.upsertAlert({ title: issue.title, key: other, body: alertBody(other, 'publisher'), gh: issue.gh() })) }) }));
+  assert.equal(issue.count(key), 1);
+  assert.equal(issue.count(other), 1);
+  // No alert issue yet: the first creates it, the second finds its key on the new issue; still one entry.
+  issue = alertIssue({ exists: false });
+  enqueue = serial();
+  const out = [];
+  for (const who of ['publisher', 'monitor']) enqueue(() => out.push(Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, who), gh: issue.gh() }).outcome));
+  assert.deepEqual(out, ['CREATED', 'EXISTS']);
+  assert.equal(issue.count(key), 1);
+  // An API failure is still a failure for the writer it happens to, and does not stop the next writer.
+  for (const failStep of ['list', 'view', 'comment']) {
+    issue = alertIssue({ failStep });
+    assert.throws(() => Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'monitor'), gh: issue.gh() }), new RegExp('ALERT_API_FAILED: ' + failStep));
+    assert.equal(issue.count(key), 0);
+  }
+  issue = alertIssue();
+  enqueue = serial();
+  const seen = [];
+  const failing = alertIssue({ failStep: 'comment' });
+  enqueue(() => { try { Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'monitor'), gh: failing.gh() }); } catch (e) { seen.push(e.message); } });
+  enqueue(() => seen.push(Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'publisher'), gh: issue.gh() }).outcome));
+  assert.deepEqual(seen, ['ALERT_API_FAILED: comment', 'COMMENTED']);
+  assert.equal(issue.count(key), 1);
+});
+
+test('the alert lock does not bring back the queue race: the monitor never waits in the posting group, and no alert job is cancelled', () => {
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const sched = (id, schedule) => ({ id, name: 'schedule', schedule });
+  const primary = sched('primary', S.SCHEDULE_CRONS.primary), backup = sched('backup', S.SCHEDULE_CRONS.backup), monitor = sched('monitor', S.SCHEDULE_CRONS.monitor);
+  // Run level: unchanged from the previous fix. Primary running, backup waiting, monitor arrives: nothing is cancelled.
+  const runs = queueModel(run => concurrencyGroup(yaml, run));
+  runs.arrive(primary);
+  runs.arrive(backup);
+  runs.arrive(monitor);
+  assert.deepEqual(runs.cancelled, []);
+  assert.deepEqual(runs.running().sort(), ['monitor', 'primary']);
+  // The alert group is job-level and used by social_alert only: no other job, and not the workflow, is in it.
+  assert.equal(yaml.split('mosport-nba-daily-social-alert').length - 1, 1);
+  const groupLines = yaml.split('\n').filter(l => /^\s+group: /.test(l));
+  assert.equal(groupLines.length, 2);
+  assert.equal(groupLines.filter(l => l.trim() === 'group: mosport-nba-daily-social-alert').length, 1);
+  // Job level: an alert job exists only inside a running run, and each workflow-level group runs one run at a
+  // time, so at most one alert job per workflow-level group can be alive: two contenders in total.
+  const workflowGroups = new Set([primary, backup, monitor, sched('results', '30 9 * * *'), sched('report', '30 8 * * *'), { id: 'manual', name: 'workflow_dispatch', schedule: '' }]
+    .map(run => concurrencyGroup(yaml, run)));
+  assert.equal(workflowGroups.size, 2);
+  const alerts = queueModel(() => 'mosport-nba-daily-social-alert');
+  alerts.arrive({ id: 'alert-of-primary' });
+  alerts.arrive({ id: 'alert-of-monitor' });
+  assert.deepEqual(alerts.cancelled, []);
+  alerts.finish('alert-of-primary');
+  assert.deepEqual(alerts.running(), ['alert-of-monitor']);
+  // The backup's alert job can only arrive after the primary's run (its alert job included) has ended.
+  alerts.arrive({ id: 'alert-of-backup' });
+  assert.deepEqual(alerts.cancelled, []);
+  // Why the count matters: a third simultaneous contender would cancel the waiting one. The two-group bound above is what rules it out.
+  const three = queueModel(() => 'g');
+  three.arrive({ id: 'a' });
+  three.arrive({ id: 'b' });
+  three.arrive({ id: 'c' });
+  assert.deepEqual(three.cancelled, ['b']);
+});
