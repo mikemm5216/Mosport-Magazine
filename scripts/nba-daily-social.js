@@ -374,6 +374,30 @@ const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
 const cpHex = ch => (ch === undefined ? null : 'U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0'));
 
 /**
+ * Threads only (Founder decision 2026-12-03 18:42 Asia/Taipei). Threads turns a hashtag into a topic tag and
+ * returns the post's text without that "#": on 2026-12-03 the text sent ending "#NBA #MOSPORT" was read back
+ * ending "NBA #MOSPORT". This is the one platform rewrite the comparison accepts, and only for Threads:
+ * the readback must equal the sent text code point for code point, except that the "#" opening a hashtag
+ * (a "#" at the start or after whitespace, directly followed by a letter, digit or underscore) may be
+ * absent. Every other difference, and any other "#", is still a mismatch.
+ * Returns null when the texts differ in any other way, otherwise the code-point indexes (in the sent text)
+ * of the "#" Threads removed ([] when the texts are identical).
+ */
+function threadsTagRewrite(expected, got) {
+  const a = Array.from(expected), b = Array.from(got), removed = [];
+  let j = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[j]) { j++; continue; }
+    const opensTag = a[i] === '#' && (i === 0 || /\s/u.test(a[i - 1])) && a[i + 1] !== undefined && /[\p{L}\p{N}_]/u.test(a[i + 1]);
+    if (!opensTag) return null;
+    removed.push(i);
+  }
+  return j === b.length ? removed : null;
+}
+/** Whether a text read from `platform` is `expected`: exact everywhere; on Threads also the hashtag rewrite. */
+const carriesText = (platform, expected, got) => expected === got || (platform === 'threads' && Boolean(threadsTagRewrite(expected, got)?.length));
+
+/**
  * Where two texts first differ, by code point, and what kind of difference it is. Evidence for a readback
  * mismatch, so nobody has to guess from two hashes:
  *   TRUNCATED  the readback is a strict prefix of the expected text
@@ -453,10 +477,14 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
     // rawReadbackSha256: the bytes the platform returned. canonicalReadbackSha256: after the only canonical
     // form this job applies (NFC, CRLF → LF, outer whitespace). readbackTextSha256 is the canonical one (kept
     // under its earlier name). No other normalisation exists: a removed, added or changed code point is a
-    // mismatch whatever the platform's reason, and the post stays pending.
+    // mismatch whatever the platform's reason, and the post stays pending. The single exception is Threads'
+    // hashtag rewrite (threadsTagRewrite): the receipt then records which "#" Threads removed, keeps the
+    // hashes of what was actually read back, and textSha256 stays the hash of the text that was sent.
     const readSha = textSha(normText(got));
     const hashes = { readbackTextSha256: readSha, rawReadbackSha256: textSha(got), canonicalReadbackSha256: readSha };
-    if (normText(got) !== normText(expectedText)) {
+    const rewrite = platform === 'threads' ? threadsTagRewrite(normText(expectedText), normText(got)) : null;
+    if (rewrite?.length) hashes.readbackRewrite = { rule: 'THREADS_HASHTAG_TO_TOPIC_TAG', removedHashAt: rewrite };
+    if (!carriesText(platform, normText(expectedText), normText(got))) {
       const diff = textDiff(normText(expectedText), normText(got));
       save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha, ...hashes, readbackDiff: diff });
       return { ...receipt, ...meta, state: 'PUBLISHED_TEXT_MISMATCH', error: 'POST_READBACK_TEXT_MISMATCH',
@@ -465,6 +493,7 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
     const confirmed = { ...receipt, ...meta, readbackPending: false, textSha256: expectedSha, ...hashes };
     delete confirmed.readbackDiff;
     delete confirmed.expectedTextSha256;
+    if (!rewrite?.length) delete confirmed.readbackRewrite;
     save(confirmed);
     return { ...confirmed, state: confirmedState };
   };
@@ -515,8 +544,8 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   });
   const latest = sameMarker[0];
   const latestText = normText(latest && (latest.text || latest.caption));
-  const isThisCorrection = Boolean(latest) && latestText === fixText;
-  const isThisPlain = Boolean(latest) && latestText === plainText;
+  const isThisCorrection = Boolean(latest) && carriesText(platform, fixText, latestText);
+  const isThisPlain = Boolean(latest) && carriesText(platform, plainText, latestText);
   if (isThisCorrection || (isThisPlain && !correction)) {
     const receipt = {
       ...identity, id: String(latest.id), ...postFields(platform, creds, latest),
@@ -1025,7 +1054,7 @@ async function main(argv = process.argv.slice(2)) {
 module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
   productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
-  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, socialMonitor, SCHEDULE_CRONS, normText
+  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, threadsTagRewrite, socialMonitor, SCHEDULE_CRONS, normText
 };
 
 if (require.main === module) {
