@@ -10,8 +10,8 @@
  *
  * Cards load the site's own components from local files (no build, no network): <mo-team-logo>,
  * <mo-character> and <mo-brand-logo> resolve every image through the asset registry. Team colours come
- * from the research board's palette(). Each result is a Design D thin SVG card (398×96, away / home
- * lanes, 5px team-colour bar on top, winner lane filled, loser lane hollow).
+ * from the research board's palette(). Each result is one row (away block, home block, score box). No colour bar on top of a
+ * row (Founder 2026-12-03 21:30) and one team-block style per card (see BLOCK_STYLES).
  *
  * Team logos: Founder 2026-12-01 approved showing the 30 NBA marks for team identification only, same
  * as the website. Rights stay UNVERIFIED. Production mode uses the public editorial-identification
@@ -290,15 +290,14 @@ function resultCard(g, lang, blocks) {
   const awayWon = g.awayScore > g.homeScore, homeWon = g.homeScore > g.awayScore;
   const label = scoreLineIn(g, lang);
   return `<article class="sr rc" data-blocks="${esc(blocks)}" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
-    `<div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
+    `<div class="sr-in">` +
     teamBlock(g, pal, 'away', awayWon, lang, blocks) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon, lang, blocks) +
     `<span class="t score"><b><span class="${awayWon ? 'sw' : 'sl'}">${esc(g.awayScore)}</span>–<span class="${homeWon ? 'sw' : 'sl'}">${esc(g.homeScore)}</span></b></span></div>` +
     (g.highlight ? `<p class="hl">${esc(g.highlight)}</p>` : '') + '</article>';
 }
 function slateRow(g, lang) {
-  const pal = palette(g.away, g.home);
   const et = langOf(lang) === 'en' ? '(ET ' + etTime(g.tipoff) + ')' : '（ET ' + etTime(g.tipoff) + '）';
-  return `<article class="sr" data-game="${esc(g.nbaGameId)}"><div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
+  return `<article class="sr" data-game="${esc(g.nbaGameId)}"><div class="sr-in">` +
     `<span class="tm"><mo-team-logo code="${esc(g.away)}" size="md"></mo-team-logo><b data-fit>${esc(nick(g.away, lang))}</b><i>${esc(g.away)}</i></span>` +
     `<span class="vs">@</span>` +
     `<span class="tm home"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home, lang))}</b><mo-team-logo code="${esc(g.home)}" size="md"></mo-team-logo></span>` +
@@ -388,7 +387,6 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .list{display:grid;gap:calc(18px * var(--k))}
 .k-results .list{flex:1;align-content:center}
 .rc,.sr{background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
-.bar{height:5px;background:linear-gradient(90deg,var(--a) 0 50%,var(--h) 50% 100%)}
 .hl{border-top:1px solid var(--rule);padding:8px 20px;font:500 calc(24px * var(--k))/1.3 var(--f-text);color:var(--ink2)}
 .sr-in{display:grid;grid-template-columns:1fr auto 1fr calc(220px * var(--k));align-items:center;gap:12px;padding:calc(12px * var(--k)) 18px}
 .tm{display:flex;align-items:center;gap:12px;min-width:0;padding:6px 10px;border-radius:8px}
@@ -426,7 +424,6 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .src{min-width:0;font:500 calc(20px * var(--k))/1.35 var(--f-text);color:var(--ink2);text-align:right;white-space:nowrap;overflow:hidden}
 .dense .list{flex:1;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);gap:calc(8px * var(--k));align-content:stretch;--rh:calc(700px * var(--k) / var(--n))}
 .dense .rc,.dense .sr{display:flex;flex-direction:column;min-height:0}
-.dense .bar{flex:none;height:4px}
 .dense .sr-in{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) calc(176px * var(--k));gap:10px;padding:0 14px}
 .dense .tm{gap:10px;padding:calc(min(6px,var(--rh) * .07)) 10px}
 .dense .tm mo-team-logo{--logo:calc(min(50px,var(--rh) - 24px))}

@@ -161,6 +161,8 @@ X attaches it manually.
 - Holiday specials: `HOLIDAY_BLOCKS` maps an ET date to a style and overrides the rotation for that day. It is empty.
   A special look is added by registering its style in `BLOCK_STYLES` first; an unregistered style is refused.
 - The schedule card has no filled or outlined team blocks; this rule does not change it.
+- No colour bar on top of a game row, on either column card (Founder 2026-12-03 21:30). Team colour appears in the
+  team blocks only.
 
 ## Producers and consumers
 
