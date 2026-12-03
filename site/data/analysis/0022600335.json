@@ -128,5 +128,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-03T09:29:50.024Z",
+    "receiptRef": "MAG-AUTO-0022600335-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600335/box-score",
+        "observedAt": "2026-12-03T09:29:50.019Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-03T09:29:45.626Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 124,
+        "home": 122,
+        "winner": "MIN"
+      },
+      "decisiveQuarter": {
+        "period": 3,
+        "away": 42,
+        "home": 26,
+        "team": "MIN",
+        "margin": 16
+      },
+      "biggestLead": {
+        "away": 4,
+        "home": 24
+      },
+      "differentials": [
+        {
+          "stat": "fastBreakPoints",
+          "away": 19,
+          "home": 12,
+          "leader": "MIN",
+          "diff": 7
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 48,
+          "home": 42,
+          "leader": "MIN",
+          "diff": 6
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 20,
+          "home": 15,
+          "leader": "MIN",
+          "diff": 5
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "MIN",
+      "winner": "MIN",
+      "baseline": {
+        "pick": "LAC",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: MIN 124, LAC 122.",
+        "zh": "終場比分：MIN 124，LAC 122。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 3: MIN 42, LAC 26.",
+        "zh": "第 3 節：MIN 42，LAC 26。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: MIN 4, LAC 24.",
+        "zh": "最大領先：MIN 4，LAC 24。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "fast-break-points",
+        "en": "Fast-break points: MIN 19, LAC 12.",
+        "zh": "快攻得分：MIN 19，LAC 12。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: MIN 48, LAC 42.",
+        "zh": "禁區得分：MIN 48，LAC 42。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: MIN 20, LAC 15.",
+        "zh": "利用失誤得分：MIN 20，LAC 15。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

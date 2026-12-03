@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600327",
+  "espnGameId": "401910076",
+  "away": "MEM",
+  "home": "DET",
+  "awayScore": 89,
+  "homeScore": 97,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/mem-vs-det-0022600327",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-03T09:29:45.241Z",
+      "url": "https://www.nba.com/game/0022600327/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-03T09:29:45.626Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600327-R1"
+}

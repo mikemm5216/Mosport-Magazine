@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-03T09:29:49.504Z",
+    "receiptRef": "MAG-AUTO-0022600334-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600334/box-score",
+        "observedAt": "2026-12-03T09:29:49.500Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-03T09:29:45.626Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 101,
+        "home": 116,
+        "winner": "PHX"
+      },
+      "decisiveQuarter": {
+        "period": 2,
+        "away": 24,
+        "home": 39,
+        "team": "PHX",
+        "margin": 15
+      },
+      "biggestLead": {
+        "away": 1,
+        "home": 22
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 37,
+          "home": 52,
+          "leader": "PHX",
+          "diff": 15
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 48,
+          "home": 36,
+          "leader": "SAC",
+          "diff": 12
+        },
+        {
+          "stat": "turnovers",
+          "away": 15,
+          "home": 21,
+          "leader": "PHX",
+          "diff": 6
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "PHX",
+      "winner": "PHX",
+      "baseline": {
+        "pick": "PHX",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: SAC 101, PHX 116.",
+        "zh": "終場比分：SAC 101，PHX 116。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 2: SAC 24, PHX 39.",
+        "zh": "第 2 節：SAC 24，PHX 39。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: SAC 1, PHX 22.",
+        "zh": "最大領先：SAC 1，PHX 22。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: SAC 37, PHX 52.",
+        "zh": "籃板：SAC 37，PHX 52。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: SAC 48, PHX 36.",
+        "zh": "禁區得分：SAC 48，PHX 36。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "turnovers",
+        "en": "Turnovers: SAC 15, PHX 21.",
+        "zh": "失誤：SAC 15，PHX 21。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

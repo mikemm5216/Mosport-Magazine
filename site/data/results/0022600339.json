@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600339",
+  "espnGameId": "401910088",
+  "away": "TOR",
+  "home": "SAS",
+  "awayScore": 109,
+  "homeScore": 120,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/tor-vs-sas-0022600339",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-03T09:29:49.210Z",
+      "url": "https://www.nba.com/game/0022600339/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-03T09:29:45.626Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600339-R1"
+}
