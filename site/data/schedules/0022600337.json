@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-04T00:30:00Z",
+  "game": {
+    "gameId": "0022600337",
+    "away": "WAS",
+    "home": "MIA",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-04T00:30:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600337-20261203T093949",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/was-vs-mia-0022600337",
+    "publisher": "NBA",
+    "observedAt": "2026-12-03T09:39:49.625Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "b66e057ccbc98f8893469817fd0c231aa8ce1aca39a8e51891e6a1cbd3bc9023",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
