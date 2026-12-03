@@ -247,39 +247,52 @@ function resultPages(finals) { return finals.length ? [finals] : []; }
 
 /* Results use the same one-row layout as 「今晚賽程」: away left, home right, score on the right
  * where the slate shows tipoff. The winner's team block is filled with that team's colour. */
-/* blocks: how the two team blocks of a result row are drawn.
- *   'winner'  (current rule) the winner's block is filled with its team colour, the loser's is white with a
- *             team-colour outline.
- *   'filled' / 'outline'  preview only (Founder review 2026-12-03 21:01, PR #134): every block the same; the
- *             winner is then marked in the score box (winner's score bright, the other dimmed). */
-const BLOCKS = ['winner', 'filled', 'outline'];
-function teamBlock(g, pal, side, won, lang, blocks = 'winner') {
+/* Team block style of a results card (Founder 2026-12-03 21:13 「輪換著用!!如果有節日可以特別」).
+ * One card uses ONE style for every team block; a mix is never drawn and the renderer refuses one.
+ *   'filled'   every block filled with its team colour (text colour by contrast, logo on a white disc)
+ *   'outline'  every block white with a team-colour outline
+ * The winner is marked in the score box (winner's score bright, the other dimmed), not by the block.
+ * The style follows the ET league day and nothing else, so a rerun of the same day draws the same card:
+ * HOLIDAY_BLOCKS[day] when that day has an entry, otherwise the two styles alternate day by day.
+ * HOLIDAY_BLOCKS is the hook for holiday specials: 'YYYY-MM-DD' (ET) -> a style listed in BLOCK_STYLES.
+ * A special look is added by registering its style here first; an unknown style is refused. Empty for now. */
+const BLOCK_STYLES = ['filled', 'outline'];
+const HOLIDAY_BLOCKS = Object.freeze({});
+function blocksFor(leagueDay, holidays = HOLIDAY_BLOCKS) {
+  if (!DAY_RE.test(leagueDay || '')) throw new Blocked('BAD_LEAGUE_DAY', String(leagueDay));
+  const special = Object.hasOwn(holidays, leagueDay) ? holidays[leagueDay] : undefined;
+  if (special !== undefined) {
+    if (!BLOCK_STYLES.includes(special)) throw new Blocked('BAD_BLOCKS', String(special));
+    return special;
+  }
+  const dayNumber = Date.UTC(Number(leagueDay.slice(0, 4)), Number(leagueDay.slice(5, 7)) - 1, Number(leagueDay.slice(8, 10))) / 864e5;
+  return BLOCK_STYLES[dayNumber % 2];
+}
+function teamBlock(g, pal, side, won, lang, blocks) {
   const color = pal[side];
-  const filled = blocks === 'filled' || (blocks === 'winner' && won);
+  const filled = blocks === 'filled';
   const style = filled
     ? `background:${color};color:${readableOn(color)}`
-    : `background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 ${blocks === 'outline' ? 3 : 2}px ${color}`;
+    : `background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 3px ${color}`;
   const logo = `<mo-team-logo code="${esc(g[side])}" size="md"></mo-team-logo>`;
   const name = `<b data-fit>${esc(nick(g[side], lang))}</b><i>${esc(g[side])}</i>`;
-  // 'win' keeps its meaning (this team won); the default markup is unchanged. All-filled preview only: 'fill' gives
-  // the small text the block's text colour and 'disc' puts the logo on a white disc so a same-colour mark stays visible.
-  const cls = (won ? ' win' : '') + (blocks === 'filled' ? ' fill disc' : '');
+  // 'win': this team won (kept for the data, not drawn as a block style). Filled blocks: the small text takes the
+  // block's text colour and the logo sits on a white disc, so a mark in the team's own colour stays visible.
+  const cls = (won ? ' win' : '') + (filled ? ' fill disc' : '');
   if (side === 'home') {
     return `<span class="tm home${cls}" style="${style}"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home, lang))}</b>${logo}</span>`;
   }
   return `<span class="tm${cls}" style="${style}">${logo}${name}</span>`;
 }
-function resultCard(g, lang, blocks = 'winner') {
-  if (!BLOCKS.includes(blocks)) throw new Blocked('BAD_BLOCKS', String(blocks));
+function resultCard(g, lang, blocks) {
+  if (!BLOCK_STYLES.includes(blocks)) throw new Blocked('BAD_BLOCKS', String(blocks));
   const pal = palette(g.away, g.home);
   const awayWon = g.awayScore > g.homeScore, homeWon = g.homeScore > g.awayScore;
   const label = scoreLineIn(g, lang);
-  return `<article class="sr rc" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
+  return `<article class="sr rc" data-blocks="${esc(blocks)}" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
     `<div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
     teamBlock(g, pal, 'away', awayWon, lang, blocks) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon, lang, blocks) +
-    (blocks === 'winner'
-      ? `<span class="t score"><b>${esc(g.awayScore + '–' + g.homeScore)}</b></span></div>`
-      : `<span class="t score"><b><span class="${awayWon ? 'sw' : 'sl'}">${esc(g.awayScore)}</span>–<span class="${homeWon ? 'sw' : 'sl'}">${esc(g.homeScore)}</span></b></span></div>`) +
+    `<span class="t score"><b><span class="${awayWon ? 'sw' : 'sl'}">${esc(g.awayScore)}</span>–<span class="${homeWon ? 'sw' : 'sl'}">${esc(g.homeScore)}</span></b></span></div>` +
     (g.highlight ? `<p class="hl">${esc(g.highlight)}</p>` : '') + '</article>';
 }
 function slateRow(g, lang) {
@@ -315,7 +328,7 @@ function pageBodyEn(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.leagueDay))}</small></h1>` +
-      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g, 'en', card.blocks)).join('')}</section>` +
+      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g, 'en', card.blocks || blocksFor(facts.leagueDay))).join('')}</section>` +
       host('reporter', 'ET ' + mdEn(facts.leagueDay) + ' · ' + plural(facts.finals.length, 'final', 'finals'), 'en') + foot(facts, SOURCE_EN, 'en');
   }
   if (card.kind === 'slate') {
@@ -339,7 +352,7 @@ function pageBody(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title || '昨夜終場')}<small>美東 ${esc(md(facts.leagueDay))}</small></h1>` +
-      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g)).join('')}</section>` +
+      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g, undefined, card.blocks || blocksFor(facts.leagueDay))).join('')}</section>` +
       host('reporter', (card.title ? '美東 ' + md(facts.leagueDay) + ' ' : '昨夜 ') + facts.finals.length + ' 場終場') + foot(facts, SOURCE_ZH);
   }
   if (card.kind === 'slate') {
@@ -383,7 +396,7 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .tm mo-team-logo{--logo:calc(56px * var(--k))}
 .tm b{font:700 calc(34px * var(--k))/1.1 var(--f-tc);white-space:nowrap;overflow:hidden}
 .tm i{font:800 calc(24px * var(--k))/1 var(--f-cond);font-style:normal;color:var(--ink2);letter-spacing:.06em}
-.tm.win i,.tm.fill i{color:inherit;opacity:.8}
+.tm.fill i{color:inherit;opacity:.8}
 .tm.disc mo-team-logo{background:#FFFFFF;border-radius:50%;box-shadow:0 0 0 3px #FFFFFF}
 .vs{font:800 calc(28px * var(--k))/1 var(--f-cond);color:var(--ink3)}
 .t{display:grid;justify-items:end;background:var(--navy);color:var(--on);border-radius:6px;padding:8px 12px}
@@ -469,13 +482,14 @@ function attachmentFor(plan) { return plan.find(c => c.kind === 'results').id; }
 
 /** Visible text of a card (tags, style and script removed), for wording checks without a browser. */
 function cardText(htmlDoc) {
-  return htmlDoc.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ')
+  // The two halves of a score are separate spans (winner bright, the other dimmed): read as one "124–107".
+  return htmlDoc.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<span class="s[wl]">|<\/span>(?=–|<\/b>)/g, '').replace(/<[^>]+>/g, ' ')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/\s+/g, ' ').trim();
 }
 
 module.exports = {
-  factsFrom, buildCopy, xText, cardHtml, cardPlan, cardText, attachmentFor, forbiddenHits, assertCharacters, canonicalUrl, publicUrl, marker,
+  factsFrom, buildCopy, xText, cardHtml, blocksFor, BLOCK_STYLES, HOLIDAY_BLOCKS, cardPlan, cardText, attachmentFor, forbiddenHits, assertCharacters, canonicalUrl, publicUrl, marker,
   scoreLine, scoreLineIn, nick, mdEn, LANGS, CAST_EN, SOURCE_EN, SLATE_SOURCE_EN,
   resultPages, slateOneLine, firstTip, twDay, md, SLATE_SOURCE_ZH, X_LIMIT, THREADS_LIMIT, IG_LIMIT, FORBIDDEN, FORBIDDEN_TERMS, CAST, RESEARCH_PAGE_ENABLED,
   Blocked, SOURCE_ZH, W, H

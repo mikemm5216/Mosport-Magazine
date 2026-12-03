@@ -132,7 +132,7 @@ test('scores in copy and on result cards are exactly the JSON finals', () => {
   const seen = [];
   for (const c of D.cardPlan(facts).filter(p => p.kind === 'results')) {
     const doc = D.cardHtml(facts, c);
-    for (const m of doc.matchAll(/<article class="sr rc" data-game="(\d+)" data-away="([A-Z]{3})" data-home="([A-Z]{3})" data-away-score="(\d+)" data-home-score="(\d+)"[\s\S]*?<span class="t score"><b>(\d+)–(\d+)<\/b>/g)) {
+    for (const m of doc.matchAll(/<article class="sr rc" data-blocks="(?:filled|outline)" data-game="(\d+)" data-away="([A-Z]{3})" data-home="([A-Z]{3})" data-away-score="(\d+)" data-home-score="(\d+)"[\s\S]*?<span class="t score"><b><span class="s[wl]">(\d+)<\/span>–<span class="s[wl]">(\d+)<\/span><\/b>/g)) {
       seen.push([m[2], Number(m[4]), Number(m[5]), m[3]]);
       assert.deepEqual([Number(m[6]), Number(m[7])], [Number(m[4]), Number(m[5])]);
     }
@@ -140,17 +140,24 @@ test('scores in copy and on result cards are exactly the JSON finals', () => {
   assert.deepEqual(seen, r.finals.map(g => [g.away, g.awayScore, g.homeScore, g.home]));
 });
 
-test('winner team block is filled with its team colour, loser block hollow; no 上客下主 / 本頁 caption', () => {
+test('one team-block style per card; the winner is marked in the score box; no 上客下主 / 本頁 caption', () => {
   const facts = D.factsFrom(load());
-  const doc = D.cardHtml(facts, D.cardPlan(facts)[1]);
-  const was = doc.match(/data-game="0022600312"[\s\S]*?<\/article>/)[0];
-  const tms = [...was.matchAll(/<span class="tm[^"]*"[^>]*>/g)].map(x => x[0]);
-  assert.equal(tms.length, 2);
-  assert.match(tms[0], /background:#FFFFFF/); // WAS 103 lost: hollow
-  assert.match(tms[1], /class="tm home win"/);
-  assert.match(tms[1], /background:#1D1160/); // CHA 115 won: filled with CHA primary
-  assert.doesNotMatch(doc, /上客下主|勝方實心|本頁/);
-  assert.match(doc, new RegExp('昨夜 ' + facts.finals.length + ' 場終場'));
+  const game = blocks => {
+    const doc = D.cardHtml(facts, { ...D.cardPlan(facts)[1], blocks });
+    const was = doc.match(/data-game="0022600312"[\s\S]*?<\/article>/)[0];
+    return { doc, was, tms: [...was.matchAll(/<span class="tm[^"]*"[^>]*>/g)].map(x => x[0]) };
+  };
+  // WAS 103, CHA 115. Filled: both blocks carry a team colour; outline: both are white with a team-colour outline.
+  const filled = game('filled'), outline = game('outline');
+  assert.equal(filled.tms.length, 2);
+  assert.match(filled.tms[1], /class="tm home win fill disc" style="background:#1D1160;color:#FFFFFF"/);   // CHA primary
+  assert.match(filled.tms[0], /class="tm fill disc" style="background:#[0-9A-F]{6};color:#(?:FFFFFF|0B1220)"/);
+  for (const tm of outline.tms) assert.match(tm, /style="background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 3px #[0-9A-F]{6}"/);
+  assert.match(outline.tms[1], /class="tm home win"/);
+  // The winner is in the score box, the same way in both styles.
+  for (const g of [filled, outline]) assert.match(g.was, /<b><span class="sl">103<\/span>–<span class="sw">115<\/span><\/b>/);
+  assert.doesNotMatch(filled.doc, /上客下主|勝方實心|本頁/);
+  assert.match(filled.doc, new RegExp('昨夜 ' + facts.finals.length + ' 場終場'));
 });
 
 test('no highlight in the JSON means no highlight anywhere; a JSON highlight is used once per game', () => {
@@ -315,30 +322,75 @@ test('a row whose columns follow its own content is refused by the renderer (LAY
   }
 });
 
-/* Founder review 2026-12-03 21:01 (PR #134): filled and outlined team blocks on one card read as two rules.
- * Two preview styles exist until the Founder chooses; the published default is unchanged by them. */
-test('team block styles: the default is the current winner-filled rule; the two preview styles draw every block the same way', () => {
+/* Founder 2026-12-03 21:13 「輪換著用!!如果有節日可以特別」: one style per card, rotating by ET league day, with a
+ * holiday table that overrides the rotation (empty for now). */
+test('team block style: one per card, set by the ET league day (alternating), overridable by the holiday table', () => {
   const Social = require('../../scripts/daily-social-columns.js');
+  assert.deepEqual(D.BLOCK_STYLES, ['filled', 'outline']);
+  assert.deepEqual(D.HOLIDAY_BLOCKS, {});
+  // Strict day-by-day alternation, across month and year ends too; a day always gives the same style.
+  assert.deepEqual(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-31', '2027-01-01'].map(d => D.blocksFor(d)), ['filled', 'outline', 'filled', 'filled', 'outline']);
+  let previous = null;
+  for (let t = Date.UTC(2026, 9, 1); t < Date.UTC(2028, 5, 30); t += 864e5) {   // every day, through a leap day
+    const day = new Date(t).toISOString().slice(0, 10), style = D.blocksFor(day);
+    assert.ok(D.BLOCK_STYLES.includes(style) && style !== previous, day);
+    assert.equal(D.blocksFor(day), style);
+    previous = style;
+  }
+  // Holiday table: an entry replaces the rotation for that day only; an unregistered style is refused.
+  const holidays = { '2026-12-25': 'outline', '2027-01-01': 'filled' };
+  assert.equal(D.blocksFor('2026-12-25'), 'filled');
+  assert.equal(D.blocksFor('2026-12-25', holidays), 'outline');
+  assert.equal(D.blocksFor('2027-01-01', holidays), 'filled');
+  assert.equal(D.blocksFor('2026-12-26', holidays), D.blocksFor('2026-12-26'));
+  assert.throws(() => D.blocksFor('2026-12-25', { '2026-12-25': 'snow' }), /BAD_BLOCKS/);
+  assert.throws(() => D.blocksFor('Dec 25'), /BAD_LEAGUE_DAY/);
+
   const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
   const plan = Social.planColumns(real);
   const c = plan.columns.results;
   const card = blocks => D.cardHtml(plan.facts, { ...c.card, ...(blocks ? { blocks } : {}), marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense: true, logoMode: 'prototype' });
   const count = (html, re) => (html.match(re) || []).length;
-  const base = card();
-  assert.equal(base, card('winner'));
-  assert.equal(count(base, /class="tm(?: home)? win" style="background:#[0-9A-Fa-f]{6};color:/g), 11);   // one filled block per game: the winner
-  assert.equal(count(base, / fill| disc/g), 0);
-  assert.equal(count(base, /box-shadow:inset 0 0 0 2px/g), 11);
-  assert.equal(count(base, /class="s[wl]"/g), 0);
+  // The card of ET 2026-12-02 follows its day (outline); a rerun is the same card.
+  assert.equal(card(), card('outline'));
+  assert.equal(card(), card());
   const filled = card('filled'), outline = card('outline');
   assert.equal(count(filled, /class="tm[^"]* fill disc"/g), 22);
   assert.equal(count(filled, /box-shadow:inset/g), 0);
   assert.equal(count(outline, /box-shadow:inset 0 0 0 3px/g), 22);
   assert.equal(count(outline, /class="tm[^"]* fill/g), 0);
-  // With every block alike, the winner is marked in the score box: one bright and one dimmed score per game.
-  for (const html of [filled, outline]) {
-    assert.equal(count(html, /class="sw"/g), 11);
+  for (const [style, html] of [['filled', filled], ['outline', outline]]) {
+    assert.equal(count(html, new RegExp('data-blocks="' + style + '"', 'g')), 11);
+    assert.equal(count(html, /class="sw"/g), 11);   // one bright (winner) and one dimmed score per game
     assert.equal(count(html, /class="sl"/g), 11);
   }
+  // The old rule (winner filled, loser outlined) is no longer a style.
+  assert.throws(() => card('winner'), /BAD_BLOCKS/);
   assert.throws(() => card('striped'), /BAD_BLOCKS/);
+});
+
+test('the renderer refuses a card that mixes filled and outlined team blocks (BLOCK_STYLE_MIXED)', async () => {
+  const R = require('../../scripts/render-daily-social-d.js');
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  const plan = Social.planColumns(real);
+  const c = plan.columns.results;
+  const siteRoot = R.prepareEditorialSite(path.resolve(__dirname, '../../site'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-mixed-'));
+  const browser = await require('playwright').chromium.launch();
+  try {
+    const html = blocks => D.cardHtml(plan.facts, { ...c.card, blocks, marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense: true, logoMode: 'production', siteRoot });
+    for (const style of D.BLOCK_STYLES) assert.equal((await R.renderPage(browser, html(style), path.join(dir, style + '.html'), false)).blocks, style);
+    // One block drawn the other way (what the card posted on 2026-12-03 did for every loser).
+    const oneFilled = html('outline').replace(/style="background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 3px (#[0-9A-F]{6})"/, 'style="background:$1;color:#FFFFFF"');
+    await assert.rejects(R.renderPage(browser, oneFilled, path.join(dir, 'mixed.html'), false), /BLOCK_STYLE_MIXED/);
+    const oneOutlined = html('filled').replace(/style="background:(#[0-9A-F]{6});color:#(?:FFFFFF|0B1220)"/, 'style="background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 3px $1"');
+    await assert.rejects(R.renderPage(browser, oneOutlined, path.join(dir, 'mixed2.html'), false), /BLOCK_STYLE_MIXED/);
+    // A card whose rows declare another style than the one drawn is refused too.
+    await assert.rejects(R.renderPage(browser, html('filled').replace(/data-blocks="filled"/g, 'data-blocks="outline"'), path.join(dir, 'label.html'), false), /BLOCK_STYLE_MIXED/);
+  } finally {
+    await browser.close();
+    fs.rmSync(siteRoot, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

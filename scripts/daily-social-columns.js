@@ -415,7 +415,7 @@ async function renderImages(plan, opts = {}) {
       const r = await R.renderPage(browser, html, path.join(tmpDir, column + '.html'), true);
       const [w, h] = jpegSize(r.jpg);
       if (w !== D.W || h !== D.H) throw new Blocked('JPEG_SIZE', column + ' ' + w + 'x' + h);
-      out[column] = { bytes: r.jpg, png: r.png, width: w, height: h, layoutScale: Number(r.scale.toFixed(3)), rows: r.rows,
+      out[column] = { bytes: r.jpg, png: r.png, width: w, height: h, layoutScale: Number(r.scale.toFixed(3)), rows: r.rows, blocks: r.blocks,
         teamLogos: r.teamLogos.map(t => t.slot.replace('team-logo:', '') + ':' + t.state) };
     }
   } finally {

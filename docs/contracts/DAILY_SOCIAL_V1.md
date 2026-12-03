@@ -149,6 +149,19 @@ layout: still one row per game, with row height and type sized to the number of 
 do not share the same column edges and height (`LAYOUT_MISALIGNED`). Threads and Instagram attach the column card;
 X attaches it manually.
 
+**Team blocks on the results card** (Founder decision 2026-12-03 21:13 Asia/Taipei: 「輪換著用!!如果有節日可以特別」).
+
+- One card, one style. Every team block of a results card is drawn the same way: `filled` (the block carries the
+  team colour; text colour by contrast; the logo on a white disc) or `outline` (white block, team-colour outline).
+  A mix is not a style. The renderer refuses a card whose blocks differ, or whose rows declare another style than
+  the one drawn (`BLOCK_STYLE_MIXED`).
+- The winner is marked in the score box: the winner's score bright, the other dimmed. The block does not carry it.
+- The style follows the ET league day only (`blocksFor(leagueDay)` in `scripts/daily-social-d.js`): the two styles
+  alternate day by day (2026-12-01 `filled`, 2026-12-02 `outline`, …), so a rerun of a day draws the same card.
+- Holiday specials: `HOLIDAY_BLOCKS` maps an ET date to a style and overrides the rotation for that day. It is empty.
+  A special look is added by registering its style in `BLOCK_STYLES` first; an unregistered style is refused.
+- The schedule card has no filled or outlined team blocks; this rule does not change it.
+
 ## Producers and consumers
 
 - Producer: `nba-daily-report.js --write` writes the columns in the same bot PR as the daily JSON
