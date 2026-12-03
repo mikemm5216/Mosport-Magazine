@@ -314,3 +314,31 @@ test('a row whose columns follow its own content is refused by the renderer (LAY
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/* Founder review 2026-12-03 21:01 (PR #134): filled and outlined team blocks on one card read as two rules.
+ * Two preview styles exist until the Founder chooses; the published default is unchanged by them. */
+test('team block styles: the default is the current winner-filled rule; the two preview styles draw every block the same way', () => {
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  const plan = Social.planColumns(real);
+  const c = plan.columns.results;
+  const card = blocks => D.cardHtml(plan.facts, { ...c.card, ...(blocks ? { blocks } : {}), marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense: true, logoMode: 'prototype' });
+  const count = (html, re) => (html.match(re) || []).length;
+  const base = card();
+  assert.equal(base, card('winner'));
+  assert.equal(count(base, /class="tm(?: home)? win" style="background:#[0-9A-Fa-f]{6};color:/g), 11);   // one filled block per game: the winner
+  assert.equal(count(base, / fill| disc/g), 0);
+  assert.equal(count(base, /box-shadow:inset 0 0 0 2px/g), 11);
+  assert.equal(count(base, /class="s[wl]"/g), 0);
+  const filled = card('filled'), outline = card('outline');
+  assert.equal(count(filled, /class="tm[^"]* fill disc"/g), 22);
+  assert.equal(count(filled, /box-shadow:inset/g), 0);
+  assert.equal(count(outline, /box-shadow:inset 0 0 0 3px/g), 22);
+  assert.equal(count(outline, /class="tm[^"]* fill/g), 0);
+  // With every block alike, the winner is marked in the score box: one bright and one dimmed score per game.
+  for (const html of [filled, outline]) {
+    assert.equal(count(html, /class="sw"/g), 11);
+    assert.equal(count(html, /class="sl"/g), 11);
+  }
+  assert.throws(() => card('striped'), /BAD_BLOCKS/);
+});

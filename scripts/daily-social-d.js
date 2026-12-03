@@ -247,26 +247,39 @@ function resultPages(finals) { return finals.length ? [finals] : []; }
 
 /* Results use the same one-row layout as 「今晚賽程」: away left, home right, score on the right
  * where the slate shows tipoff. The winner's team block is filled with that team's colour. */
-function teamBlock(g, pal, side, won, lang) {
+/* blocks: how the two team blocks of a result row are drawn.
+ *   'winner'  (current rule) the winner's block is filled with its team colour, the loser's is white with a
+ *             team-colour outline.
+ *   'filled' / 'outline'  preview only (Founder review 2026-12-03 21:01, PR #134): every block the same; the
+ *             winner is then marked in the score box (winner's score bright, the other dimmed). */
+const BLOCKS = ['winner', 'filled', 'outline'];
+function teamBlock(g, pal, side, won, lang, blocks = 'winner') {
   const color = pal[side];
-  const style = won
+  const filled = blocks === 'filled' || (blocks === 'winner' && won);
+  const style = filled
     ? `background:${color};color:${readableOn(color)}`
-    : `background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 2px ${color}`;
+    : `background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 ${blocks === 'outline' ? 3 : 2}px ${color}`;
   const logo = `<mo-team-logo code="${esc(g[side])}" size="md"></mo-team-logo>`;
   const name = `<b data-fit>${esc(nick(g[side], lang))}</b><i>${esc(g[side])}</i>`;
+  // 'win' keeps its meaning (this team won); the default markup is unchanged. All-filled preview only: 'fill' gives
+  // the small text the block's text colour and 'disc' puts the logo on a white disc so a same-colour mark stays visible.
+  const cls = (won ? ' win' : '') + (blocks === 'filled' ? ' fill disc' : '');
   if (side === 'home') {
-    return `<span class="tm home${won ? ' win' : ''}" style="${style}"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home, lang))}</b>${logo}</span>`;
+    return `<span class="tm home${cls}" style="${style}"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home, lang))}</b>${logo}</span>`;
   }
-  return `<span class="tm${won ? ' win' : ''}" style="${style}">${logo}${name}</span>`;
+  return `<span class="tm${cls}" style="${style}">${logo}${name}</span>`;
 }
-function resultCard(g, lang) {
+function resultCard(g, lang, blocks = 'winner') {
+  if (!BLOCKS.includes(blocks)) throw new Blocked('BAD_BLOCKS', String(blocks));
   const pal = palette(g.away, g.home);
   const awayWon = g.awayScore > g.homeScore, homeWon = g.homeScore > g.awayScore;
   const label = scoreLineIn(g, lang);
   return `<article class="sr rc" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
     `<div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
-    teamBlock(g, pal, 'away', awayWon, lang) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon, lang) +
-    `<span class="t score"><b>${esc(g.awayScore + '–' + g.homeScore)}</b></span></div>` +
+    teamBlock(g, pal, 'away', awayWon, lang, blocks) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon, lang, blocks) +
+    (blocks === 'winner'
+      ? `<span class="t score"><b>${esc(g.awayScore + '–' + g.homeScore)}</b></span></div>`
+      : `<span class="t score"><b><span class="${awayWon ? 'sw' : 'sl'}">${esc(g.awayScore)}</span>–<span class="${homeWon ? 'sw' : 'sl'}">${esc(g.homeScore)}</span></b></span></div>`) +
     (g.highlight ? `<p class="hl">${esc(g.highlight)}</p>` : '') + '</article>';
 }
 function slateRow(g, lang) {
@@ -302,7 +315,7 @@ function pageBodyEn(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.leagueDay))}</small></h1>` +
-      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g, 'en')).join('')}</section>` +
+      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g, 'en', card.blocks)).join('')}</section>` +
       host('reporter', 'ET ' + mdEn(facts.leagueDay) + ' · ' + plural(facts.finals.length, 'final', 'finals'), 'en') + foot(facts, SOURCE_EN, 'en');
   }
   if (card.kind === 'slate') {
@@ -370,7 +383,8 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .tm mo-team-logo{--logo:calc(56px * var(--k))}
 .tm b{font:700 calc(34px * var(--k))/1.1 var(--f-tc);white-space:nowrap;overflow:hidden}
 .tm i{font:800 calc(24px * var(--k))/1 var(--f-cond);font-style:normal;color:var(--ink2);letter-spacing:.06em}
-.tm.win i{color:inherit;opacity:.8}
+.tm.win i,.tm.fill i{color:inherit;opacity:.8}
+.tm.disc mo-team-logo{background:#FFFFFF;border-radius:50%;box-shadow:0 0 0 3px #FFFFFF}
 .vs{font:800 calc(28px * var(--k))/1 var(--f-cond);color:var(--ink3)}
 .t{display:grid;justify-items:end;background:var(--navy);color:var(--on);border-radius:6px;padding:8px 12px}
 .t b{font:400 calc(44px * var(--k))/1 var(--f-display)}
@@ -409,6 +423,7 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .dense .t{justify-items:center;padding:calc(min(7px,var(--rh) * .08)) 10px}
 .dense .t b{font-size:calc(min(40px,var(--rh) * .6))}
 .dense .t small{display:none}
+.t .sl{color:var(--on2);opacity:.72}
 .en h1{font:400 calc(84px * var(--k))/1 var(--f-display);letter-spacing:.01em;text-transform:uppercase}
 .en h1 small{text-transform:none}
 .en .tm b{font:700 calc(38px * var(--k))/1.1 var(--f-cond);letter-spacing:.01em}
