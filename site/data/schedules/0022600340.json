@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-04T03:00:00Z",
+  "game": {
+    "gameId": "0022600340",
+    "away": "UTA",
+    "home": "POR",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-04T03:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600340-20261203T094010",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/uta-vs-por-0022600340",
+    "publisher": "NBA",
+    "observedAt": "2026-12-03T09:40:10.373Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "cf7a8b21afbfc9c36503ebac0f5320e7862cc75ae68a5acdbbd084c00fa4f18f",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
