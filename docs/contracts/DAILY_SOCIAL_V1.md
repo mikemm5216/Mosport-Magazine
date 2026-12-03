@@ -200,6 +200,12 @@ in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any colum
   `expectedTextSha256` and `readbackTextSha256`); no text in the readback → `PUBLISHED_TEXT_UNCONFIRMED`
   (`POST_READBACK_TEXT_MISSING`). In both cases the post id is kept (receipt stays `readbackPending`), the platform is
   not delivered, the run fails, and a rerun reads again and never posts again.
+- **Threads hashtag rewrite (Founder decision 2026-12-03).** Threads turns a hashtag into a topic tag and returns
+  the text without that `#` (sent `#NBA #MOSPORT`, read back `NBA #MOSPORT`). For Threads only, a readback that
+  equals the sent text except for the missing `#` of one or more hashtags is this version: delivered, with
+  `readbackRewrite: { rule: "THREADS_HASHTAG_TO_TOPIC_TAG", removedHashAt: [...] }` on the receipt, `textSha256` =
+  the sent text and `readbackTextSha256` = what Threads returned. Any other difference is still a mismatch.
+  Instagram and X are compared exactly.
 - Evidence: `columns.<column>.version.sentSha256` lists the sha256 of the text each platform actually carries for
   this version (confirmed by readback, or the matched live post), and `identicalOnPlatforms` says they are one value equal
   to the X draft's sha256. Platforms that already carry different texts for one version are reported as
@@ -222,9 +228,10 @@ in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any colum
 - On a mismatch it also carries `readbackDiff`: `kind` (`TRUNCATED`, `MISSING`, `EXTRA`, `CHANGED`), the code point
   `index`, `line` / `column`, both lengths and the code points involved. This is evidence only. Every kind is a
   mismatch; the post stays `readbackPending`, is never reposted, and the other platform's delivery is untouched.
-- No platform-specific rewriting is accepted. Known case: Threads returned the 2026-12-03 「今日賽程」 text with the
-  first hashtag's `#` removed (`#NBA #MOSPORT` → `NBA #MOSPORT`, one `MISSING` U+0023 at code point 109). That is a
-  mismatch by this contract; whether the shared text should carry a single hashtag is an open product decision.
+- One platform-specific rewrite is accepted, for Threads only (Founder decision 2026-12-03 18:42 Asia/Taipei,
+  superseding the earlier "no rewriting" rule for this case): Threads returned the 2026-12-03 「今日賽程」 and
+  「昨日賽果」 texts with the first hashtag's `#` removed (`#NBA #MOSPORT` → `NBA #MOSPORT`, one `MISSING` U+0023).
+  See "Threads hashtag rewrite" above. No other platform rewriting is accepted, on any platform.
 
 ## Slots and the 07:00 monitor
 
