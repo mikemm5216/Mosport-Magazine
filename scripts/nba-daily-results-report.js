@@ -52,6 +52,14 @@ function standingsEvidenceLines(report) {
   return out.join('\n');
 }
 
+/* Stale standings (report.standingsStale): one fixed-shape line, built only from validated dates. */
+function staleLine(report) {
+  const st = report.standingsStale;
+  if (!st || !/^\d{4}-\d\d-\d\d$/.test(st.leagueDay) || !/^\d{4}-\d\d-\d\d$/.test(st.currentLeagueDay) || !Number.isFinite(Date.parse(st.observedAt))) return '';
+  return '**戰績未更新**：stats.nba.com 逾時（NBA TIMEOUT），本次沒有更新戰績。站上戰績觀測於 ' + safe(st.observedAt) + '（聯盟日 ' + st.leagueDay +
+    '），本次執行為聯盟日 ' + st.currentLeagueDay + '，已落後超過一個聯盟日。讀者端顯示「Standings as of …」。';
+}
+
 function main() {
   const [mode, file] = process.argv.slice(2);
   const report = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -87,7 +95,7 @@ function main() {
       '## 驗證關卡（全部通過才寫入）',
       '- 賽前：NBA 官方當日列表與單場頁面同一場、同隊、同開賽時刻；與季賽程一致；觀測時間為真實讀取時間且至少早於開賽 10 分鐘；`validateSchedule` 通過。',
       '- 賽後：NBA 官方 FINAL（列表與 box score 頁一致）＋ ESPN `STATUS_FINAL`，同隊同開賽時刻、比分完全一致（SCORE_MATCH）；三份讀取都晚於開賽且不晚於產出時間，box 晚於列表；節分加總與投籃恆等式成立；`validateGameResult`／`validateGameBox` 與 pin 驗證通過。',
-      '- 排名：NBA 官方排名＋ESPN 全 30 隊勝敗一致；若 stats.nba.com 無回應，改以前一份官方排名＋其後已發布的 NBA box score 戰績（連續、與比分一致）重建，ESPN 勝敗、連勝敗與勝差須全數一致，否則保留舊檔（讀者端標示「截至」）。發布前再核對：檔案路徑須與報告宣稱一致（NBA 失敗只接受重建表；兩源表須有兩源 SHA-256 紀錄），兩源表另驗勝敗總數、勝差、排序且不低於前一份官方排名與已發布 box 戰績。',
+      '- 排名：NBA 官方排名＋ESPN 全 30 隊勝敗一致；若 stats.nba.com 無回應，改以前一份官方排名＋其後已發布的 NBA box score 戰績（連續、與比分一致）重建，ESPN 勝敗、連勝敗與勝差須全數一致，否則保留舊檔（讀者端標示「截至」）。發布前再核對：檔案路徑須與報告宣稱一致（NBA 失敗只接受重建表；兩源表須有兩源 SHA-256 紀錄），兩源表另驗勝敗總數、勝差、排序且不低於前一份官方排名與已發布 box 戰績。來源原始回應隨執行 artifact 保存 14 天；發布前逐檔重算 SHA-256，並以同一個 parser 從原始回應重建整張表，必須與要發布的檔案逐列完全一致。',
       '- 寫入後：完整 `npm test` 與公開建置 `build-public-release.js` 通過。', '',
       '## 來源（只記錄網址、讀取時間與 SHA-256；原始內容不入庫）', [evidenceLines(report), standingsEvidenceLines(report)].filter(Boolean).join('\n') || '- （無）', '',
       'receiptRef 為 `MAG-AUTO-<id>-R1`：Magazine 端兩源驗證，不是 NBA A 端私有收據。'
@@ -96,9 +104,13 @@ function main() {
     console.log(blocked.length ? '未通過的比賽：\n' + blocked.map(g => '- ' + safe(g.day) + ' ' + safe(g.gameId + ' ' + g.matchup) + '：`' + safe(g.reason) + '`').join('\n') : '（沒有未通過的比賽）');
   } else if (mode === 'alert-key') {
     const key = crypto.createHash('sha256').update(JSON.stringify(blocked.map(g => [g.day, g.gameId, String(g.reason).split(':')[0]]))).digest('hex').slice(0, 16);
-    console.log('<!-- mosport-daily-blocked:' + key + ' -->');
+    // One stale-standings comment per league day while the table stays stuck.
+    console.log('<!-- mosport-daily-blocked:' + key + ' -->' + (staleLine(report) ? '<!-- standings-stale:' + report.standingsStale.currentLeagueDay + ' -->' : ''));
+  } else if (mode === 'standings-stale') {
+    const line = staleLine(report);
+    if (line) console.log(line);
   } else {
-    throw new Error('Usage: summary|title|commit|pr|blocked|alert-key <report.json>');
+    throw new Error('Usage: summary|title|commit|pr|blocked|alert-key|standings-stale <report.json>');
   }
 }
 main();

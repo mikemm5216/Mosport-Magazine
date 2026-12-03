@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseArgs } = require('node:util');
-const { NBA: NBA_STANDINGS, FILE: STANDINGS_FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, checkStandingsPublication } = require('./nba-standings.js');
+const { NBA: NBA_STANDINGS, FILE: STANDINGS_FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, checkStandingsPublication, staleStandings } = require('./nba-standings.js');
 
 const root = path.resolve(__dirname, '..');
 let siteRoot = path.join(root, 'site');
@@ -821,13 +821,34 @@ function applyStandings({ data, reason }, now) {
 /* The publish job's standings gate, applied at generation to the files this run just wrote: a table the
    publish check would refuse is never written (the previous file stays), so it cannot block the run's
    verified results at publish. */
-function gateStandings(standings, now) {
+const standingsTeam = code => ESPN_TO_NBA[code] || code;
+/* Raw standings snapshots, one file per source body, named by its SHA-256. They travel in the run
+   artifact (never in the repository); the publish check re-hashes each one against the report. */
+const RAW_MAX_BYTES = 8 << 20;
+const rawFile = (dir, e) => path.join(dir, e.sha256 + '.bin');
+function writeStandingsRaw(dir, evidence, bodies) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const e of evidence || []) {
+    const body = bodies.get(e.url + ' ' + e.observedAt);
+    if (Buffer.isBuffer(body) && /^[0-9a-f]{64}$/.test(e.sha256)) fs.writeFileSync(rawFile(dir, e), body);
+  }
+}
+function readStandingsRaw(dir) {
+  return e => {
+    if (!dir || !e || typeof e.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(e.sha256)) return null;
+    let stat;
+    try { stat = fs.lstatSync(rawFile(dir, e)); } catch { return null; }
+    return stat.isFile() && stat.size <= RAW_MAX_BYTES ? fs.readFileSync(rawFile(dir, e)) : null;
+  };
+}
+
+function gateStandings(standings, now, raw) {
   if (standings.reason) return standings;
   let previous = null;
   try { previous = readJson(STANDINGS_FILE); } catch (error) { if (!(error instanceof SyntaxError)) throw error; }
   try {
     checkStandingsPublication(standings.data, standings, previous,
-      { finalsAt: cutoff => eligibleFinals(cutoff), scheduledBefore: cutoff => scheduledBefore(cutoff) }, teamCodes(), now);
+      { finalsAt: cutoff => eligibleFinals(cutoff), scheduledBefore: cutoff => scheduledBefore(cutoff), raw, normalizeTeam: standingsTeam }, teamCodes(), now);
     return standings;
   } catch (error) {
     const { basis, ...data } = standings.data;
@@ -845,7 +866,8 @@ async function main() {
     recheck: { type: 'string', multiple: true },
     'pending-schedule': { type: 'string', multiple: true }, 'pending-result': { type: 'string', multiple: true },
     'pending-standings': { type: 'boolean' },
-    'allow-before-start': { type: 'boolean' }, 'backfill-w2': { type: 'boolean' }, 'check-publish': { type: 'string' }, 'publish-base': { type: 'string' }, 'publish-staged': { type: 'string' }
+    'allow-before-start': { type: 'boolean' }, 'backfill-w2': { type: 'boolean' }, 'check-publish': { type: 'string' }, 'publish-base': { type: 'string' }, 'publish-staged': { type: 'string' },
+    'standings-raw': { type: 'string' }
   } });
   if (values['check-analysis-pins']) {
     const text = fs.readFileSync(path.join(siteRoot, pinPath), 'utf8');
@@ -898,7 +920,8 @@ async function main() {
       throw new Error('PUBLISH_RESULT_WITHOUT_ANALYSIS');
     // A written standings file must match the path the report declares (two-source, or the NBA-failure
     // rebuild) and its recorded source evidence; either table is recomputed against the base table and
-    // the finals staged here.
+    // the finals staged here, and rebuilt row for row from the raw source snapshots (--standings-raw:
+    // the artifact directory; each file is re-hashed against the report before it is parsed).
     if (report.written.includes(STANDINGS_FILE)) {
       const stagedStandings = JSON.parse(git('show', ':site/' + STANDINGS_FILE));
       const exists = git('ls-tree', base, '--', 'site/' + STANDINGS_FILE).trim();
@@ -909,7 +932,8 @@ async function main() {
       });
       res.standingsPath = checkStandingsPublication(stagedStandings, report.standings,
         exists ? JSON.parse(git('show', base + ':site/' + STANDINGS_FILE)) : null,
-        { finalsAt: cutoff => eligibleFinals(cutoff, src), scheduledBefore: cutoff => scheduledBefore(cutoff, src) },
+        { finalsAt: cutoff => eligibleFinals(cutoff, src), scheduledBefore: cutoff => scheduledBefore(cutoff, src),
+          raw: readStandingsRaw(values['standings-raw']), normalizeTeam: standingsTeam },
         teamCodes(), new Date().toISOString());
     }
     console.log(JSON.stringify({ publishDiffMatchesReport: true, ...res }));
@@ -961,18 +985,28 @@ async function main() {
     out.standings = { reason: 'PENDING_IN_OPEN_PR' };
   } else if (step === 'results') {
     const now = () => new Date().toISOString();
-    const get = url => fetchSource(url, globalThis.fetch, now);
-    out.standings = await refreshStandings(get, now, teamCodes(), code => ESPN_TO_NBA[code] || code);
+    // The exact bytes of every standings read stay in memory for the gate below and go to the run
+    // artifact (--standings-raw). The report and the repository only ever hold their digests.
+    const bodies = new Map();
+    const get = async url => { const source = await fetchSource(url, globalThis.fetch, now); bodies.set(source.url + ' ' + source.observedAt, source.body); return source; };
+    const published = (() => { try { return readJson(STANDINGS_FILE); } catch { return null; } })();
+    out.standings = await refreshStandings(get, now, teamCodes(), standingsTeam);
     // stats.nba.com does not answer GitHub-hosted runners. Without it, rebuild the official side
     // from the previous official table and the NBA box scores already published (this run's
     // included), and require ESPN to agree for every team. See nba-standings.js. L2: Founder decision.
     if (out.standings.reason && /^NBA (?!.*ESPN)/.test(out.standings.reason)) {
-      const fallback = await refreshStandingsFromFinals(get, now, teamCodes(), code => ESPN_TO_NBA[code] || code,
-        readJson(STANDINGS_FILE), cutoff => eligibleFinals(cutoff));
+      const fallback = await refreshStandingsFromFinals(get, now, teamCodes(), standingsTeam,
+        published, cutoff => eligibleFinals(cutoff));
       out.standings = { ...fallback, primaryReason: out.standings.reason };
     }
-    out.standings = gateStandings(out.standings, now());
+    out.standings = gateStandings(out.standings, now(), e => bodies.get(e.url + ' ' + e.observedAt) || null);
+    if (values['standings-raw']) writeStandingsRaw(values['standings-raw'], out.standings.evidence, bodies);
     if (values.write) out.written.push(...applyStandings(out.standings, now()));
+    // Alert, not a block: stats.nba.com timed out, nothing replaced the table, and the table still
+    // published is more than one league day old.
+    const stale = out.written.includes(STANDINGS_FILE) ? null : staleStandings({ reason: out.standings.reason,
+      primaryReason: out.standings.primaryReason, observedAt: published?.observedAt, now: now() });
+    if (stale) out.standingsStale = stale;
   }
   const covered = new Set(out.days.flatMap(d => d.games).filter(r => r.carried).map(r => r.gameId));
   for (const [day, ids] of recheckDays) {
@@ -996,4 +1030,4 @@ if (require.main === module) {
   // One printable-ASCII line only: source text inside an error can never start a runner command (::...).
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + String(err && err.message).replace(/[^\x20-\x7E]/g, '?').replace(/::/g, ': :').slice(0, 500)); process.exitCode = 1; });
 }
-module.exports = { gateStandings, scheduledBefore, assertSavedPregame, eligibleFinals, stagedSource, parseResultPins, verifiedFinals, useSiteRoot, pregameDigest, teamCode, ESPN_TO_NBA, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
+module.exports = { gateStandings, writeStandingsRaw, readStandingsRaw, scheduledBefore, assertSavedPregame, eligibleFinals, stagedSource, parseResultPins, verifiedFinals, useSiteRoot, pregameDigest, teamCode, ESPN_TO_NBA, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };

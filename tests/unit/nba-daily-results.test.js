@@ -320,7 +320,9 @@ test('standings require complete matching W-L and official seed order', async ()
 
   const dir = scratchSite();
   // Generation applies the publish gate: this synthetic table (W total 240 vs L total 90; a W 2 streak on a 1-win team) is never written.
-  const gated = D.gateStandings(verified, now());
+  const bodyOf = e => Buffer.from(JSON.stringify(e.url.includes('espn') ? espn : nba));
+  assert.equal(D.gateStandings(verified, now()).reason, 'STANDINGS_RAW_MISSING');   // no raw bodies: nothing is written
+  const gated = D.gateStandings(verified, now(), bodyOf);
   assert.match(gated.reason, /^STANDINGS_TWO_SOURCE_(STREAK_INVALID|TOTALS_MISMATCH)$/);
   assert.equal(gated.data.conferences, null);
   assert.equal(verified.evidence.length, 2);
@@ -630,9 +632,15 @@ test('standings fallback: --check-publish recomputes from the staged index, not 
   // Base: the same tree before game 311's final was published.
   const { [id]: box311, ...baseBoxes } = real.box;
   fs.writeFileSync(file('data/nba-game-boxes.json'), JSON.stringify(baseBoxes, null, 2) + '\n');
-  const pinAt = real.pins.indexOf(",\n    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-11-29: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */\n    '" + id + "'");
-  assert.ok(pinAt > 0);
-  fs.writeFileSync(file('js/data/result-pins.js'), real.pins.slice(0, pinAt) + real.pins.slice(real.pins.indexOf('\n  });', pinAt)));
+  // Base pins: the real file without 311's entry. Staged pins: that base with the entry appended, the
+  // only form the append-only pin check accepts (on main, later finals now follow 311).
+  const pinEntry = new RegExp("\\n    /\\* Automated two-source verification \\(scripts/nba-daily-results\\.js\\), league day 2026-11-29: [^\\n]*\\*/\\n    '" + id + "': Object\\.freeze\\(\\{[^\\n]*\\}\\),?").exec(real.pins);
+  assert.ok(pinEntry);
+  const basePins = real.pins.slice(0, pinEntry.index) + real.pins.slice(pinEntry.index + pinEntry[0].length);
+  const pinsEnd = basePins.lastIndexOf('\n  });');
+  real.pins = basePins.slice(0, pinsEnd) + ',' + pinEntry[0].replace(/,$/, '') + basePins.slice(pinsEnd);
+  assert.deepEqual(Object.keys(D.parseResultPins(real.pins)).sort(), Object.keys(D.parseResultPins(basePins)).concat(id).sort());
+  fs.writeFileSync(file('js/data/result-pins.js'), basePins);
   fs.rmSync(file('data/results/' + id + '.json'));
   fs.writeFileSync(file('data/analysis/' + id + '.json'), JSON.stringify({ ...JSON.parse(real.analysis), postgame: null }, null, 2) + '\n');
   git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'base');
@@ -656,6 +664,31 @@ test('standings fallback: --check-publish recomputes from the staged index, not 
       { name: 'gamesBehind', value: ((rows[0].wins - r.wins) + (r.losses - rows[0].losses)) / 2 },
       { name: 'streak', displayValue: r.streak.type + r.streak.count }] })) } };
   }) };
+  // Raw snapshots (Option A): the artifact directory holds each source body under its SHA-256.
+  const rawDir = path.join(tmp, 'standings-raw');
+  fs.mkdirSync(rawDir);
+  const putRaw = body => {
+    const sha256 = require('node:crypto').createHash('sha256').update(body).digest('hex');
+    fs.writeFileSync(path.join(rawDir, sha256 + '.bin'), body);
+    return { sha256, bytes: body.length };
+  };
+  putRaw(Buffer.from(JSON.stringify(espn)));
+  // Source bodies that the pure parsers project to exactly `conferences` (row order = seed order).
+  const TEAM_IDS = 'ATL BOS CLE NOP CHI DAL DEN GSW HOU LAC LAL MIA MIL MIN BKN NYK ORL IND PHI PHX POR SAC SAS OKC TOR UTA MEM WAS DET CHA'.split(' ');
+  const bodiesOf = conferences => ({
+    [S.NBA]: Buffer.from(JSON.stringify({ resultSets: [{ name: 'Standings',
+      headers: ['SeasonID', 'TeamID', 'Conference', 'PlayoffRank', 'WINS', 'LOSSES', 'ConferenceGamesBack', 'strCurrentStreak'],
+      rowSet: ['East', 'West'].flatMap(name => conferences[name].map((r, i) => ['22026', 1610612737 + TEAM_IDS.indexOf(r.team), name, i + 1, r.wins, r.losses,
+        r.gamesBack ?? null, r.streak ? r.streak.type + ' ' + r.streak.count : ''])) }] })),
+    [S.ESPN]: Buffer.from(JSON.stringify({ season: { year: 2027 }, children: ['East', 'West'].map(name => ({ name: name + 'ern Conference',
+      standings: { entries: conferences[name].map((r, i) => ({ team: { abbreviation: r.team }, stats: [
+        { name: 'wins', value: r.wins }, { name: 'losses', value: r.losses }, { name: 'playoffSeed', value: i + 1 },
+        ...(r.gamesBack === undefined ? [] : [{ name: 'gamesBehind', value: r.gamesBack }]),
+        ...(r.streak ? [{ name: 'streak', displayValue: r.streak.type + r.streak.count }] : [])] })) } })) }))
+  });
+  // Evidence for a two-source file whose raw snapshots say `conferences` (default: the file's own table).
+  const snapshots = (data, conferences = data.conferences) => { const bodies = bodiesOf(conferences);
+    return data.sources.map(source => ({ ...source, ...putRaw(bodies[source.url]) })); };
   const built = await S.refreshStandingsFromFinals(async url => ({ url, observedAt: cutoff, body: Buffer.from(JSON.stringify(espn)) }),
     clock, teams, t => t, previous, at => D.eligibleFinals(at));
   assert.equal(built.reason, null);
@@ -674,7 +707,7 @@ test('standings fallback: --check-publish recomputes from the staged index, not 
       days: [{ day: '2026-11-29', games: games ? [{ gameId: id, analysis: JSON.parse(real.analysis) }] : [] }] }));
     return report;
   };
-  const check = (report, extra = ['--publish-staged', repo], base = BASE) => execFileSync(process.execPath,
+  const check = (report, extra = ['--publish-staged', repo, '--standings-raw', rawDir], base = BASE) => execFileSync(process.execPath,
     [path.join(trusted, 'scripts/nba-daily-results.js'), '--check-publish', report, '--publish-base', base, ...extra],
     { cwd: repo, encoding: 'utf8', stdio: 'pipe' });
   const fails = (report, pattern, extra, base) => assert.throws(() => check(report, extra, base), e => pattern.test(String(e.stderr)), pattern);
@@ -687,8 +720,23 @@ test('standings fallback: --check-publish recomputes from the staged index, not 
   assert.match(check(report), /"publishDiffMatchesReport":true/);
   // The verify job runs the same check from the patched checkout itself: it passes there too.
   assert.match(execFileSync(process.execPath, [path.join(repo, 'scripts/nba-daily-results.js'), '--check-publish', report,
-    '--publish-base', BASE, '--publish-staged', repo], { cwd: repo, encoding: 'utf8' }), /"publishDiffMatchesReport":true/);
+    '--publish-base', BASE, '--publish-staged', repo, '--standings-raw', rawDir], { cwd: repo, encoding: 'utf8' }), /"publishDiffMatchesReport":true/);
   fails(report, /PUBLISH_STAGED_INVALID/, []);   // the staged checkout must be named explicitly
+  // Raw-snapshot binding (Option A): without the snapshot, or with other bytes under its name, nothing publishes.
+  fails(report, /STANDINGS_RAW_MISSING/, ['--publish-staged', repo]);
+  fails(report, /STANDINGS_RAW_MISSING/, ['--publish-staged', repo, '--standings-raw', path.join(tmp, 'absent')]);
+  const snapshotFile = path.join(rawDir, built.evidence[0].sha256 + '.bin'), snapshot = fs.readFileSync(snapshotFile);
+  fs.writeFileSync(snapshotFile, Buffer.concat([snapshot, Buffer.from(' ')]));
+  fails(report, /STANDINGS_RAW_MISMATCH/);
+  fs.writeFileSync(snapshotFile, snapshot);
+  // Fallback path: every team's W-L and streak must match the ESPN raw snapshot. A correctly recomputed
+  // table whose recorded snapshot says otherwise (ATL streak; ATL one more win) is refused.
+  const espnSays = edit => { const copy = structuredClone(espn);
+    edit(copy.children.flatMap(c => c.standings.entries).find(e => e.team.abbreviation === 'ATL').stats);
+    return [{ ...built.data.sources[0], ...putRaw(Buffer.from(JSON.stringify(copy))) }]; };
+  const withSnapshot = evidence => stage(built.data, { data: built.data, evidence, reason: null, primaryReason: 'NBA TIMEOUT' });
+  fails(withSnapshot(espnSays(stats => { stats[4].displayValue = 'L1'; })), /STANDINGS_STREAK_MISMATCH/);
+  fails(withSnapshot(espnSays(stats => { stats[0].value++; })), /STANDINGS_RECORD_MISMATCH/);
   // Tampered staged inputs still fail: standings games back / order / backdated observation,
   fails(stage({ ...built.data, conferences: { ...built.data.conferences,
     West: built.data.conferences.West.map((r, i) => i === 4 ? { ...r, gamesBack: 99 } : r) } }), /STANDINGS_GAMES_BACK_MISMATCH/);
@@ -713,7 +761,7 @@ test('standings fallback: --check-publish recomputes from the staged index, not 
   const bent300 = twoSource({ ...built.data.conferences, East: built.data.conferences.East.map((r, i) => i === 3 ? { ...r, wins: r.wins + 300, gamesBack: 99 } : r) });
   fails(stage(bent300), /STANDINGS_PATH_MISMATCH/);
   // Same file, the report's NBA failure removed as well: the two-source table is still recomputed.
-  const claim = data => stage(data, { data, evidence: aligned(data), reason: null });
+  const claim = (data, evidence = snapshots(data)) => stage(data, { data, evidence, reason: null });
   fails(claim(bent300), /STANDINGS_TWO_SOURCE_GAMES_INVALID/);
   // Each internal check on its own (rows re-sorted and games back recomputed where the mutation would otherwise trip them):
   const resort = rows => {
@@ -724,6 +772,46 @@ test('standings fallback: --check-publish recomputes from the staged index, not 
   const valid = twoSource(built.data.conferences);
   assert.match(check(claim(valid)), /"standingsPath":"TWO_SOURCE"/);   // a consistent two-source table passes
   fails(stage(valid), /STANDINGS_PATH_MISMATCH/);                       // ... but never when the report says NBA failed
+
+  // Codex #77 3rd review (6114127471), blocker 2: every record, the order, games back and the receipts
+  // are right, only Atlanta's streak is wrong. The internal two-source check accepts it (the reproduced
+  // blocker); the table rebuilt from the raw snapshots does not.
+  D.useSiteRoot(path.join(repo, 'site'));
+  const finalsAt = at => D.eligibleFinals(at), scheduled = at => D.scheduledBefore(at);
+  const atl = valid.conferences.East.find(r => r.team === 'ATL');
+  assert.ok(atl.streak.type === 'W' && atl.losses > 0);
+  const wrongStreak = { ...valid, conferences: { ...valid.conferences,
+    East: valid.conferences.East.map(r => r.team === 'ATL' ? { ...r, streak: { type: 'L', count: 1 } } : r) } };
+  S.checkTwoSourceTable(wrongStreak, previous, finalsAt, scheduled, teams);
+  const honest = snapshots(valid);
+  const publication = (data, evidence, raw = e => fs.readFileSync(path.join(rawDir, e.sha256 + '.bin'))) =>
+    S.checkStandingsPublication(data, { data, evidence, reason: null }, previous, { finalsAt, scheduledBefore: scheduled, raw }, teams, new Date().toISOString());
+  assert.equal(publication(valid, honest), 'TWO_SOURCE');
+  assert.throws(() => publication(wrongStreak, honest), /STANDINGS_RAW_TABLE_MISMATCH/);
+  assert.throws(() => publication(valid, honest, () => null), /STANDINGS_RAW_MISSING/);
+  fails(claim(wrongStreak, honest), /STANDINGS_RAW_TABLE_MISMATCH/);
+
+  // Blocker 1: a balanced fake result while a game is in progress. 0022600305 MIA @ CLE tipped at
+  // 20:30Z; at 20:31Z no final exists, yet a table giving Cleveland the win and Miami the loss keeps
+  // league W = L, stays inside the schedule (the game has tipped) and passes the internal check. The
+  // NBA and ESPN snapshots read at 20:31Z still hold the earlier records, so the rebuild refuses it.
+  const during = '2026-11-29T20:31:00.000Z';
+  assert.deepEqual(JSON.parse(fs.readFileSync(file('data/nba-season-2026-27.json'))).games.find(g => g[0] === '0022600305').slice(1, 4), ['MIA', 'CLE', '2026-11-29T20:30:00Z']);
+  const at2031 = conferences => ({ schema: previous.schema, observedAt: during, conferences,
+    sources: [{ url: NBA_URL, observedAt: during }, { url: ESPN_URL, observedAt: during }] });
+  const truth = at2031(previous.conferences);
+  const fakeLoss = at2031({ ...previous.conferences, East: resort(previous.conferences.East.map(r =>
+    r.team === 'CLE' ? { ...r, wins: r.wins + 1, streak: { type: 'W', count: 1 } } :
+    r.team === 'MIA' ? { ...r, losses: r.losses + 1, streak: { type: 'L', count: 1 } } : r)) });
+  assert.equal(D.eligibleFinals(during).some(g => g.id === '0022600305'), false);
+  S.checkTwoSourceTable(fakeLoss, previous, finalsAt, scheduled, teams);
+  const before = snapshots(truth);
+  assert.throws(() => publication(fakeLoss, before), /STANDINGS_RAW_TABLE_MISMATCH/);
+  fails(claim(fakeLoss, before), /STANDINGS_RAW_TABLE_MISMATCH/);
+  // The same fake with snapshots forged to agree is still stopped one minute earlier (not yet tipped).
+  const early2029 = { ...fakeLoss, observedAt: '2026-11-29T20:30:00.000Z', sources: fakeLoss.sources.map(s => ({ ...s, observedAt: '2026-11-29T20:30:00.000Z' })) };
+  assert.throws(() => publication(early2029, snapshots(early2029)), /STANDINGS_TWO_SOURCE_AHEAD_OF_SCHEDULE/);
+  D.useSiteRoot(path.join(trusted, 'site'));
   fails(stage(valid, { data: valid, evidence: aligned(valid).slice(1), reason: null }), /STANDINGS_EVIDENCE_MISMATCH/);
   fails(stage(valid, { data: valid, evidence: aligned(valid).map(e => ({ ...e, sha256: 'x' })), reason: null }), /STANDINGS_EVIDENCE_MISMATCH/);
   fails(claim(mutate('East', (r, i) => i === 3 ? { ...r, wins: r.wins + 1 } : r)), /STANDINGS_TWO_SOURCE_TOTALS_MISMATCH/);
@@ -790,4 +878,75 @@ test('staged pin parser ignores entries inside comments', () => {
   const parsed = D.parseResultPins(hidden);
   assert.equal(Object.hasOwn(parsed, '0022600999'), false);
   assert.deepEqual(parsed, pins);
+});
+
+// Stale-standings alert: stats.nba.com timed out, nothing replaced the table, and the published table
+// was observed more than one league day (US Eastern date) before the run.
+test('stale standings alert: NBA TIMEOUT with a table more than one league day old', () => {
+  const S = require('../../scripts/nba-standings.js');
+  const { execFileSync } = require('node:child_process');
+  const observedAt = '2026-11-29T06:31:47.063Z';   // league day 2026-11-29 (01:31 ET)
+  const stale = (now, o = {}) => S.staleStandings({ reason: 'NBA TIMEOUT', observedAt, now, ...o });
+  assert.equal(stale('2026-11-29T23:00:00.000Z'), null);                    // same league day
+  assert.equal(stale('2026-12-01T04:59:59.000Z'), null);                    // exactly one league day behind (Nov 30 ET)
+  assert.deepEqual(stale('2026-12-01T05:00:00.000Z'), { observedAt, leagueDay: '2026-11-29', currentLeagueDay: '2026-12-01', leagueDaysBehind: 2 });
+  const late = '2026-12-03T04:00:00.000Z';
+  assert.equal(stale(late).leagueDaysBehind, 3);
+  // Only an unsuccessful refresh caused by the NBA timeout: the fallback's own failure still counts
+  // (primaryReason), a refreshed table, another cause or an open bot PR does not.
+  assert.equal(stale(late, { reason: 'STANDINGS_RECORD_MISMATCH', primaryReason: 'NBA TIMEOUT' }).leagueDaysBehind, 3);
+  assert.equal(stale(late, { reason: 'NBA TIMEOUT, ESPN TIMEOUT' }).leagueDaysBehind, 3);
+  assert.equal(stale(late, { reason: null, primaryReason: 'NBA TIMEOUT' }), null);
+  assert.equal(stale(late, { reason: 'ESPN TIMEOUT' }), null);
+  assert.equal(stale(late, { reason: 'NBA SOURCE_HTTP_403' }), null);
+  assert.equal(stale(late, { reason: 'PENDING_IN_OPEN_PR' }), null);
+  assert.equal(stale(late, { observedAt: undefined }), null);
+
+  // Reporter: a fixed line for the alert issue, a per-league-day key, nothing when not stale.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-stale-'));
+  const run = (mode, report) => { const file = path.join(dir, 'report.json'); fs.writeFileSync(file, JSON.stringify(report));
+    return execFileSync(process.execPath, [path.join(__dirname, '../../scripts/nba-daily-results-report.js'), mode, file], { encoding: 'utf8' }); };
+  const base = { step: 'results', mode: 'WRITE', days: [], written: [], standings: { reason: 'NBA TIMEOUT' } };
+  const flagged = { ...base, standingsStale: stale(late) };
+  assert.equal(run('standings-stale', base), '');
+  assert.match(run('standings-stale', flagged), /^\*\*戰績未更新\*\*.*NBA TIMEOUT.*2026-11-29T06:31:47\.063Z.*聯盟日 2026-11-29.*聯盟日 2026-12-02.*Standings as of/);
+  assert.doesNotMatch(run('alert-key', base), /standings-stale/);
+  assert.match(run('alert-key', flagged), /<!-- standings-stale:2026-12-02 -->\n$/);
+  // Report text never reaches the issue unvalidated.
+  assert.equal(run('standings-stale', { ...base, standingsStale: { ...stale(late), leagueDay: '](http://x) @someone' } }), '');
+
+  // Workflow wiring: the verify job exposes the flag for a writing run and the alert job fires on it.
+  const yml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-results.yml'), 'utf8');
+  assert.match(yml, /standings_stale: \$\{\{ steps\.gate\.outputs\.standings_stale \}\}/);
+  assert.match(yml, /\[ "\$DRY" = false \] && \[ -n "\$\(node scripts\/nba-daily-results-report\.js standings-stale /);
+  assert.match(yml, /needs\.verify\.outputs\.standings_stale == 'true'/);
+  // Raw snapshots travel in the existing artifact (kept 14 days) and both publish checks read them.
+  assert.match(yml, /--standings-raw "\$RUNNER_TEMP\/out\/standings-raw"\)/);
+  assert.equal(yml.split('--check-publish').length - 1, yml.split('--standings-raw "$').length - 2);
+  assert.match(yml, /path: \$\{\{ runner\.temp \}\}\/out\/\n\s+if-no-files-found: ignore\n\s+retention-days: 14/);
+});
+
+test('standings raw snapshots: one pure parser per source; bodies are stored by digest and re-read exactly', () => {
+  const S = require('../../scripts/nba-standings.js');
+  const crypto = require('node:crypto');
+  const nba = Buffer.from(JSON.stringify({ resultSets: [{ name: 'Other', headers: [], rowSet: [] },
+    { name: 'Standings', headers: ['TeamID', 'WINS'], rowSet: [[1610612737, 12]] }] }));
+  assert.deepEqual(S.parseNbaStandings(nba), [{ TeamID: 1610612737, WINS: 12 }]);
+  assert.deepEqual(S.parseNbaStandings(nba.toString()), S.parseNbaStandings(nba));   // bytes or text, same rows
+  const entry = { team: { abbreviation: 'ATL' }, stats: [] };
+  const espn = year => JSON.stringify({ season: { year }, children: [{ name: 'Eastern Conference', standings: { entries: [entry] } }, { name: 'Western Conference', standings: {} }] });
+  assert.deepEqual(S.parseEspnStandings(Buffer.from(espn(2027))), { East: [entry], West: [] });
+  assert.throws(() => S.parseEspnStandings(espn(2026)), /ESPN_STANDINGS_SEASON_MISMATCH/);
+  assert.throws(() => S.parseEspnStandings(JSON.stringify({ season: { year: 2027 }, children: [{ name: 'Eastern Conference' }] })), /ESPN_STANDINGS_CONFERENCE_INVALID/);
+
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosport-raw-')), 'standings-raw');
+  const evidence = [nba, Buffer.from(espn(2027))].map((body, i) => ({ url: i ? S.ESPN : S.NBA, observedAt: '2026-12-03T00:00:0' + i + '.000Z',
+    sha256: crypto.createHash('sha256').update(body).digest('hex'), bytes: body.length, body }));
+  D.writeStandingsRaw(dir, evidence, new Map(evidence.map(e => [e.url + ' ' + e.observedAt, e.body])));
+  assert.deepEqual(fs.readdirSync(dir).sort(), evidence.map(e => e.sha256 + '.bin').sort());
+  const read = D.readStandingsRaw(dir);
+  for (const e of evidence) assert.ok(read(e).equals(e.body));
+  assert.equal(read({ sha256: '../' + evidence[0].sha256 }), null);   // a name that is not a digest is never a path
+  assert.equal(read({ sha256: 'f'.repeat(64) }), null);
+  assert.equal(D.readStandingsRaw(undefined)(evidence[0]), null);
 });

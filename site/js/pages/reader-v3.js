@@ -111,10 +111,15 @@
     const pct = Math.round(made[0] / made[1] * 100);
     return lang === 'zh' ? '三分 ' + made[0] + '/' + made[1] + '（' + pct + '%）' : '3PT ' + made[0] + '/' + made[1] + ' (' + pct + '%)';
   };
-  /** Standings lag the page when a final shown here was confirmed after the standings were observed. */
+  /** Every verified official box in the published index, as an observation the standings can lag
+      (only boxes already observed at `now`). */
+  const boxSources = (boxes, now) => Object.values(boxes && typeof boxes === 'object' ? boxes : {})
+    .filter(box => box && instant(box.observedAt) && Date.parse(box.observedAt) <= Date.parse(now))
+    .map(box => ({ observedAt: box.observedAt }));
+  /** Standings lag when a final shown here, or any verified official box, was observed after them. */
   const standingsLag = (standings, finals) => !!standings && finals.some(source => source && instant(source.observedAt) &&
     Date.parse(source.observedAt) > Date.parse(standings.observedAt));
-  const api = { shootingLines, threeLine, standingsLag, teamNumbers, readStandings, streakWatch, seeds, shownRows, seedLabel, record, arena, countRows, periodLabel, STAT_ROWS };
+  const api = { shootingLines, threeLine, standingsLag, boxSources, teamNumbers, readStandings, streakWatch, seeds, shownRows, seedLabel, record, arena, countRows, periodLabel, STAT_ROWS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_READER_FACTS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -317,9 +322,12 @@
       '</span>' + (item.key === 'three' ? '' : '<b>' + c.esc(item.value) + '</b>') + '</li>').join('') + '</ul><p class="side-note">' +
       tr(c,'From ' + facts.games + ' official NBA box ' + (facts.games === 1 ? 'score' : 'scores'), '取自 ' + facts.games + ' 場 NBA 官方技術統計') + '</p></section>';
   }
-  // Standings observed before a final on this page was confirmed are never shown as current: an
-  // "as of" mark with the observation time only (no claim about which results they include).
+  // Standings observed before a final on this page, or before any verified official box this site
+  // holds, are never shown as current: an "as of" mark with the observation time only (no claim
+  // about which results they include).
   let lagging = false;
+  const lagsBehind = (c, games) => F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source)
+    .concat(F.boxSources(config.gameBoxes, new Date().toISOString())));
   const lagNote = c => lagging ? '<p class="as-of"><b>' + c.esc(tr(c,'Standings as of ' + c.dateTime(standings.observedAt), '戰績截至 ' + c.dateTime(standings.observedAt))) + '</b></p>' : '';
   function streakBlock(c) {
     const rows = F.streakWatch(standings);
@@ -350,7 +358,7 @@
       '<p class="side-note">' + standingsSource(c) + '</p></section>';
   }
   function sideRail(c, games) {
-    lagging = F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source));
+    lagging = lagsBehind(c, games);
     const blocks = teamNumbersBlock(c,games) + streakBlock(c) + standingsBlock(c);
     return blocks ? '<aside class="side" aria-label="' + tr(c,'Numbers and standings','數字與戰績') + '">' + blocks + '</aside>' : '';
   }
@@ -367,7 +375,7 @@
           team(c,top.team) + ' ' + top.streak.count + (top.streak.type === 'W' ? ' 連勝' : ' 連敗')),
         deck: tr(c, top.wins + '-' + top.losses + ' · ' + conf + (top.tied ? ' T-' : ' No. ') + top.seed,
           top.wins + '-' + top.losses + '，' + conf + (top.tied ? '並列第 ' : '第 ') + top.seed) +
-          (F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source)) ? tr(c, ' · standings as of ', '・戰績截至 ') + c.dateTime(standings.observedAt) : '') });
+          (lagsBehind(c, games) ? tr(c, ' · standings as of ', '・戰績截至 ') + c.dateTime(standings.observedAt) : '') });
     }
     const finals = games.filter(r => c.isFinal(r.g) && r.g.gameId !== lead?.gameId && r.g.score.away !== r.g.score.home)
       .sort((a,b) => Math.abs(a.g.score.away - a.g.score.home) - Math.abs(b.g.score.away - b.g.score.home) || a.g.gameId.localeCompare(b.g.gameId));

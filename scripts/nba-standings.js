@@ -82,19 +82,34 @@ function analysisRow(row, stats) {
   return { conference: row.Conference, ...fields };
 }
 
+/* The one pure parser for each source body. Generation and the trusted publish check both build the
+   table through these, from the exact bytes that were read: no clock, no file, no network. */
+const text = body => Buffer.isBuffer(body) ? body.toString('utf8') : String(body);
+/** stats.nba.com LeagueStandingsV3 body -> one object per team row, keyed by the official headers. */
+function parseNbaStandings(body) {
+  const table = JSON.parse(text(body)).resultSets.find(t => t.name === 'Standings');
+  return table.rowSet.map(row => Object.fromEntries(table.headers.map((key, i) => [key, row[i]])));
+}
+/** ESPN standings body -> { East: entries, West: entries } for season 2027, one group per conference. */
+function parseEspnStandings(body) {
+  const second = JSON.parse(text(body));
+  if (second?.season?.year !== 2027) throw new Error('ESPN_STANDINGS_SEASON_MISMATCH');
+  const out = {};
+  for (const name of CONFERENCES) {
+    const group = (second.children || []).filter(c => c && c.name === (name === 'East' ? 'Eastern Conference' : 'Western Conference'));
+    if (group.length !== 1) throw new Error('ESPN_STANDINGS_CONFERENCE_INVALID');
+    out[name] = group[0].standings?.entries || [];
+  }
+  return out;
+}
+
 function project(nba, espn, normalizeTeam, analysisFacts) {
-  const tables = JSON.parse(nba.body).resultSets;
-  const table = tables.find(t => t.name === 'Standings');
-  const fields = table.headers;
-  const official = table.rowSet.map(row => Object.fromEntries(fields.map((key, i) => [key, row[i]])));
-  const second = JSON.parse(espn.body);
-  if (second.season.year !== 2027) throw new Error('ESPN_STANDINGS_SEASON_MISMATCH');
+  const official = parseNbaStandings(nba.body);
+  const second = parseEspnStandings(espn.body);
   const conferences = {};
   for (const name of CONFERENCES) {
-    const group = second.children.filter(c => c.name === (name === 'East' ? 'Eastern Conference' : 'Western Conference'));
-    if (group.length !== 1) throw new Error('ESPN_STANDINGS_CONFERENCE_INVALID');
     const records = new Map();
-    for (const row of group[0].standings.entries) {
+    for (const row of second[name]) {
       const team = normalizeTeam(row.team.abbreviation);
       if (records.has(team)) throw new Error('ESPN_STANDINGS_DUPLICATE');
       records.set(team, { wins: row.stats.find(s => s.name === 'wins')?.value, losses: row.stats.find(s => s.name === 'losses')?.value, stats: row.stats });
@@ -237,13 +252,10 @@ function fromOfficialFinals(espn, previous, finals, teams, normalizeTeam, now) {
   const { state, used } = officialAfter(previous, availableAt(finals, espn.observedAt), teams);
   if (!used.length) throw new Error('STANDINGS_BASIS_UNCHANGED');
   for (const s of state.values()) if (!s.streak) throw new Error('STANDINGS_STREAK_UNKNOWN');
-  const second = JSON.parse(espn.body);
-  if (second?.season?.year !== 2027) throw new Error('ESPN_STANDINGS_SEASON_MISMATCH');
+  const second = parseEspnStandings(espn.body);
   const conferences = {};
   for (const name of CONFERENCES) {
-    const group = (second.children || []).filter(c => c.name === (name === 'East' ? 'Eastern Conference' : 'Western Conference'));
-    if (group.length !== 1) throw new Error('ESPN_STANDINGS_CONFERENCE_INVALID');
-    const rows = (group[0].standings?.entries || []).map(entry => {
+    const rows = second[name].map(entry => {
       const stat = key => { const found = (entry.stats || []).filter(s => s.name === key); return found.length === 1 ? found[0] : null; };
       return { team: normalizeTeam(entry.team?.abbreviation), seed: stat('playoffSeed')?.value, wins: stat('wins')?.value,
         losses: stat('losses')?.value, gamesBack: stat('gamesBehind')?.value, streak: streakOf(stat('streak')?.displayValue) };
@@ -301,7 +313,26 @@ function checkStandingsEvidence(staged, evidence) {
   }
 }
 
-/** Two-source table (NBA + ESPN): the trusted publish check cannot re-read the sources, so the staged
+/** Raw-snapshot binding (Option A, Founder decision 2026-12-03). The verify job keeps the exact bytes of
+    every standings source it read; `raw(evidence)` hands them to this check. Each body must be present
+    and match its recorded size and SHA-256. Nothing is trusted from the receipt alone. */
+function rawBodies(evidence, raw) {
+  const bodies = new Map();
+  for (const e of evidence) {
+    const body = typeof raw === 'function' ? raw(e) : null;
+    if (!Buffer.isBuffer(body)) throw new Error('STANDINGS_RAW_MISSING');
+    if (body.length !== e.bytes || crypto.createHash('sha256').update(body).digest('hex') !== e.sha256) throw new Error('STANDINGS_RAW_MISMATCH');
+    bodies.set(e.url, body);
+  }
+  return bodies;
+}
+/** The staged table must be exactly the table the pure parsers rebuild from the raw bodies. */
+function assertRebuilt(staged, rebuilt) {
+  const shown = { conferences: staged.conferences, ...(staged.basis ? { basis: staged.basis } : {}) };
+  if (!isDeepStrictEqual(shown, rebuilt)) throw new Error('STANDINGS_RAW_TABLE_MISMATCH');
+}
+
+/** Two-source table (NBA + ESPN): besides the raw rebuild, the staged
     table must be internally consistent and consistent with the official evidence this repository
     holds: league W total = L total, at most 82 games, a streak no longer than its W or L count,
     standings order and games back recomputed (a row without games back only when it would be
@@ -356,8 +387,12 @@ function checkTwoSourceTable(staged, previous, finalsAt, scheduledBefore, teams)
     - NBA failed (`primaryReason`) => the file must be the ESPN-only `basis` rebuild, recomputed
       from the base table and the staged finals (checkStandingsBasis);
     - otherwise the file must be the NBA + ESPN table, with no `basis`, internally consistent and
-      consistent with the official evidence (checkTwoSourceTable). */
-function checkStandingsPublication(staged, reported, previous, { finalsAt, scheduledBefore }, teams, now) {
+      consistent with the official evidence (checkTwoSourceTable).
+    Either table must also equal, row for row (conference, order, W-L, streak, games back), the table
+    rebuilt from the raw source bodies: a fallback table is rebuilt from the base table, the staged
+    finals and the ESPN snapshot (every team's W-L and streak must match that snapshot); a two-source
+    table is rebuilt from the NBA and ESPN snapshots. */
+function checkStandingsPublication(staged, reported, previous, { finalsAt, scheduledBefore, raw, normalizeTeam = team => team }, teams, now) {
   validateStandings(staged, teams, now);
   const path = new Error('STANDINGS_PATH_MISMATCH');
   if (!reported || typeof reported !== 'object') throw path;
@@ -365,6 +400,7 @@ function checkStandingsPublication(staged, reported, previous, { finalsAt, sched
   const primary = reported.primaryReason;
   if (primary !== undefined && !(typeof primary === 'string' && /^NBA [A-Z_]+$/.test(primary))) throw path;
   checkStandingsEvidence(staged, reported.evidence);
+  const bodies = rawBodies(reported.evidence, raw);
   const urls = staged.sources.map(source => source.url).sort().join(' ');
   if (staged.conferences === null) {
     if (!reported.reason || staged.basis || previous?.conferences) throw path;
@@ -374,10 +410,16 @@ function checkStandingsPublication(staged, reported, previous, { finalsAt, sched
   if (primary !== undefined || staged.basis) {
     if (primary === undefined || !staged.basis || urls !== ESPN) throw path;
     checkStandingsBasis(staged, previous, finalsAt, teams, now);
+    const cutoff = staged.sources[0].observedAt;
+    assertRebuilt(staged, fromOfficialFinals({ url: ESPN, observedAt: cutoff, body: bodies.get(ESPN) }, previous, finalsAt(cutoff), teams, normalizeTeam, now));
     return 'BASIS';
   }
   if (urls !== [ESPN, NBA].sort().join(' ')) throw path;
   checkTwoSourceTable(staged, previous, finalsAt, scheduledBefore, teams);
+  let rebuilt;
+  try { rebuilt = { conferences: project({ body: bodies.get(NBA) }, { body: bodies.get(ESPN) }, normalizeTeam, null) }; }
+  catch (error) { throw new Error(/^(?:NBA_|ESPN_|STANDINGS_)[A-Z_]+$/.test(error.message) ? error.message : 'STANDINGS_RAW_FORMAT_UNKNOWN'); }
+  assertRebuilt(staged, rebuilt);
   return 'TWO_SOURCE';
 }
 
@@ -403,4 +445,16 @@ async function refreshStandingsFromFinals(get, now, teams, normalizeTeam, previo
   }
 }
 
-module.exports = { NBA, ESPN, FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, fromOfficialFinals, checkStandingsBasis, checkStandingsPublication, checkTwoSourceTable, officialAfter, assertOrderAndGamesBack };
+/** Stale-standings alert: this run could not refresh the table because stats.nba.com timed out, and the
+    table still published was observed more than one league day (US Eastern date) before this run. */
+const leagueDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+function staleStandings({ reason, primaryReason, observedAt, now }) {
+  const timedOut = [reason, primaryReason].some(r => typeof r === 'string' && r.split(', ').includes('NBA TIMEOUT'));
+  const seen = Date.parse(observedAt), at = Date.parse(now);
+  if (!reason || !timedOut || !Number.isFinite(seen) || !Number.isFinite(at)) return null;
+  const [from, to] = [seen, at].map(t => leagueDay.format(new Date(t)));
+  const behind = Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 864e5);
+  return behind > 1 ? { observedAt, leagueDay: from, currentLeagueDay: to, leagueDaysBehind: behind } : null;
+}
+
+module.exports = { parseNbaStandings, parseEspnStandings, staleStandings, NBA, ESPN, FILE, validateStandings, refreshStandings, refreshStandingsFromFinals, fromOfficialFinals, checkStandingsBasis, checkStandingsPublication, checkTwoSourceTable, officialAfter, assertOrderAndGamesBack };

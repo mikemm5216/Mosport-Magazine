@@ -80,6 +80,7 @@ jobs:
       publish: ${{ steps.gate.outputs.publish }}
       digest: ${{ steps.gate.outputs.digest }}
       report_digest: ${{ steps.gate.outputs.report_digest }}
+      standings_stale: ${{ steps.gate.outputs.standings_stale }}
       base: ${{ steps.gate.outputs.base }}
     steps:
       - uses: actions/checkout@v4
@@ -160,7 +161,8 @@ jobs:
           PENDING_STANDINGS: ${{ steps.pending.outputs.standings }}
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          args=(--step "$STEP" --report "$RUNNER_TEMP/out/report.json")
+          # Raw standings source bodies go to the artifact directory (handed to publish, kept 14 days).
+          args=(--step "$STEP" --report "$RUNNER_TEMP/out/report.json" --standings-raw "$RUNNER_TEMP/out/standings-raw")
           [ -n "$DAY" ] && args+=(--date "$DAY")
           [ "$DRY" = true ] || args+=(--write)
           [ "$PENDING_STANDINGS" != true ] || args+=(--pending-standings)
@@ -179,6 +181,10 @@ jobs:
           if [ -f "$RUNNER_TEMP/out/report.json" ]; then
             echo "report_digest=$(sha256sum "$RUNNER_TEMP/out/report.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
             node scripts/nba-daily-results-report.js summary "$RUNNER_TEMP/out/report.json" >> "$GITHUB_STEP_SUMMARY"
+            # Stale standings (NBA TIMEOUT and the published table more than one league day old) go to the alert job.
+            if [ "$DRY" = false ] && [ -n "$(node scripts/nba-daily-results-report.js standings-stale "$RUNNER_TEMP/out/report.json")" ]; then
+              echo "standings_stale=true" >> "$GITHUB_OUTPUT"
+            fi
           fi
           # 0 = all clear, 3 = some games blocked (verified games are still written), anything else = hard failure
           if [ "$code" != 0 ] && [ "$code" != 3 ]; then exit "$code"; fi
@@ -196,7 +202,7 @@ jobs:
           # Freeze exactly what was verified (before any test or build runs) and check it matches the report.
           base=$(git rev-parse HEAD)   # the main commit this run verified and tests
           git add -A -- $DATA_PATHS
-          node scripts/nba-daily-results.js --check-publish "$RUNNER_TEMP/out/report.json" --publish-base "$base" --publish-staged "$GITHUB_WORKSPACE"
+          node scripts/nba-daily-results.js --check-publish "$RUNNER_TEMP/out/report.json" --publish-base "$base" --publish-staged "$GITHUB_WORKSPACE" --standings-raw "$RUNNER_TEMP/out/standings-raw"
           git diff --cached --binary --no-renames "$base" > "$RUNNER_TEMP/out/data.patch"
           digest=$(cat "$RUNNER_TEMP/out/data.patch" "$RUNNER_TEMP/out/report.json" | sha256sum | cut -d' ' -f1)
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
@@ -323,7 +329,9 @@ jobs:
           # --publish-staged names this patched checkout: the trusted checker reads every staged file
           # (including the boxes, schedules, results and pins the standings fallback is recomputed
           # from) from its index, never from the trusted checkout's own copies. Pins are parsed, not run.
-          node "$trusted/nba-daily-results.js" --check-publish "$in/report.json" --publish-base "$BASE" --publish-staged "$GITHUB_WORKSPACE"
+          # --standings-raw: the raw source snapshots in the artifact. The checker re-hashes each against the
+          # digest-bound report, then rebuilds the standings table from them; the staged file must equal it.
+          node "$trusted/nba-daily-results.js" --check-publish "$in/report.json" --publish-base "$BASE" --publish-staged "$GITHUB_WORKSPACE" --standings-raw "$in/standings-raw"
           node "$trusted/nba-daily-results-report.js" commit "$in/report.json" > "$RUNNER_TEMP/commit.txt"
           grep -q '^- .*sha256 `[0-9a-f]\{64\}`' "$RUNNER_TEMP/commit.txt" || { echo "EVIDENCE_MISSING"; exit 1; }
           git commit -F "$RUNNER_TEMP/commit.txt"
@@ -411,7 +419,7 @@ jobs:
     if: >-
       always() && (needs.slot_check.outputs.missing != '' || (needs.verify.result != 'skipped' && needs.verify.outputs.dry != 'true' &&
       (needs.verify.result == 'failure' || needs.publish.result == 'failure' ||
-       needs.verify.outputs.code == '3' || needs.publish.outputs.pr_failed == 'true' ||
+       needs.verify.outputs.code == '3' || needs.verify.outputs.standings_stale == 'true' || needs.publish.outputs.pr_failed == 'true' ||
        needs.publish.outputs.merge_failed == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -481,6 +489,7 @@ jobs:
             if [ -n "$MISSED_PRODUCTS" ]; then echo "Overdue scheduled products (ET): $MISSED_PRODUCTS"; fi
             echo "執行紀錄：$RUN_URL"
             echo
+            if [ -f "$report" ]; then node scripts/nba-daily-results-report.js standings-stale "$report"; echo; fi
             if [ -f "$report" ]; then node scripts/nba-daily-results-report.js blocked "$report"; fi
             echo
             echo "$key"
