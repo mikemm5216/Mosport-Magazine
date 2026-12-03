@@ -62,6 +62,35 @@ test('STREAK WATCH lists active streaks of three or more, longest first', () => 
   assert.deepEqual(F.streakWatch(F.readStandings(quiet, isTeam)), []);
 });
 
+// Standings rebuilt from official finals (`basis`) carry no official tiebreak: teams tied on win% get
+// no distinct seed in the table or STREAK WATCH, and a tie is never cut at the display cutoff.
+// Default pending the Founder's L2 decision (Codex #77 review).
+const ESPN_STANDINGS = 'https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027';
+const basisFixture = () => ({ ...clone(standingsFixture), sources: [{ url: ESPN_STANDINGS, observedAt: standingsFixture.observedAt }],
+  basis: { previousObservedAt: '2026-11-27T04:31:00Z', boxes: ['0022600064'] } });
+test('standings without an official tiebreak show tied teams as tied, in both surfaces', () => {
+  const official = F.readStandings(standingsFixture, isTeam), basis = F.readStandings(basisFixture(), isTeam);
+  assert.equal(official.officialSeeds, true);
+  assert.equal(basis.officialSeeds, false);
+  const label = (rows, zh) => rows.map(r => F.seedLabel(r, zh));
+  // Official table: the row position is the official seed.
+  assert.deepEqual(label(F.shownRows(official.conferences.East, true)), ['1', '2', '3', '4', '5', '6']);
+  // ATL/DET 12-6 and BOS/NYK 12-7 are tied on win%.
+  assert.deepEqual(label(F.shownRows(basis.conferences.East, false)), ['1', 'T-2', 'T-2', 'T-4', 'T-4', '6']);
+  assert.deepEqual(label(F.shownRows(basis.conferences.East, false), true), ['1', '並2', '並2', '並4', '並4', '6']);
+  assert.deepEqual(label(F.shownRows(basis.conferences.West, false)), ['1', '2', '3', '4', '5', '6']);
+  // A tie across the cutoff (6th and 7th) keeps both teams.
+  const cut = basisFixture(); Object.assign(cut.conferences.East[6], { wins: 11, losses: 7 });
+  const rows = F.shownRows(F.readStandings(cut, isTeam).conferences.East, false);
+  assert.deepEqual(rows.map(r => r.team + ' ' + F.seedLabel(r)), ['PHI 1', 'ATL T-2', 'DET T-2', 'BOS T-4', 'NYK T-4', 'MIA T-6', 'MIL T-6']);
+  assert.equal(F.shownRows(F.readStandings({ ...cut, basis: undefined }, isTeam).conferences.East, true).length, 6);
+  // STREAK WATCH carries the same seed and tie flag (ATL W5 is tied for 2nd).
+  const atl = F.streakWatch(basis).find(r => r.team === 'ATL');
+  assert.deepEqual([atl.seed, atl.tied], [2, true]);
+  assert.deepEqual((({ seed, tied }) => [seed, tied])(F.streakWatch(official).find(r => r.team === 'ATL')), [2, false]);
+  assert.deepEqual((({ seed, tied }) => [seed, tied])(F.streakWatch(basis).find(r => r.team === 'MIL')), [7, false]);
+});
+
 test('records, venue and the extra stat rows appear only when the box carries them', () => {
   const plain = gameBoxes['0022600064'];
   assert.equal(F.record(plain, 'away'), null);
@@ -184,7 +213,7 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       await open(page, plainBase + day);
       if (realStandings) {
         await page.locator('#side-standings').waitFor();
-        const rows = Object.values(realStandings.conferences).reduce((n, conf) => n + Math.min(6, conf.length), 0);
+        const rows = Object.values(realStandings.conferences).reduce((n, conf) => n + F.shownRows(conf, realStandings.officialSeeds).length, 0);
         assert.equal(await page.locator('.standings tbody tr').count(), rows);
         assert.equal(await page.locator('#side-streaks').count(), F.streakWatch(realStandings).length ? 1 : 0);
         assert.equal(await page.locator('.cl-streak').count(), F.streakWatch(realStandings).length ? 1 : 0);
@@ -219,6 +248,30 @@ test('Reader V3 side rail, cover lines, records and stat rows in a browser; dail
       await page.goto(fxBase + 'reader-v3.html?lang=en&schedule=0022600071&game=0022600071&theme=' + theme);
       await page.locator('.match-box').waitFor();
       assert.equal(await page.locator('.match-box tbody tr').count(), 5 + F.countRows(gameBoxes['0022600071']).length);
+
+      // A table rebuilt from official finals: tied teams show as tied (en and zh), the source link names ESPN.
+      const tied = basisFixture(); tied.conferences.East[0] = { ...tied.conferences.East[0], streak: { type: 'W', count: 9 } };
+      await page.route('**/data/nba-standings.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(tied) }));
+      await open(page, plainBase + day);
+      await page.locator('#side-standings').waitFor();
+      assert.deepEqual(await page.locator('.standings').first().locator('tbody td:first-child').allTextContents(), ['1', 'T-2', 'T-2', 'T-4', 'T-4', '6']);
+      assert.equal(await page.locator('.standings').first().locator('tbody td[title]').count(), 4);
+      assert.deepEqual(await page.locator('.side-note .source').allTextContents(), ['ESPN standings ↗', 'ESPN standings ↗']);
+      assert.equal(await page.getByText('NBA standings').count(), 0);
+      assert.match(await page.locator('.cl-streak .cl-deck').innerText(), /16-4 · East No\. 1 · standings as of 28 Nov 12:31$/);
+      tied.conferences.East[1].streak = { type: 'W', count: 12 };
+      await page.unroute('**/data/nba-standings.json');
+      await page.route('**/data/nba-standings.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(tied) }));
+      await open(page, plainBase + day);
+      await page.locator('.cl-streak').waitFor();
+      assert.match(await page.locator('.cl-streak .cl-deck').innerText(), /12-6 · East T-2 · standings as of 28 Nov 12:31$/);
+      await open(page, plainBase + day.replace('lang=en', 'lang=zh'));
+      await page.locator('#side-standings').waitFor();
+      assert.deepEqual(await page.locator('.standings').first().locator('tbody td:first-child').allTextContents(), ['1', '並2', '並2', '並4', '並4', '6']);
+      assert.match(await page.locator('.cl-streak .cl-deck').innerText(), /12-6，東區並列第 2・戰績截至 /);
+      assert.match(await page.locator('.side-note .source').first().innerText(), /^ESPN 戰績/);
+      await page.unroute('**/data/nba-standings.json');
+      assert.deepEqual(errors, []);
 
       // Daily: Reader V3 layout (nav, score strip, footer), Daily active, no old topbar, no verification
       // wording, reader language for the page chrome, the shipped report with every one of its finals.

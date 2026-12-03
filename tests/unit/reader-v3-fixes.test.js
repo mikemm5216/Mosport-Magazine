@@ -22,12 +22,20 @@ test('3PT line reads as makes/attempts with its percentage, never as a W-L recor
   assert.doesNotMatch(F.threeLine([19, 35], 'en'), /\(19[–-]35\)/);
 });
 
-test('standings lag a page only when a final shown there was confirmed after the standings', () => {
+test('standings lag when a final shown on the page, or any verified official box, was observed after them', () => {
   const standings = { observedAt: '2026-11-29T06:31:47.063Z' };
   assert.equal(F.standingsLag(standings, [{ observedAt: '2026-11-29T05:00:00Z' }]), false);
   assert.equal(F.standingsLag(standings, [{ observedAt: '2026-11-29T05:00:00Z' }, { observedAt: '2026-11-30T05:29:53Z' }]), true);
   assert.equal(F.standingsLag(null, [{ observedAt: '2026-11-30T05:29:53Z' }]), false);
   assert.equal(F.standingsLag(standings, [null, { observedAt: 'nope' }]), false);
+  // ... or when any verified official box in the published index was observed after them: boxes
+  // already observed at `now` only, a malformed entry never counts.
+  const boxes = { a: { observedAt: '2026-11-28T03:45:55.505Z' }, b: { observedAt: '2026-11-30T02:39:08.631Z' }, c: { observedAt: 'nope' }, d: null };
+  assert.deepEqual(F.boxSources(boxes, '2026-11-30T12:00:00Z'), [{ observedAt: boxes.a.observedAt }, { observedAt: boxes.b.observedAt }]);
+  assert.deepEqual(F.boxSources(boxes, '2026-11-29T12:00:00Z'), [{ observedAt: boxes.a.observedAt }]);
+  assert.deepEqual(F.boxSources(undefined, '2026-11-30T12:00:00Z'), []);
+  assert.equal(F.standingsLag(standings, F.boxSources(boxes, '2026-11-30T12:00:00Z')), true);
+  assert.equal(F.standingsLag(standings, F.boxSources(boxes, '2026-11-29T12:00:00Z')), false);
   // A file rebuilt from official boxes (ESPN as its one live source) is read like any other.
   const fx = require('../fixtures/reader-v3/standings.fixture.json');
   const basis = { ...fx, sources: [{ url: 'https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027', observedAt: fx.observedAt }],
@@ -98,6 +106,19 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       assert.equal(await page.locator('.as-of').count(), 0);
       assert.doesNotMatch(await page.locator('.cl-streak .cl-deck').innerText(), /as of/);
       await page.unroute('**/data/nba-standings.json');
+      // Standings behind ANY verified official box, not only this page's finals: the day before
+      // (finals confirmed by 29 Nov 06:13Z), with standings observed after those finals but before
+      // the boxes of the following league day. The home page still says "Standings as of ...".
+      const between = '2026-11-29T12:00:00.000Z';
+      assert.ok(Object.values(cfg.gameBoxes).some(b => Date.parse(b.observedAt) > Date.parse(between) && Date.parse(b.observedAt) <= CLOCK.getTime()));
+      await page.route('**/data/nba-standings.json', r => r.fulfill({ contentType: 'application/json',
+        body: JSON.stringify({ ...standings, observedAt: between, sources: standings.sources.map(s => ({ ...s, observedAt: between })) }) }));
+      await page.goto(base + 'index.html?lang=en&theme=' + theme + '&date=2026-11-29');
+      await page.locator('#side-standings').waitFor();
+      assert.equal(await page.locator('#side-standings ~ .as-of').innerText(), 'Standings as of 29 Nov 20:00');
+      await page.unroute('**/data/nba-standings.json');
+      await page.goto(base + 'index.html?lang=en&theme=' + theme + '&date=' + DAY);
+      await page.locator('#side-standings').waitFor();
 
       // 6. 3PT reads as makes/attempts; 9. zh labels.
       assert.match(await page.locator('#side-numbers ~ ul').innerText(), /3PT \d+\/\d+ \(\d+%\)/);

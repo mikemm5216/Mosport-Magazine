@@ -51,12 +51,38 @@
       if (Array.isArray(rows) && rows.length && rows.every(rowOk)) conferences[conf] = rows;
     }
     if (!Object.keys(conferences).length) return null;
-    return { conferences, observedAt: raw.observedAt, source: { url: source.url, observedAt: source.observedAt } };
+    // A table rebuilt from official finals (`basis`) has no official tiebreak: its row order inside a
+    // group tied on win% is ESPN's, so those rows get no distinct seed (Founder L2 decision pending).
+    return { conferences, observedAt: raw.observedAt, source: { url: source.url, observedAt: source.observedAt },
+      officialSeeds: !Object.prototype.hasOwnProperty.call(raw, 'basis') };
   }
+  const winPct = r => r.wins / (r.wins + r.losses || 1);
+  /** One { seed, tied } per row. Official tables: the row position. Otherwise teams tied on win%
+      share the group's first position and are marked tied (shown "T-5", never 5 and 6). */
+  function seeds(rows, official) {
+    let first = 0;
+    const out = rows.map((r, i) => {
+      if (i > 0 && (official || winPct(r) !== winPct(rows[i - 1]))) first = i;
+      return { seed: first + 1, tied: false };
+    });
+    out.forEach((s, i) => { s.tied = !official && out.some((o, j) => j !== i && o.seed === s.seed); });
+    return out;
+  }
+  /** The first `n` rows, extended so a tied group is never cut at the display cutoff. */
+  function shownRows(rows, official, n = 6) {
+    const s = seeds(rows, official);
+    let end = Math.min(n, rows.length);
+    while (end < rows.length && s[end].tied && s[end].seed === s[end - 1].seed) end++;
+    return rows.slice(0, end).map((r, i) => ({ ...r, ...s[i] }));
+  }
+  const seedLabel = (r, zh) => r.tied ? (zh ? '並' : 'T-') + r.seed : String(r.seed);
   /** Active streaks of at least `min` games, longest first. */
   function streakWatch(standings, min = 3, limit = 5) {
     if (!standings) return [];
-    return Object.entries(standings.conferences).flatMap(([conf, rows]) => rows.map((r, i) => ({ ...r, conf, seed: i + 1 })))
+    return Object.entries(standings.conferences).flatMap(([conf, rows]) => {
+      const s = seeds(rows, standings.officialSeeds !== false);
+      return rows.map((r, i) => ({ ...r, conf, ...s[i] }));
+    })
       .filter(r => r.streak && r.streak.count >= min)
       .sort((a, b) => b.streak.count - a.streak.count || (a.streak.type === b.streak.type ? 0 : a.streak.type === 'W' ? -1 : 1) ||
         a.conf.localeCompare(b.conf) || a.seed - b.seed)
@@ -85,10 +111,15 @@
     const pct = Math.round(made[0] / made[1] * 100);
     return lang === 'zh' ? '三分 ' + made[0] + '/' + made[1] + '（' + pct + '%）' : '3PT ' + made[0] + '/' + made[1] + ' (' + pct + '%)';
   };
-  /** Standings lag the page when a final shown here was confirmed after the standings were observed. */
+  /** Every verified official box in the published index, as an observation the standings can lag
+      (only boxes already observed at `now`). */
+  const boxSources = (boxes, now) => Object.values(boxes && typeof boxes === 'object' ? boxes : {})
+    .filter(box => box && instant(box.observedAt) && Date.parse(box.observedAt) <= Date.parse(now))
+    .map(box => ({ observedAt: box.observedAt }));
+  /** Standings lag when a final shown here, or any verified official box, was observed after them. */
   const standingsLag = (standings, finals) => !!standings && finals.some(source => source && instant(source.observedAt) &&
     Date.parse(source.observedAt) > Date.parse(standings.observedAt));
-  const api = { shootingLines, threeLine, standingsLag, teamNumbers, readStandings, streakWatch, record, arena, countRows, periodLabel, STAT_ROWS };
+  const api = { shootingLines, threeLine, standingsLag, boxSources, teamNumbers, readStandings, streakWatch, seeds, shownRows, seedLabel, record, arena, countRows, periodLabel, STAT_ROWS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MOSPORT_READER_FACTS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -291,9 +322,12 @@
       '</span>' + (item.key === 'three' ? '' : '<b>' + c.esc(item.value) + '</b>') + '</li>').join('') + '</ul><p class="side-note">' +
       tr(c,'From ' + facts.games + ' official NBA box ' + (facts.games === 1 ? 'score' : 'scores'), '取自 ' + facts.games + ' 場 NBA 官方技術統計') + '</p></section>';
   }
-  // Standings observed before a final on this page was confirmed are never shown as current: an
-  // "as of" mark with the observation time only (no claim about which results they include).
+  // Standings observed before a final on this page, or before any verified official box this site
+  // holds, are never shown as current: an "as of" mark with the observation time only (no claim
+  // about which results they include).
   let lagging = false;
+  const lagsBehind = (c, games) => F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source)
+    .concat(F.boxSources(config.gameBoxes, new Date().toISOString())));
   const lagNote = c => lagging ? '<p class="as-of"><b>' + c.esc(tr(c,'Standings as of ' + c.dateTime(standings.observedAt), '戰績截至 ' + c.dateTime(standings.observedAt))) + '</b></p>' : '';
   function streakBlock(c) {
     const rows = F.streakWatch(standings);
@@ -303,9 +337,11 @@
         r.streak.type + r.streak.count + '</b></li>').join('') + '</ul><p class="side-note">' + standingsSource(c) + '</p></section>';
   }
   function standingsSource(c) {
-    // Readers get the official standings page, not the raw data endpoint the automation reads.
-    return '<a class="source" href="https://www.nba.com/standings" target="_blank" rel="noopener noreferrer">' +
-      tr(c,'NBA standings','NBA 戰績') + ' ↗</a> · ' + timeOf(c,standings.observedAt);
+    // Readers get a standings page, not the raw data endpoint the automation reads. A table rebuilt
+    // without stats.nba.com names ESPN, the source it was read from.
+    const espn = /^https:\/\/[^/]*espn\.com\//.test(standings.source.url);
+    return '<a class="source" href="' + (espn ? 'https://www.espn.com/nba/standings' : 'https://www.nba.com/standings') + '" target="_blank" rel="noopener noreferrer">' +
+      (espn ? tr(c,'ESPN standings','ESPN 戰績') : tr(c,'NBA standings','NBA 戰績')) + ' ↗</a> · ' + timeOf(c,standings.observedAt);
   }
   function standingsBlock(c) {
     if (!standings) return '';
@@ -315,12 +351,14 @@
       confs.map(([key, label]) => '<table class="standings"><caption>' + label + '</caption><thead><tr><th scope="col"><span class="sr-only">' +
         tr(c,'Seed','排名') + '</span></th><th scope="col"><span class="sr-only">' + tr(c,'Team','球隊') + '</span></th><th scope="col">' +
         tr(c,'W-L','勝-敗') + '</th><th scope="col">' + tr(c,'GB','勝差') + '</th></tr></thead><tbody>' +
-        standings.conferences[key].slice(0,6).map((r, i) => '<tr><td>' + (i+1) + '</td><th scope="row"><div class="tm">' + mark(c,r.team,'xs') + '<span>' + team(c,r.team) +
+        F.shownRows(standings.conferences[key], standings.officialSeeds !== false).map(r => '<tr><td' +
+          (r.tied ? ' title="' + c.esc(tr(c,'Tied on win%: no official tiebreak yet','勝率相同：尚無官方排名')) + '"' : '') + '>' +
+          F.seedLabel(r, zh(c)) + '</td><th scope="row"><div class="tm">' + mark(c,r.team,'xs') + '<span>' + team(c,r.team) +
           '</span></div></th><td>' + r.wins + '-' + r.losses + '</td><td>' + gb(r) + '</td></tr>').join('') + '</tbody></table>').join('') +
       '<p class="side-note">' + standingsSource(c) + '</p></section>';
   }
   function sideRail(c, games) {
-    lagging = F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source));
+    lagging = lagsBehind(c, games);
     const blocks = teamNumbersBlock(c,games) + streakBlock(c) + standingsBlock(c);
     return blocks ? '<aside class="side" aria-label="' + tr(c,'Numbers and standings','數字與戰績') + '">' + blocks + '</aside>' : '';
   }
@@ -335,8 +373,9 @@
       lines.push({ label: 'STREAK WATCH', kind: 'streak',
         head: tr(c, team(c,top.team) + ': ' + top.streak.count + (top.streak.type === 'W' ? ' straight wins' : ' straight losses'),
           team(c,top.team) + ' ' + top.streak.count + (top.streak.type === 'W' ? ' 連勝' : ' 連敗')),
-        deck: tr(c, top.wins + '-' + top.losses + ' · ' + conf + ' No. ' + top.seed, top.wins + '-' + top.losses + '，' + conf + '第 ' + top.seed) +
-          (F.standingsLag(standings, games.filter(r => c.isFinal(r.g)).map(r => r.source)) ? tr(c, ' · standings as of ', '・戰績截至 ') + c.dateTime(standings.observedAt) : '') });
+        deck: tr(c, top.wins + '-' + top.losses + ' · ' + conf + (top.tied ? ' T-' : ' No. ') + top.seed,
+          top.wins + '-' + top.losses + '，' + conf + (top.tied ? '並列第 ' : '第 ') + top.seed) +
+          (lagsBehind(c, games) ? tr(c, ' · standings as of ', '・戰績截至 ') + c.dateTime(standings.observedAt) : '') });
     }
     const finals = games.filter(r => c.isFinal(r.g) && r.g.gameId !== lead?.gameId && r.g.score.away !== r.g.score.home)
       .sort((a,b) => Math.abs(a.g.score.away - a.g.score.home) - Math.abs(b.g.score.away - b.g.score.home) || a.g.gameId.localeCompare(b.g.gameId));
