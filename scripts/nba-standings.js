@@ -170,6 +170,10 @@ async function refreshStandings(get, now, teams, normalizeTeam, { analysis = fal
      season schedule (regular-season id, never the NBA Cup championship, tip-off in the past).
    Each final either is already inside the previous table for BOTH teams, or advances BOTH teams'
    official box records by exactly one game, in tip-off order, winner W and loser L by the score.
+   After the base observation, a box whose teamWins/teamLosses still equal the running table is
+   treated as a pre-game record and converted from the official score (NBA sometimes leaves the
+   pre-game W-L on a box observed shortly after the final). The ESPN agreement check still has to
+   pass before anything is written. A box behind the running table is still rejected.
    ESPN's live table must then agree for all 30 teams (same conference members, W-L, streak, games
    back, standings order). A streak the official side cannot establish rejects the table instead of
    trusting ESPN. Any gap or disagreement rejects the whole table; the previous file stays.
@@ -211,15 +215,24 @@ function officialAfter(previous, finals, teams) {
   for (const game of ordered) {
     if (!game || !REGULAR_SEASON_ID.test(game.id) || seen.has(game.id) || !Number.isFinite(Date.parse(game.tipoff))) throw new Error('STANDINGS_BASIS_GAME_INVALID');
     seen.add(game.id);
-    const sides = SIDES.map(side => game[side]);
+    let sides = SIDES.map(side => game[side]);
     if (!sides.every(t => t && state.has(t.team) && isRecord(t.record) && nonnegative(t.score)) || sides[0].team === sides[1].team ||
         sides[0].score === sides[1].score) throw new Error('STANDINGS_BASIS_GAME_INVALID');
-    const step = sides.map(t => { const s = state.get(t.team); return t.record.wins + t.record.losses - (s.wins + s.losses); });
+    let step = sides.map(t => { const s = state.get(t.team); return t.record.wins + t.record.losses - (s.wins + s.losses); });
     if (step.every(n => n <= 0)) {
       // Already inside the previous table for both teams: only possible for a game that tipped before
-      // that table was observed. A later game can never be "already counted".
-      if (!(Date.parse(game.tipoff) < Date.parse(previous.observedAt))) throw new Error('STANDINGS_BASIS_COUNTED_AFTER_BASE');
-      continue;
+      // that table was observed.
+      if (Date.parse(game.tipoff) < Date.parse(previous.observedAt)) continue;
+      // After the base, both teams' box records equal the running table: treat them as pre-game
+      // (observed shortly after the final, before NBA updates teamWins/teamLosses) and convert to
+      // post-game from the official score. ESPN must still agree before the table is written.
+      // A box behind the running table is still rejected.
+      if (!step.every(n => n === 0)) throw new Error('STANDINGS_BASIS_COUNTED_AFTER_BASE');
+      sides = sides.map((t, i) => {
+        const won = t.score > sides[1 - i].score;
+        return { ...t, record: { wins: t.record.wins + (won ? 1 : 0), losses: t.record.losses + (won ? 0 : 1) } };
+      });
+      step = sides.map(t => { const s = state.get(t.team); return t.record.wins + t.record.losses - (s.wins + s.losses); });
     }
     if (!step.every(n => n === 1)) throw new Error('STANDINGS_BASIS_GAP');
     for (const [i, t] of sides.entries()) {
