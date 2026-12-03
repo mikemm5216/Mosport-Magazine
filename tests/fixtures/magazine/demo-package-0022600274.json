@@ -1,0 +1,22 @@
+{
+  "mode": "DEMO",
+  "note": "DEMO. Synthetic values for layout and flow checks only (0274 pilot game, MIL @ PHI). Not a MOSPORT delivery, never published. The world pick, the desk values and the settlement below are invented for the demo.",
+  "schema": "mosport-media/game-package@1",
+  "nbaGameId": "0022600274",
+  "away": "MIL",
+  "home": "PHI",
+  "tipoffAt": "2026-11-21T18:00:00.000Z",
+  "research": { "schema": "mosport-a/research-display@1", "digest": "DEMO", "lockedAt": "2026-11-21T07:00:00.000Z", "filedAt": "2026-11-21T07:00:10.000Z", "analysisState": "COMPLETE", "publicationEligibility": "PREVIEW_ONLY" },
+  "world": { "packageSchema": "mosport-a/world-analysis-package@2", "dataVersion": "DEMO", "projectionSha256": "DEMO", "state": "DEMO_ISSUED", "pick": "PHI" },
+  "desks": [
+    { "seat": 1, "featureId": "SEASON_WIN_RATIO", "state": "ELIGIBLE", "unit": "WIN_LOSS_RECORD", "awayValue": { "wins": 8, "losses": 7 }, "homeValue": { "wins": 10, "losses": 5 }, "pick": "PHI", "sources": [] },
+    { "seat": 2, "featureId": "chart.turnovers", "state": "WITHHELD", "reason": "UNVERIFIED_DISPLAY_UNIT" },
+    { "seat": 3, "featureId": "chart.pointsSecondChance", "state": "WITHHELD", "reason": "UNVERIFIED_DISPLAY_UNIT" }
+  ],
+  "result": { "awayScore": 101, "homeScore": 112, "officialUrl": null, "receiptRef": null },
+  "settlement": { "overall": "HIT", "desks": { "1": "HIT" } },
+  "missing": [
+    { "item": "desk.2", "reason": "UNVERIFIED_DISPLAY_UNIT" },
+    { "item": "desk.3", "reason": "UNVERIFIED_DISPLAY_UNIT" }
+  ]
+}
