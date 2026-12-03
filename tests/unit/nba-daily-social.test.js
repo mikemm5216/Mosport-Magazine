@@ -735,8 +735,9 @@ test('workflow: the social job passes no X secret, and the dry-run step gets no 
     assert.match(step.slice(0, 200), /if: \$\{\{ !\(github\.event_name == 'workflow_dispatch' && inputs\.dry_run\) \}\}/, name);
   }
   // 06:30 Asia/Taipei slot (target 07:00) exists and is gated by MOSPORT_SOCIAL_ENABLED like the other social slots.
-  assert.match(yaml, /- cron: '30 22 \* \* \*'/);
-  assert.match(job, /github\.event\.schedule == '30 22 \* \* \*'\) && vars\.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars\.MOSPORT_SOCIAL_ENABLED == 'on'/);
+  assert.match(yaml, /- cron: '15 22 \* \* \*'/);
+  assert.match(yaml, /- cron: '40 22 \* \* \*'/);
+  assert.match(job, /github\.event\.schedule == '15 22 \* \* \*' \|\| github\.event\.schedule == '40 22 \* \* \*'\) && vars\.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars\.MOSPORT_SOCIAL_ENABLED == 'on'/);
 });
 
 /* ---------- DOT review 2026-12-02 (PR #123): corrections, required platforms, old posts, alert key, schedule-only ---------- */
@@ -989,13 +990,14 @@ test('alert key: the task\'s target Taipei date + column; two columns differ, a 
   // only falls back to the clock when the job could not name its task at all.
   const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
   const alert = yaml.slice(yaml.indexOf('\n  social_alert:\n'), yaml.indexOf('\n  token_check:\n'));
-  assert.ok(alert.includes('ALERT_KEY: ${{ needs.social.outputs.alert_key }}'));
-  assert.ok(alert.includes('key="<!-- $ALERT_KEY -->"'));
+  assert.ok(alert.includes('ALERT_KEY: ${{ needs.social.outputs.alert_key || needs.slot_check.outputs.social_alert_key }}'));
+  assert.ok(alert.includes('echo "<!-- $ALERT_KEY -->"'));
   // No clock anywhere in the alert path: an unnamed task is reported as such and keyed to the workflow run.
   assert.doesNotMatch(alert, /date \+%|TZ=|date -u/);
   assert.ok(alert.includes('ALERT_KEY="mosport-daily-social-failure:target-unknown:$COLUMN:run-$GITHUB_RUN_ID"'));
   assert.ok(alert.includes('ALERT_TARGET_UNKNOWN'));
-  assert.ok(alert.includes('if ! grep -qF "$key" <<< "$seen"; then gh issue comment'));
+  // Dedupe (one entry per key) now lives in scripts/social-alert.js, which the job calls; see the alert tests below.
+  assert.ok(alert.includes('node scripts/social-alert.js --title "$ALERT_TITLE" --key "$ALERT_KEY" --body-file "$body"'));
   assert.doesNotMatch(alert, /date -u \+%F/);
   const job = yaml.slice(yaml.indexOf('\n  social:\n'), yaml.indexOf('\n  social_alert:\n'));
   assert.ok(job.includes('alert_key: ${{ steps.post.outputs.alert_key || steps.key.outputs.alert_key }}'));
@@ -1214,4 +1216,571 @@ test('workflow: a scheduled slot selects its file and its alert key from the run
   assert.doesNotMatch(job, /date \+%|TZ=/);
   // The key written after selection comes from the selected file's day, i.e. the same task.
   assert.ok(post.includes('--alert-key --column "$column" --date "$date"'));
+});
+
+/* ---------- Incident 2026-12-03 (issue #124): readback evidence, alert result, primary/backup slots, 07:00 monitor ---------- */
+const Alert = require('../../scripts/social-alert.js');
+const T_SCHEDULE = scheduleText;
+const cpIndex = (text, needle) => [...text.slice(0, text.indexOf(needle))].length;
+
+test('readback: the same text passes and records raw and canonical sha256', async t => {
+  const fake = platformFake();
+  const out = await runAt({ column: 'schedule', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) });
+  const want = sha(Buffer.from(T_SCHEDULE, 'utf8'));
+  for (const p of ['threads', 'instagram']) {
+    const r = out.columns.schedule[p];
+    assert.equal(r.state, 'PUBLISHED');
+    assert.equal(r.rawReadbackSha256, want);
+    assert.equal(r.canonicalReadbackSha256, want);
+    assert.equal(r.readbackTextSha256, want);
+    assert.equal(r.readbackDiff, undefined);
+  }
+});
+
+test('readback: CRLF line ends and outer whitespace are the only canonical form; raw and canonical sha256 show it', async t => {
+  const crlf = text => '  ' + text.replace(/\n/g, '\r\n') + '\r\n';
+  const fake = platformFake({ readback: { threads: crlf } });
+  const out = await runAt({ column: 'schedule', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) });
+  const r = out.columns.schedule.threads;
+  assert.equal(r.state, 'PUBLISHED');
+  assert.equal(r.canonicalReadbackSha256, sha(Buffer.from(T_SCHEDULE, 'utf8')));
+  assert.equal(r.rawReadbackSha256, sha(Buffer.from(crlf(T_SCHEDULE), 'utf8')));
+  assert.notEqual(r.rawReadbackSha256, r.canonicalReadbackSha256);
+  // NFC / NFD of the same characters is the same canonical text (function level: the column text has no such character).
+  assert.equal(S.normText('Café équipe'), S.normText('Café équipe'));
+  assert.equal(S.textDiff(S.normText('Café'), S.normText('Café')), null);
+  // Compatibility forms are NOT folded: full-width digits or brackets are a different text.
+  assert.notEqual(S.normText('１２'), S.normText('12'));
+  assert.equal(S.textDiff('（NBA）', '(NBA)').kind, 'CHANGED');
+});
+
+test('readback: the real Threads case of 2026-12-03 (first "#" dropped) is a MISSING code point and stays blocked', async t => {
+  // Issue #124: expected "#NBA #MOSPORT", Threads returned "NBA #MOSPORT". The hashes below are the ones the live run recorded.
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../../site/data/social/2026-12-01.json'), 'utf8')).columns.schedule.text;
+  const got = real.replace('#NBA #MOSPORT', 'NBA #MOSPORT');
+  assert.equal(sha(Buffer.from(real, 'utf8')), 'd6733637127537f6807515c52cc8f0eee65f4191171fa04abf03368e45ab820c');
+  assert.equal(sha(Buffer.from(got, 'utf8')), '4ca7a4d551d7aa027437b9ba13d87ac54b9ac0e4e88e554049d786b00cc3a71a');
+  assert.deepEqual(S.textDiff(real, got), {
+    kind: 'MISSING', index: 109, line: 6, column: 1, expectedLength: 122, readbackLength: 121,
+    expectedCodePoint: 'U+0023', readbackCodePoint: 'U+004E',
+    expectedRun: ['U+0023'], readbackRun: [], expectedRunLength: 1, readbackRunLength: 0
+  });
+  // The same behaviour through the publisher: Threads blocked with the diff as evidence, Instagram delivered.
+  const file = tmpReceipts(t);
+  const dropTag = text => text.replace('#NBA #MOSPORT', 'NBA #MOSPORT');
+  const fake = platformFake({ readback: { threads: dropTag } });
+  await assert.rejects(runAt({ column: 'schedule', fetch: fake.fetch, env: bothEnv(file) }), err => {
+    const c = err.result.columns.schedule;
+    assert.equal(c.threads.state, 'PUBLISHED_TEXT_MISMATCH');
+    assert.equal(c.threads.readbackDiff.kind, 'MISSING');
+    assert.equal(c.threads.readbackDiff.expectedCodePoint, 'U+0023');
+    assert.equal(c.threads.readbackDiff.index, cpIndex(T_SCHEDULE, '#NBA'));
+    assert.equal(c.threads.rawReadbackSha256, sha(Buffer.from(dropTag(T_SCHEDULE), 'utf8')));
+    assert.equal(c.threads.canonicalReadbackSha256, c.threads.rawReadbackSha256);
+    assert.equal(c.instagram.state, 'PUBLISHED');
+    assert.deepEqual(c.delivered, ['instagram']);
+    return true;
+  });
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts;
+  assert.equal(saved['threads:1:schedule'].readbackPending, true);
+  assert.equal(saved['threads:1:schedule'].readbackDiff.kind, 'MISSING');
+  // Rerun (pending): Threads is read again and nothing is posted anywhere; Instagram is not touched at all.
+  const calls = [];
+  const watch = async (url, o = {}) => { calls.push((o.method || 'GET') + ' ' + new URL(url).hostname + new URL(url).pathname); return fake.fetch(url, o); };
+  await assert.rejects(runAt({ column: 'schedule', fetch: watch, env: bothEnv(file) }), err => {
+    assert.equal(err.result.columns.schedule.threads.state, 'PUBLISHED_TEXT_MISMATCH');
+    assert.equal(err.result.columns.schedule.instagram.state, 'ALREADY_POSTED');
+    return true;
+  });
+  assert.equal(fake.sent.threads.length, 1);
+  assert.equal(fake.sent.instagram.length, 1);
+  assert.ok(!calls.some(c => c.startsWith('POST ')));
+  // Instagram: only the account identity check, no timeline read, no readback, no publish.
+  assert.deepEqual(calls.filter(c => c.includes('graph.facebook.com')), ['GET graph.facebook.com/v27.0/2']);
+  assert.ok(calls.includes('GET graph.threads.net/v1.0/tp1'));
+});
+
+test('readback: truncation, a changed link, an added emoji, a removed line break, another score or team are all blocked', async t => {
+  const cases = [
+    ['truncated', 'schedule', text => text.slice(0, 40), 'TRUNCATED'],
+    ['truncated with ellipsis', 'schedule', text => text.slice(0, 40) + '…', 'CHANGED'],
+    ['link rewritten', 'schedule', text => text.replace('www.mosport.app', 'https://www.mosport.app'), 'EXTRA'],
+    ['link removed', 'schedule', text => text.replace('\nwww.mosport.app', ''), 'MISSING'],
+    ['emoji added', 'schedule', text => text.replace('MOSPORT 今日賽程', 'MOSPORT 🏀今日賽程'), 'EXTRA'],
+    ['line break removed', 'schedule', text => text.replace('\n', ' '), 'CHANGED'],
+    ['blank line added', 'schedule', text => text.replace('\n', '\n\n'), 'EXTRA'],
+    ['game count changed', 'schedule', text => text.replace('共 1 場', '共 2 場'), 'CHANGED'],
+    ['score changed', 'results', text => text.replace('112', '110'), 'CHANGED'],
+    ['team changed', 'results', text => text.replace('熱火', '騎士'), 'CHANGED']
+  ];
+  for (const [name, column, mutate, kind] of cases) {
+    const expected = column === 'schedule' ? T_SCHEDULE : resultsText;
+    assert.notEqual(mutate(expected), expected, name);
+    const file = tmpReceipts(t);
+    const fake = platformFake({ readback: { threads: mutate } });
+    await assert.rejects(runAt({ column, fetch: fake.fetch, env: bothEnv(file) }), err => {
+      const r = err.result.columns[column].threads;
+      assert.equal(r.state, 'PUBLISHED_TEXT_MISMATCH', name);
+      assert.equal(r.readbackDiff.kind, kind, name);
+      assert.equal(r.textSha256, undefined, name);
+      assert.deepEqual(err.result.columns[column].notDelivered, ['threads'], name);
+      return true;
+    });
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts['threads:1:' + column].readbackPending, true, name);
+    // Never reposted on a rerun.
+    await assert.rejects(runAt({ column, fetch: fake.fetch, env: bothEnv(file) }));
+    assert.equal(fake.sent.threads.length, 1, name);
+  }
+  // Code point positions count astral characters once.
+  assert.equal(S.textDiff('🏀🏀x', '🏀🏀y').index, 2);
+});
+
+test('alert job result: created, already recorded and commented are success; an API failure is a failure', () => {
+  const title = 'NBA 每日日報：需要處理';
+  const key = 'mosport-daily-social-failure:2026-12-03:schedule';
+  const body = 'text\n<!-- ' + key + ' -->\n';
+  const ghFake = state => {
+    const calls = [];
+    const gh = args => {
+      calls.push(args.slice(0, 2).join(' '));
+      const step = args[1];
+      if (state.fail === step) throw new Error('HTTP 403: Resource not accessible by integration');
+      if (step === 'list') return JSON.stringify(state.issues || []);
+      if (step === 'create') return 'https://github.com/o/r/issues/9\n';
+      if (step === 'view') return JSON.stringify({ body: state.body || '', comments: (state.comments || []).map(b => ({ body: b })) });
+      if (step === 'comment') return '';
+      throw new Error('UNEXPECTED ' + step);
+    };
+    return { gh, calls };
+  };
+  // No open alert issue: create it.
+  let f = ghFake({ issues: [] });
+  assert.deepEqual(Alert.upsertAlert({ title, key, body, gh: f.gh }), { outcome: 'CREATED', issue: 'https://github.com/o/r/issues/9' });
+  assert.deepEqual(f.calls, ['issue list', 'issue create']);
+  // A similarly named issue is not the alert issue.
+  f = ghFake({ issues: [{ number: 3, title: title + ' (old)' }] });
+  assert.equal(Alert.upsertAlert({ title, key, body, gh: f.gh }).outcome, 'CREATED');
+  // The same key is already on the issue (body or a comment): nothing is added, still success. One entry per day and column.
+  for (const where of [{ body: '<!-- ' + key + ' -->' }, { comments: ['other', 'x <!-- ' + key + ' --> y'] }]) {
+    f = ghFake({ issues: [{ number: 124, title }], ...where });
+    assert.deepEqual(Alert.upsertAlert({ title, key, body, gh: f.gh }), { outcome: 'EXISTS', issue: 124 });
+    assert.deepEqual(f.calls, ['issue list', 'issue view']);
+  }
+  // Another day or another column on the same issue: one new comment.
+  f = ghFake({ issues: [{ number: 124, title }], comments: ['<!-- mosport-daily-social-failure:2026-12-03:results -->', '<!-- mosport-daily-social-failure:2026-12-02:schedule -->'] });
+  assert.deepEqual(Alert.upsertAlert({ title, key, body, gh: f.gh }), { outcome: 'COMMENTED', issue: 124 });
+  assert.deepEqual(f.calls, ['issue list', 'issue view', 'issue comment']);
+  // Any API failure (no permission, network) is a failure of the alert job, at whichever step it happens.
+  for (const [fail, state] of [['list', {}], ['create', { issues: [] }], ['view', { issues: [{ number: 124, title }] }], ['comment', { issues: [{ number: 124, title }] }]]) {
+    f = ghFake({ ...state, fail });
+    assert.throws(() => Alert.upsertAlert({ title, key, body, gh: f.gh }), err => err.message === 'ALERT_API_FAILED: ' + fail && err.step === fail);
+  }
+  f = ghFake({ issues: [] });
+  f.gh = () => 'not json';
+  assert.throws(() => Alert.upsertAlert({ title, key, body, gh: f.gh }), /ALERT_API_FAILED: list/);
+  // Bad input never reaches the API.
+  assert.throws(() => Alert.upsertAlert({ title, key: 'something-else', body, gh: () => { throw new Error('NO_CALL'); } }), /ALERT_KEY_INVALID/);
+  assert.throws(() => Alert.upsertAlert({ title, key, body: 'no marker', gh: () => { throw new Error('NO_CALL'); } }), /ALERT_BODY_WITHOUT_KEY/);
+  assert.ok(Alert.KEY_RE.test('mosport-daily-social-failure:target-unknown:schedule:run-46996199647'));
+});
+
+test('alert job result: the CLI exits 0 when the alert is recorded and 1 when the API refuses', t => {
+  const { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'social-alert-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const key = 'mosport-daily-social-failure:2026-12-03:schedule';
+  const bodyFile = path.join(dir, 'issue.md');
+  fs.writeFileSync(bodyFile, 'x\n<!-- ' + key + ' -->\n');
+  const fakeGh = mode => {
+    const bin = path.join(dir, mode);
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\n' + (mode === 'ok'
+      ? 'case "$2" in list) echo "[]";; create) echo "https://github.com/o/r/issues/9";; *) exit 9;; esac\n'
+      : 'echo "HTTP 403: Resource not accessible by integration (secret-looking-detail)" >&2; exit 1\n'), { mode: 0o755 });
+    return bin;
+  };
+  const runCli = mode => spawnSync(process.execPath, [path.join(__dirname, '../../scripts/social-alert.js'), '--title', 'NBA 每日日報：需要處理', '--key', key, '--body-file', bodyFile],
+    { encoding: 'utf8', env: { PATH: fakeGh(mode) + ':' + process.env.PATH } });
+  const ok = runCli('ok');
+  assert.equal(ok.status, 0);
+  assert.deepEqual(JSON.parse(ok.stdout), { outcome: 'CREATED', issue: 'https://github.com/o/r/issues/9' });
+  const denied = runCli('denied');
+  assert.equal(denied.status, 1);
+  assert.match(denied.stderr, /ALERT_API_FAILED: list/);
+  // The underlying command output is not echoed.
+  assert.doesNotMatch(denied.stderr + denied.stdout, /secret-looking-detail/);
+  // The workflow no longer forces a failure after a recorded alert.
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const alert = yaml.slice(yaml.indexOf('\n  social_alert:\n'), yaml.indexOf('\n  token_check:\n'));
+  assert.doesNotMatch(alert, /exit 1/);
+});
+
+test('primary and backup slots are one task: the backup never reposts what the primary delivered and only fills a gap', async t => {
+  // 1) Primary delivered both; backup (same receipts) posts nothing.
+  let file = tmpReceipts(t);
+  let fake = platformFake();
+  assert.equal((await runAt({ column: 'schedule', now: '2026-11-29T22:16:00Z', fetch: fake.fetch, env: bothEnv(file) })).reason, 'OK');
+  let backup = await runAt({ column: 'schedule', now: '2026-11-29T22:41:00Z', fetch: fake.fetch, env: bothEnv(file) });
+  assert.equal(backup.columns.schedule.threads.state, 'ALREADY_POSTED');
+  assert.equal(backup.columns.schedule.instagram.state, 'ALREADY_POSTED');
+  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, 2);
+  // 2) Both slots ran without sharing receipts (the cache of the first was not saved yet): the platform timeline stops the second.
+  backup = await runAt({ column: 'schedule', now: '2026-11-29T22:41:00Z', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) });
+  assert.equal(backup.columns.schedule.threads.state, 'ALREADY_POSTED');
+  assert.equal(backup.columns.schedule.instagram.state, 'ALREADY_POSTED');
+  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, 2);
+  // 3) The primary never ran (GitHub dropped it): the backup posts both.
+  fake = platformFake();
+  backup = await runAt({ column: 'schedule', now: '2026-11-29T22:41:00Z', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) });
+  assert.equal(backup.columns.schedule.threads.state, 'PUBLISHED');
+  assert.equal(backup.columns.schedule.instagram.state, 'PUBLISHED');
+  // 4) The primary delivered Instagram only (Threads failed): the backup posts Threads only.
+  file = tmpReceipts(t);
+  const broken = platformFake({ failThreads: true });
+  await assert.rejects(runAt({ column: 'schedule', now: '2026-11-29T22:16:00Z', fetch: broken.fetch, env: bothEnv(file) }));
+  assert.equal(broken.sent.instagram.length, 1);
+  fake = platformFake({ instagram: broken.timelines.instagram });
+  backup = await runAt({ column: 'schedule', now: '2026-11-29T22:41:00Z', fetch: fake.fetch, env: bothEnv(file) });
+  assert.equal(backup.columns.schedule.threads.state, 'PUBLISHED');
+  assert.equal(backup.columns.schedule.instagram.state, 'ALREADY_POSTED');
+  assert.equal(fake.sent.instagram.length, 0);
+  assert.equal(fake.sent.threads.length, 1);
+  // 5) After the first tipoff neither slot posts.
+  fake = platformFake();
+  await assert.rejects(runAt({ column: 'schedule', now: '2026-11-30T00:00:01Z', fetch: fake.fetch, env: bothEnv(tmpReceipts(t)) }),
+    err => err.result.columns.schedule.reason === 'SCHEDULE_ALREADY_STARTED');
+  assert.equal(fake.sent.threads.length + fake.sent.instagram.length, 0);
+  // Both slots resolve to the same task file and the same alert key (file selection by run creation time).
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'social-slots-'));
+  t.after(() => fs.rmSync(site, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(site, 'data/social'), { recursive: true });
+  fs.writeFileSync(path.join(site, 'data/social/2026-12-01.json'), JSON.stringify({ columns: { schedule: { slateDay: '2026-12-02', taipeiDate: '2026-12-03' } } }));
+  const pick = at => S.scheduledTaskDay('schedule', at, { siteRoot: site, slateFor: () => [] }).day;
+  assert.equal(pick('2026-12-02T22:15:30Z'), '2026-12-01');
+  assert.equal(pick('2026-12-02T22:40:30Z'), '2026-12-01');
+  assert.equal(S.alertKey('schedule', { runCreatedAt: '2026-12-02T22:15:30Z', siteRoot: site }), S.alertKey('schedule', { runCreatedAt: '2026-12-02T22:40:30Z', siteRoot: site }));
+  assert.deepEqual(S.SCHEDULE_CRONS, { primary: '15 22 * * *', backup: '40 22 * * *', monitor: '0 23 * * *' });
+});
+
+test('07:00 monitor: skips a day without games, passes with confirmed receipts, reports every other case', t => {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'social-monitor-'));
+  t.after(() => fs.rmSync(site, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(site, 'data/social'), { recursive: true });
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../../site/data/social/2026-12-01.json'), 'utf8'));
+  fs.writeFileSync(path.join(site, 'data/social/2026-12-01.json'), JSON.stringify(real));
+  const hash = S.columnContentHash('schedule', real.columns.schedule);
+  const taskTime = '2026-12-02T23:00:20Z'; // the 07:00 Taipei 12/3 monitor run
+  const noSlate = () => [];
+  const receipts = accounts => {
+    const file = path.join(site, 'r-' + Math.random().toString(36).slice(2) + '.json');
+    fs.writeFileSync(file, JSON.stringify({ days: { '2026-12-01': { accounts } } }));
+    return file;
+  };
+  const good = (platform, id) => ({ platform, column: 'schedule', id, contentHash: hash, readbackPending: false, permalink: 'https://example.invalid/' + id, textSha256: real.columns.schedule && 'x' });
+  const runs = [
+    { databaseId: 11, displayTitle: 'NBA schedule: 15 22 * * *', createdAt: '2026-12-02T22:17:00Z' },
+    { databaseId: 12, displayTitle: 'NBA schedule: 40 22 * * *', createdAt: '2026-12-02T22:44:00Z' },
+    { databaseId: 5, displayTitle: 'NBA schedule: 15 22 * * *', createdAt: '2026-12-01T22:16:00Z' }
+  ];
+  const mon = extra => S.socialMonitor({ taskTime, siteRoot: site, slateFor: noSlate, runs, ...extra });
+  // Confirmed receipts on both platforms.
+  let r = mon({ receiptsFile: receipts({ 'threads:1:schedule': good('threads', 't1'), 'instagram:2:schedule': good('instagram', 'i1') }) });
+  assert.equal(r.status, 'OK');
+  assert.equal(r.day, '2026-12-01');
+  assert.equal(r.alertKey, 'mosport-daily-social-failure:2026-12-03:schedule');
+  assert.deepEqual(r.runs, { primary: { id: 11, createdAt: '2026-12-02T22:17:00Z' }, backup: { id: 12, createdAt: '2026-12-02T22:44:00Z' } });
+  assert.deepEqual(r.missing, []);
+  // The incident: Instagram confirmed, Threads published but its text is not confirmed.
+  r = mon({ receiptsFile: receipts({ 'threads:1:schedule': { ...good('threads', 't1'), readbackPending: true }, 'instagram:2:schedule': good('instagram', 'i1') }) });
+  assert.equal(r.status, 'MISSING');
+  assert.deepEqual(r.missing, [{ platform: 'threads', reason: 'RECEIPT_TEXT_UNCONFIRMED', id: 't1', permalink: 'https://example.invalid/t1' }]);
+  // Neither slot ran: no receipts at all.
+  r = S.socialMonitor({ taskTime, siteRoot: site, slateFor: noSlate, runs: [], receiptsFile: receipts({}) });
+  assert.equal(r.status, 'MISSING');
+  assert.deepEqual(r.runs, { primary: null, backup: null });
+  assert.deepEqual(r.missing, [{ platform: 'threads', reason: 'NO_RECEIPT' }, { platform: 'instagram', reason: 'NO_RECEIPT' }]);
+  // A receipt for another version of the column, or for the other column, is not this delivery.
+  r = mon({ receiptsFile: receipts({ 'threads:1:schedule': { ...good('threads', 't1'), contentHash: 'f'.repeat(64) }, 'instagram:2:results': good('instagram', 'i1') }) });
+  assert.deepEqual(r.missing, [{ platform: 'threads', reason: 'RECEIPT_IS_ANOTHER_VERSION', id: 't1' }, { platform: 'instagram', reason: 'NO_RECEIPT' }]);
+  // No receipts file (cache miss) or a corrupt one: never assumed delivered.
+  for (const receiptsFile of [path.join(site, 'absent.json'), (() => { const f = path.join(site, 'bad.json'); fs.writeFileSync(f, '{'); return f; })()]) {
+    r = mon({ receiptsFile });
+    assert.equal(r.status, 'MISSING');
+    assert.deepEqual(r.missing.map(m => m.reason), ['RECEIPTS_UNAVAILABLE', 'RECEIPTS_UNAVAILABLE']);
+  }
+  // A day without games (no file for that slate, nothing on the official schedule): normal skip.
+  r = S.socialMonitor({ taskTime: '2026-12-05T23:00:10Z', siteRoot: site, slateFor: noSlate, runs: [], receiptsFile: receipts({}) });
+  assert.equal(r.status, 'SKIP_NO_GAMES');
+  assert.deepEqual(r.missing, []);
+  // Games on the official schedule but no social file: reported.
+  r = S.socialMonitor({ taskTime: '2026-12-05T23:00:10Z', siteRoot: site, slateFor: () => [{ nbaGameId: 'x' }], runs: [], receiptsFile: receipts({}) });
+  assert.equal(r.status, 'MISSING');
+  assert.equal(r.missing[0].reason, 'SCHEDULE_FILE_MISSING');
+  assert.equal(r.alertKey, 'mosport-daily-social-failure:2026-12-06:schedule');
+  assert.throws(() => S.socialMonitor({ siteRoot: site }), /TASK_TIME_UNKNOWN/);
+});
+
+test('workflow: backup slot, 07:00 monitor and the switch', () => {
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const slice = (from, to) => yaml.slice(yaml.indexOf('\n  ' + from + ':\n'), yaml.indexOf('\n  ' + to + ':\n'));
+  const slot = slice('slot_check', 'report_alert');
+  const gate = "if: github.event.schedule == '0 23 * * *' && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'";
+  // The monitor runs only in its slot and only with scheduled posting switched on; with the switch off nothing is expected or reported.
+  assert.equal(slot.split(gate).length - 1, 2);
+  assert.ok(slot.includes('node scripts/nba-daily-social.js --monitor --run-created-at "$created"'));
+  assert.ok(slot.includes('social_missing: ${{ steps.monitor.outputs.social_missing }}'));
+  // The monitor is read-only: it restores the receipts cache but never saves it, has no secret and no publish call.
+  assert.ok(slot.includes('uses: actions/cache/restore@v4'));
+  assert.doesNotMatch(slot, /actions\/cache\/save|secrets\.|--correction|nba-daily-social\.js "\$\{args/);
+  // Scheduled posting itself: both 今日賽程 slots and both 昨日賽果 slots are behind the two switches (off = no automatic post).
+  const social = slice('social', 'social_alert');
+  assert.ok(social.includes("vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'"));
+  assert.doesNotMatch(social.match(/if: >-\n([\s\S]*?)\n    runs-on/)[1], /0 23 \* \* \*/);
+  // The alert job also runs for the monitor, with the monitor's task key.
+  const alert = slice('social_alert', 'token_check');
+  assert.ok(alert.includes("needs: [social, slot_check]"));
+  assert.ok(alert.includes("(needs.social.result == 'failure' || needs.slot_check.outputs.social_missing != '')"));
+});
+
+/* ---------- DOT QA 2026-12-03 (PR #125, d93b2cd): the monitor must not displace the waiting backup ---------- */
+/** The workflow's concurrency group for one event, evaluated from the YAML itself (the one expression form it uses). */
+function concurrencyGroup(yaml, event) {
+  const m = yaml.match(/\nconcurrency:\n  group: (.+)\n  cancel-in-progress: (true|false)\n/);
+  assert.ok(m, 'workflow-level concurrency');
+  assert.equal(m[2], 'false');
+  const expr = m[1].trim();
+  if (!expr.startsWith('${{')) return expr; // a fixed group: every run shares it
+  const e = expr.match(/^\$\{\{ github\.event_name == 'schedule' && github\.event\.schedule == '([^']+)' && '([^']+)' \|\| '([^']+)' \}\}$/);
+  assert.ok(e, 'unexpected concurrency expression: ' + expr);
+  return event.name === 'schedule' && event.schedule === e[1] ? e[2] : e[3];
+}
+/**
+ * GitHub's documented queue rule for a concurrency group without `queue` and with cancel-in-progress: false:
+ * one run executes, at most one waits, and a newly queued run cancels the one that was waiting.
+ * This is a model of that rule, not GitHub itself.
+ */
+function queueModel(groupOf) {
+  const groups = new Map();
+  const cancelled = [], order = [];
+  const g = name => { if (!groups.has(name)) groups.set(name, { running: null, pending: null }); return groups.get(name); };
+  return {
+    arrive(run) {
+      const q = g(groupOf(run));
+      if (!q.running) { q.running = run; order.push(run.id); return; }
+      if (q.pending) cancelled.push(q.pending.id);
+      q.pending = run;
+    },
+    finish(id) {
+      for (const q of groups.values()) if (q.running && q.running.id === id) {
+        q.running = q.pending; q.pending = null;
+        if (q.running) order.push(q.running.id);
+      }
+    },
+    running: () => [...groups.values()].map(q => q.running && q.running.id).filter(Boolean),
+    cancelled, order
+  };
+}
+
+test('queue timing: primary still running, backup waiting, monitor arrives: the backup is not cancelled and still runs', () => {
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const sched = (id, schedule) => ({ id, name: 'schedule', schedule });
+  const primary = sched('primary', S.SCHEDULE_CRONS.primary), backup = sched('backup', S.SCHEDULE_CRONS.backup), monitor = sched('monitor', S.SCHEDULE_CRONS.monitor);
+  const groupOf = run => concurrencyGroup(yaml, run);
+  // The monitor has its own group; every posting or writing run shares the other one.
+  assert.equal(groupOf(monitor), 'mosport-nba-daily-monitor');
+  for (const run of [primary, backup, sched('results', '30 9 * * *'), sched('results-retry', '52 9 * * *'), sched('report', '30 8 * * *'), sched('report-retry', '57 8 * * *'),
+    { id: 'manual', name: 'workflow_dispatch', schedule: '' }]) assert.equal(groupOf(run), 'mosport-nba-daily-report', run.id);
+
+  // DOT's sequence: 06:15 primary starts late and is still running at 07:00; 06:40 backup waits; 07:00 monitor is queued.
+  let q = queueModel(groupOf);
+  q.arrive(primary);
+  q.arrive(backup);
+  q.arrive(monitor);
+  assert.deepEqual(q.cancelled, []);
+  // The monitor runs beside the primary (it is read-only); the two posting runs are never in flight together.
+  assert.deepEqual(q.running().sort(), ['monitor', 'primary']);
+  q.finish('primary');
+  assert.deepEqual(q.running().sort(), ['backup', 'monitor']);
+  assert.deepEqual(q.order, ['primary', 'monitor', 'backup']);
+  q.finish('monitor');
+  q.finish('backup');
+  assert.deepEqual(q.cancelled, []);
+
+  // The same sequence with the earlier single shared group (d93b2cd) cancels the backup: the model has teeth.
+  const old = queueModel(() => 'mosport-nba-daily-report');
+  old.arrive(primary);
+  old.arrive(backup);
+  old.arrive(monitor);
+  assert.deepEqual(old.cancelled, ['backup']);
+
+  // Mutual exclusion of the posting runs is unchanged: primary and backup are serial in every order of arrival.
+  q = queueModel(groupOf);
+  q.arrive(backup);
+  q.arrive(primary);
+  assert.deepEqual(q.running(), ['backup']);
+  // Still true, and documented: a THIRD run in the posting group (e.g. a manual dispatch) replaces a waiting one.
+  q = queueModel(groupOf);
+  q.arrive(primary);
+  q.arrive(backup);
+  q.arrive({ id: 'manual', name: 'workflow_dispatch', schedule: '' });
+  assert.deepEqual(q.cancelled, ['backup']);
+  // Between 06:15 and 07:00 Taipei no other schedule of this workflow can be that third run.
+  const crons = [...yaml.matchAll(/^\s+- cron: '([^']+)'/gm)].map(m => m[1]);
+  assert.deepEqual(crons.filter(c => / 22 | 23 /.test(' ' + c.split(' ')[1] + ' ')), ['15 22 * * *', '40 22 * * *', '0 23 * * *']);
+});
+
+test('monitor beside a running slot: a posting slot that has not finished is named, and missing receipts are still reported', t => {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'social-monitor-run-'));
+  t.after(() => fs.rmSync(site, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(site, 'data/social'), { recursive: true });
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../../site/data/social/2026-12-01.json'), 'utf8'));
+  fs.writeFileSync(path.join(site, 'data/social/2026-12-01.json'), JSON.stringify(real));
+  const receiptsFile = path.join(site, 'r.json');
+  fs.writeFileSync(receiptsFile, JSON.stringify({ days: {} }));
+  const r = S.socialMonitor({ taskTime: '2026-12-02T23:00:20Z', siteRoot: site, slateFor: () => [], receiptsFile, runs: [
+    { databaseId: 11, displayTitle: 'NBA schedule: 15 22 * * *', createdAt: '2026-12-02T22:50:00Z', status: 'in_progress' },
+    { databaseId: 12, displayTitle: 'NBA schedule: 40 22 * * *', createdAt: '2026-12-02T22:52:00Z', status: 'queued' }
+  ] });
+  assert.equal(r.status, 'MISSING');
+  assert.deepEqual(r.slotsInProgress, ['primary', 'backup']);
+  assert.equal(r.runs.backup.status, 'queued');
+  assert.deepEqual(r.missing.map(m => m.reason), ['NO_RECEIPT', 'NO_RECEIPT']);
+  const done = S.socialMonitor({ taskTime: '2026-12-02T23:00:20Z', siteRoot: site, slateFor: () => [], receiptsFile, runs: [
+    { databaseId: 11, displayTitle: 'NBA schedule: 15 22 * * *', createdAt: '2026-12-02T22:17:00Z', status: 'completed', conclusion: 'failure' }] });
+  assert.deepEqual(done.slotsInProgress, []);
+  assert.equal(done.runs.primary.conclusion, 'failure');
+  // The monitor never posts and never writes the receipts file, so running beside a posting slot cannot double post.
+  assert.equal(fs.readFileSync(receiptsFile, 'utf8'), JSON.stringify({ days: {} }));
+});
+
+/* ---------- DOT QA 2026-12-03 (PR #125, 466a627): publisher alert and monitor alert must not both write one key ---------- */
+/** A shared alert issue behind a fake `gh`; `onView` lets a test interleave another writer between view and comment. */
+function alertIssue({ title = 'NBA 每日日報：需要處理', exists = true, failStep = null } = {}) {
+  const state = { number: 124, body: exists ? 'opened earlier' : null, comments: [], writes: [] };
+  const gh = hooks => args => {
+    const step = args[1];
+    if (failStep === step) throw new Error('HTTP 403');
+    if (step === 'list') return JSON.stringify(state.body === null ? [] : [{ number: state.number, title }]);
+    if (step === 'view') {
+      const snapshot = JSON.stringify({ body: state.body, comments: state.comments.map(b => ({ body: b })) });
+      if (hooks && hooks.afterView) { const h = hooks.afterView; hooks.afterView = null; h(); }
+      return snapshot;
+    }
+    const text = args[args.indexOf('--body') + 1];
+    if (step === 'create') { state.body = text; state.writes.push('create'); return 'https://github.com/o/r/issues/124\n'; }
+    if (step === 'comment') { state.comments.push(text); state.writes.push('comment'); return ''; }
+    throw new Error('UNEXPECTED ' + step);
+  };
+  const count = key => [state.body || '', ...state.comments].filter(b => b.includes('<!-- ' + key + ' -->')).length;
+  return { state, gh, count, title };
+}
+const alertBody = (key, who) => who + '\n<!-- ' + key + ' -->\n';
+
+test('alert writers interleaved: unserialised they both write one key (the DOT case); in the job\'s group exactly one entry is written', () => {
+  const key = 'mosport-daily-social-failure:2026-12-03:schedule';
+  const other = 'mosport-daily-social-failure:2026-12-03:results';
+  // 1) The race, reproduced: the monitor reads the issue (no key yet); before it comments, the publisher's alert
+  //    reads and comments; then the monitor comments too. Two entries for one key.
+  let issue = alertIssue();
+  const publisher = () => Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'publisher'), gh: issue.gh() });
+  const racing = Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'monitor'), gh: issue.gh({ afterView: publisher }) });
+  assert.equal(racing.outcome, 'COMMENTED');
+  assert.equal(issue.count(key), 2);
+
+  // 2) The fix is in the workflow: both writers run the job `social_alert`, which is in one concurrency group,
+  //    so the second starts only after the first has finished. Take the group from the workflow and run the same
+  //    two writers through that queue.
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const job = yaml.slice(yaml.indexOf('\n  social_alert:\n'), yaml.indexOf('\n  token_check:\n'));
+  const m = job.match(/\n    concurrency:\n      group: ([^\n]+)\n      cancel-in-progress: false\n/);
+  assert.ok(m, 'social_alert must have a job-level concurrency group');
+  assert.equal(m[1], 'mosport-nba-daily-social-alert');
+  assert.doesNotMatch(m[1], /\$\{\{/); // one fixed group for every run: publisher and monitor share it
+  /** A job group as GitHub runs it: one job at a time, the next starts when the running one has finished. */
+  const serial = () => {
+    const waiting = [];
+    let busy = false;
+    const pump = () => { while (!busy && waiting.length) { busy = true; try { waiting.shift()(); } finally { busy = false; } } };
+    return job => { waiting.push(job); pump(); };
+  };
+  for (const order of [['monitor', 'publisher'], ['publisher', 'monitor']]) {
+    issue = alertIssue();
+    const enqueue = serial();
+    const results = {};
+    const writer = who => () => { results[who] = Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, who), gh: issue.gh() }).outcome; };
+    // The second writer arrives while the first is between view and comment: it is queued, not run in between.
+    enqueue(() => {
+      results[order[0]] = Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, order[0]),
+        gh: issue.gh({ afterView: () => enqueue(writer(order[1])) }) }).outcome;
+    });
+    assert.deepEqual(results, { [order[0]]: 'COMMENTED', [order[1]]: 'EXISTS' }, order.join(' then '));
+    assert.equal(issue.count(key), 1, order.join(' then '));
+    assert.deepEqual(issue.state.writes, ['comment']);
+  }
+  // Different keys (another column the same day): one entry each, also when they arrive together.
+  issue = alertIssue();
+  let enqueue = serial();
+  enqueue(() => Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'monitor'),
+    gh: issue.gh({ afterView: () => enqueue(() => Alert.upsertAlert({ title: issue.title, key: other, body: alertBody(other, 'publisher'), gh: issue.gh() })) }) }));
+  assert.equal(issue.count(key), 1);
+  assert.equal(issue.count(other), 1);
+  // No alert issue yet: the first creates it, the second finds its key on the new issue; still one entry.
+  issue = alertIssue({ exists: false });
+  enqueue = serial();
+  const out = [];
+  for (const who of ['publisher', 'monitor']) enqueue(() => out.push(Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, who), gh: issue.gh() }).outcome));
+  assert.deepEqual(out, ['CREATED', 'EXISTS']);
+  assert.equal(issue.count(key), 1);
+  // An API failure is still a failure for the writer it happens to, and does not stop the next writer.
+  for (const failStep of ['list', 'view', 'comment']) {
+    issue = alertIssue({ failStep });
+    assert.throws(() => Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'monitor'), gh: issue.gh() }), new RegExp('ALERT_API_FAILED: ' + failStep));
+    assert.equal(issue.count(key), 0);
+  }
+  issue = alertIssue();
+  enqueue = serial();
+  const seen = [];
+  const failing = alertIssue({ failStep: 'comment' });
+  enqueue(() => { try { Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'monitor'), gh: failing.gh() }); } catch (e) { seen.push(e.message); } });
+  enqueue(() => seen.push(Alert.upsertAlert({ title: issue.title, key, body: alertBody(key, 'publisher'), gh: issue.gh() }).outcome));
+  assert.deepEqual(seen, ['ALERT_API_FAILED: comment', 'COMMENTED']);
+  assert.equal(issue.count(key), 1);
+});
+
+test('the alert lock does not bring back the queue race: the monitor never waits in the posting group, and no alert job is cancelled', () => {
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const sched = (id, schedule) => ({ id, name: 'schedule', schedule });
+  const primary = sched('primary', S.SCHEDULE_CRONS.primary), backup = sched('backup', S.SCHEDULE_CRONS.backup), monitor = sched('monitor', S.SCHEDULE_CRONS.monitor);
+  // Run level: unchanged from the previous fix. Primary running, backup waiting, monitor arrives: nothing is cancelled.
+  const runs = queueModel(run => concurrencyGroup(yaml, run));
+  runs.arrive(primary);
+  runs.arrive(backup);
+  runs.arrive(monitor);
+  assert.deepEqual(runs.cancelled, []);
+  assert.deepEqual(runs.running().sort(), ['monitor', 'primary']);
+  // The alert group is job-level and used by social_alert only: no other job, and not the workflow, is in it.
+  assert.equal(yaml.split('mosport-nba-daily-social-alert').length - 1, 1);
+  const groupLines = yaml.split('\n').filter(l => /^\s+group: /.test(l));
+  assert.equal(groupLines.length, 2);
+  assert.equal(groupLines.filter(l => l.trim() === 'group: mosport-nba-daily-social-alert').length, 1);
+  // Job level: an alert job exists only inside a running run, and each workflow-level group runs one run at a
+  // time, so at most one alert job per workflow-level group can be alive: two contenders in total.
+  const workflowGroups = new Set([primary, backup, monitor, sched('results', '30 9 * * *'), sched('report', '30 8 * * *'), { id: 'manual', name: 'workflow_dispatch', schedule: '' }]
+    .map(run => concurrencyGroup(yaml, run)));
+  assert.equal(workflowGroups.size, 2);
+  const alerts = queueModel(() => 'mosport-nba-daily-social-alert');
+  alerts.arrive({ id: 'alert-of-primary' });
+  alerts.arrive({ id: 'alert-of-monitor' });
+  assert.deepEqual(alerts.cancelled, []);
+  alerts.finish('alert-of-primary');
+  assert.deepEqual(alerts.running(), ['alert-of-monitor']);
+  // The backup's alert job can only arrive after the primary's run (its alert job included) has ended.
+  alerts.arrive({ id: 'alert-of-backup' });
+  assert.deepEqual(alerts.cancelled, []);
+  // Why the count matters: a third simultaneous contender would cancel the waiting one. The two-group bound above is what rules it out.
+  const three = queueModel(() => 'g');
+  three.arrive({ id: 'a' });
+  three.arrive({ id: 'b' });
+  three.arrive({ id: 'c' });
+  assert.deepEqual(three.cancelled, ['b']);
 });
