@@ -104,8 +104,21 @@ async function renderPage(browser, html, tmpFile, jpeg) {
           .concat([...document.querySelectorAll('text[data-max]')].filter(t => t.getComputedTextLength() > Number(t.dataset.max)).map(t => t.textContent));
         const blocks = [...document.querySelectorAll('.page > *')].map(e => e.getBoundingClientRect());
         const overlap = blocks.some((b, i) => i && b.top < blocks[i - 1].bottom - 1);
+        // Game rows are one table: in every row the team blocks, the "@" and the score / time box start and
+        // end at the same x (to the pixel), every row is as tall as the others, and nothing in a row leaves
+        // its card. A row whose columns follow its own content (the 2026-12-03 results card) fails here.
+        const rows = [...document.querySelectorAll('.list > article')].map(card => {
+          const c = card.getBoundingClientRect();
+          const cells = [...card.querySelectorAll('.sr-in > *')].map(e => e.getBoundingClientRect());
+          return { x: cells.flatMap(r => [r.left - c.left, r.right - c.left]), w: c.width, h: c.height,
+            inside: cells.every(r => r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5) &&
+              [...card.querySelectorAll('.t b')].every(b => { const r = b.getBoundingClientRect(), t = b.parentElement.getBoundingClientRect(); return r.left >= t.left - 0.5 && r.right <= t.right + 0.5; }) };
+        });
+        const same = (a, b) => Math.abs(a - b) <= 1;
+        const misaligned = rows.some(r => !r.inside || !same(r.w, rows[0].w) || !same(r.h, rows[0].h) ||
+          r.x.length !== rows[0].x.length || r.x.some((v, i) => !same(v, rows[0].x[i])));
         return {
-          fonts, imgs, clipped, overlap,
+          fonts, imgs, clipped, overlap, misaligned, rows: rows.length,
           teamLogos: slot('mo-team-logo'), characters: slot('mo-character'), brand: slot('mo-brand-logo'),
           text: document.body.innerText + ' ' + [...document.querySelectorAll('svg text, [aria-label]')].map(e => e.textContent + ' ' + (e.getAttribute('aria-label') || '')).join(' '),
           overflow: foot.bottom > innerHeight - 20 || document.body.scrollHeight > innerHeight
@@ -116,6 +129,7 @@ async function renderPage(browser, html, tmpFile, jpeg) {
     }
     if (check.overflow || check.overlap) throw Error('LAYOUT_OVERFLOW');
     if (check.clipped.length) throw Error('TEXT_CLIPPED: ' + check.clipped.join(','));
+    if (check.misaligned) throw Error('LAYOUT_MISALIGNED');
     for (const f of ['MoTC 700', 'Barlow Condensed 800', 'Anton 400']) if (check.fonts[f] !== 'loaded') throw Error('FONT_NOT_LOADED: ' + f + '=' + check.fonts[f]);
     if (check.imgs.some(i => !i.ok)) throw Error('IMAGE_NOT_LOADED: ' + check.imgs.filter(i => !i.ok).map(i => i.src).join(','));
     if (check.characters.some(c => c.state !== 'art') || check.brand.some(c => c.state !== 'art')) throw Error('OWNED_ASSET_FALLBACK');
@@ -130,7 +144,7 @@ async function renderPage(browser, html, tmpFile, jpeg) {
       const [jw, jh] = jpegSize(jpg);
       if (jw !== w || jh !== h) throw Error(`JPEG_SIZE ${jw}x${jh}`);
     }
-    return { png, jpg, scale: k, teamLogos: check.teamLogos, characters: check.characters, fonts: check.fonts };
+    return { png, jpg, scale: k, rows: check.rows, teamLogos: check.teamLogos, characters: check.characters, fonts: check.fonts };
   } finally {
     await page.close();
   }

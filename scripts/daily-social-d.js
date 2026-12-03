@@ -302,13 +302,13 @@ function pageBodyEn(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.leagueDay))}</small></h1>` +
-      `<section class="list">${card.items.map(g => resultCard(g, 'en')).join('')}</section>` +
+      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g, 'en')).join('')}</section>` +
       host('reporter', 'ET ' + mdEn(facts.leagueDay) + ' · ' + plural(facts.finals.length, 'final', 'finals'), 'en') + foot(facts, SOURCE_EN, 'en');
   }
   if (card.kind === 'slate') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.slateDay))} · ${card.dense ? 'Taipei time' : 'Taipei time (ET in brackets)'} · Away left, home right</small></h1>` +
-      `<section class="list">${card.items.map(g => slateRow(g, 'en')).join('')}</section>` +
+      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => slateRow(g, 'en')).join('')}</section>` +
       host('fan', 'ET ' + mdEn(facts.slateDay) + ' · ' + plural(facts.slate.length, 'game', 'games'), 'en') + foot(facts, SLATE_SOURCE_EN, 'en');
   }
   throw new Blocked('EN_CARD_KIND', String(card.kind));
@@ -326,13 +326,13 @@ function pageBody(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title || '昨夜終場')}<small>美東 ${esc(md(facts.leagueDay))}</small></h1>` +
-      `<section class="list">${card.items.map(g => resultCard(g)).join('')}</section>` +
+      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g)).join('')}</section>` +
       host('reporter', (card.title ? '美東 ' + md(facts.leagueDay) + ' ' : '昨夜 ') + facts.finals.length + ' 場終場') + foot(facts, SOURCE_ZH);
   }
   if (card.kind === 'slate') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title || '今晚賽程')}<small>美東 ${esc(md(facts.slateDay))} · ${card.dense ? '台灣時間' : '台灣時間（括號 ET）'} · 左客右主</small></h1>` +
-      `<section class="list">${card.items.map(g => slateRow(g)).join('')}</section>` +
+      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => slateRow(g)).join('')}</section>` +
       host('fan', (card.title ? '美東 ' + md(facts.slateDay) + ' ' : '今晚 ') + facts.slate.length + ' 場') + foot(facts, SLATE_SOURCE_ZH);
   }
   // closing
@@ -397,21 +397,23 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-top:1px solid var(--rule);padding-top:calc(16px * var(--k))}
 .url{flex:none;font:800 calc(30px * var(--k))/1 var(--f-cond);letter-spacing:.03em;white-space:nowrap;overflow:hidden}
 .src{min-width:0;font:500 calc(20px * var(--k))/1.35 var(--f-text);color:var(--ink2);text-align:right;white-space:nowrap;overflow:hidden}
-.dense .list{grid-template-columns:1fr 1fr;gap:calc(22px * var(--k)) 16px;flex:1;align-content:center}
-.dense .sr-in{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:3px;padding:calc(24px * var(--k)) 10px}
-.dense .tm{gap:5px;padding:4px 4px}
-.dense .tm i{display:none}
-.dense .tm mo-team-logo{--logo:calc(44px * var(--k))}
-.dense .tm b{font-size:calc(27px * var(--k))}
-.dense .vs{font-size:calc(18px * var(--k))}
-.dense .t{padding:8px 8px}
-.dense .t b{font-size:calc(36px * var(--k))}
+.dense .list{flex:1;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);gap:calc(8px * var(--k));align-content:stretch;--rh:calc(700px * var(--k) / var(--n))}
+.dense .rc,.dense .sr{display:flex;flex-direction:column;min-height:0}
+.dense .bar{flex:none;height:4px}
+.dense .sr-in{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) calc(176px * var(--k));gap:10px;padding:0 14px}
+.dense .tm{gap:10px;padding:calc(min(6px,var(--rh) * .07)) 10px}
+.dense .tm mo-team-logo{--logo:calc(min(50px,var(--rh) - 24px))}
+.dense .tm b{font-size:calc(min(34px,var(--rh) * .5))}
+.dense .tm i{font-size:calc(min(22px,var(--rh) * .34))}
+.dense .vs{font-size:calc(min(26px,var(--rh) * .38))}
+.dense .t{justify-items:center;padding:calc(min(7px,var(--rh) * .08)) 10px}
+.dense .t b{font-size:calc(min(40px,var(--rh) * .6))}
 .dense .t small{display:none}
 .en h1{font:400 calc(84px * var(--k))/1 var(--f-display);letter-spacing:.01em;text-transform:uppercase}
 .en h1 small{text-transform:none}
 .en .tm b{font:700 calc(38px * var(--k))/1.1 var(--f-cond);letter-spacing:.01em}
 .en .bubble{font:700 calc(32px * var(--k))/1.3 var(--f-cond);letter-spacing:.02em}
-.en.dense .tm b{font-size:calc(28px * var(--k))}`;
+.en.dense .tm b{font-size:calc(min(36px,var(--rh) * .54))}`;
 }
 
 /**

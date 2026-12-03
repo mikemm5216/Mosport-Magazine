@@ -144,7 +144,10 @@ Design D (`daily-social-d.js` `cardHtml`) rendered offline by `render-daily-soci
 title (`Today's Games` / `Last Night's Results`), English team names beside the team code, tipoffs in Taipei time
 (ET in brackets on the one-column layout), `Source: …` footer, and the characters' English handles as the
 research board already names them (`@BallSecurity`, `@RecordNerd`). More than 8 rows switch to the compact
-two-column layout. Threads and Instagram attach the column card; X attaches it manually.
+layout: still one row per game, with row height and type sized to the number of games so the rows fill the card
+(2026-12-03; the earlier two-column layout had row-dependent column edges). The renderer refuses a card whose rows
+do not share the same column edges and height (`LAYOUT_MISALIGNED`). Threads and Instagram attach the column card;
+X attaches it manually.
 
 ## Producers and consumers
 
