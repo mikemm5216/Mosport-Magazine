@@ -128,5 +128,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-03T09:29:48.496Z",
+    "receiptRef": "MAG-AUTO-0022600336-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600336/box-score",
+        "observedAt": "2026-12-03T09:29:48.491Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-03T09:29:45.626Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 127,
+        "home": 119,
+        "winner": "IND"
+      },
+      "decisiveQuarter": {
+        "period": 3,
+        "away": 36,
+        "home": 29,
+        "team": "IND",
+        "margin": 7
+      },
+      "biggestLead": {
+        "away": 16,
+        "home": 5
+      },
+      "differentials": [
+        {
+          "stat": "assists",
+          "away": 40,
+          "home": 24,
+          "leader": "IND",
+          "diff": 16
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 28,
+          "home": 15,
+          "leader": "IND",
+          "diff": 13
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 58,
+          "home": 66,
+          "leader": "ATL",
+          "diff": 8
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "ATL",
+      "winner": "IND",
+      "baseline": {
+        "pick": "ATL",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: IND 127, ATL 119.",
+        "zh": "終場比分：IND 127，ATL 119。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 3: IND 36, ATL 29.",
+        "zh": "第 3 節：IND 36，ATL 29。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: IND 16, ATL 5.",
+        "zh": "最大領先：IND 16，ATL 5。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: IND 40, ATL 24.",
+        "zh": "助攻：IND 40，ATL 24。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: IND 28, ATL 15.",
+        "zh": "利用失誤得分：IND 28，ATL 15。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: IND 58, ATL 66.",
+        "zh": "禁區得分：IND 58，ATL 66。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

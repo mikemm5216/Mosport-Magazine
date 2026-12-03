@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600333",
+  "espnGameId": "401910082",
+  "away": "BKN",
+  "home": "OKC",
+  "awayScore": 119,
+  "homeScore": 111,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/bkn-vs-okc-0022600333",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-03T09:29:48.022Z",
+      "url": "https://www.nba.com/game/0022600333/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-03T09:29:45.626Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600333-R1"
+}

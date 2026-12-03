@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600335",
+  "espnGameId": "401910084",
+  "away": "MIN",
+  "home": "LAC",
+  "awayScore": 124,
+  "homeScore": 122,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/min-vs-lac-0022600335",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-03T09:29:50.019Z",
+      "url": "https://www.nba.com/game/0022600335/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-03T09:29:45.626Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600335-R1"
+}

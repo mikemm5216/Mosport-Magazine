@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600334",
+  "espnGameId": "401910083",
+  "away": "SAC",
+  "home": "PHX",
+  "awayScore": 101,
+  "homeScore": 116,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/sac-vs-phx-0022600334",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-03T09:29:49.500Z",
+      "url": "https://www.nba.com/game/0022600334/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-03T09:29:45.626Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600334-R1"
+}

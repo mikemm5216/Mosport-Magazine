@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-03T09:29:49.214Z",
+    "receiptRef": "MAG-AUTO-0022600339-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600339/box-score",
+        "observedAt": "2026-12-03T09:29:49.210Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-03T09:29:45.626Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 109,
+        "home": 120,
+        "winner": "SAS"
+      },
+      "decisiveQuarter": {
+        "period": 4,
+        "away": 27,
+        "home": 34,
+        "team": "SAS",
+        "margin": 7
+      },
+      "biggestLead": {
+        "away": 7,
+        "home": 11
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 50,
+          "home": 56,
+          "leader": "SAS",
+          "diff": 6
+        },
+        {
+          "stat": "fastBreakPoints",
+          "away": 10,
+          "home": 15,
+          "leader": "SAS",
+          "diff": 5
+        },
+        {
+          "stat": "steals",
+          "away": 10,
+          "home": 6,
+          "leader": "TOR",
+          "diff": 4
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "SAS",
+      "winner": "SAS",
+      "baseline": {
+        "pick": "SAS",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: TOR 109, SAS 120.",
+        "zh": "終場比分：TOR 109，SAS 120。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 4: TOR 27, SAS 34.",
+        "zh": "第 4 節：TOR 27，SAS 34。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: TOR 7, SAS 11.",
+        "zh": "最大領先：TOR 7，SAS 11。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: TOR 50, SAS 56.",
+        "zh": "禁區得分：TOR 50，SAS 56。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "fast-break-points",
+        "en": "Fast-break points: TOR 10, SAS 15.",
+        "zh": "快攻得分：TOR 10，SAS 15。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "steals",
+        "en": "Steals: TOR 10, SAS 6.",
+        "zh": "抄截：TOR 10，SAS 6。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

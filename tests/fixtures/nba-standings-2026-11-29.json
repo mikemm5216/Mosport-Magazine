@@ -1,0 +1,320 @@
+{
+  "schema": "mosport-b/standings@1",
+  "observedAt": "2026-11-29T06:31:47.063Z",
+  "sources": [
+    {
+      "url": "https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular%20Season",
+      "observedAt": "2026-11-29T06:31:47.063Z"
+    },
+    {
+      "url": "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027",
+      "observedAt": "2026-11-29T06:31:47.016Z"
+    }
+  ],
+  "conferences": {
+    "East": [
+      {
+        "team": "PHI",
+        "wins": 16,
+        "losses": 5,
+        "gamesBack": 0,
+        "streak": {
+          "type": "L",
+          "count": 1
+        }
+      },
+      {
+        "team": "ATL",
+        "wins": 12,
+        "losses": 6,
+        "gamesBack": 2.5,
+        "streak": {
+          "type": "W",
+          "count": 5
+        }
+      },
+      {
+        "team": "DET",
+        "wins": 12,
+        "losses": 6,
+        "gamesBack": 2.5,
+        "streak": {
+          "type": "W",
+          "count": 2
+        }
+      },
+      {
+        "team": "BOS",
+        "wins": 12,
+        "losses": 7,
+        "gamesBack": 3,
+        "streak": {
+          "type": "L",
+          "count": 1
+        }
+      },
+      {
+        "team": "NYK",
+        "wins": 12,
+        "losses": 7,
+        "gamesBack": 3,
+        "streak": {
+          "type": "L",
+          "count": 1
+        }
+      },
+      {
+        "team": "MIA",
+        "wins": 11,
+        "losses": 7,
+        "gamesBack": 3.5,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      },
+      {
+        "team": "CLE",
+        "wins": 9,
+        "losses": 10,
+        "gamesBack": 6,
+        "streak": {
+          "type": "L",
+          "count": 2
+        }
+      },
+      {
+        "team": "ORL",
+        "wins": 8,
+        "losses": 10,
+        "gamesBack": 6.5,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      },
+      {
+        "team": "TOR",
+        "wins": 7,
+        "losses": 11,
+        "gamesBack": 7.5,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      },
+      {
+        "team": "CHI",
+        "wins": 7,
+        "losses": 12,
+        "gamesBack": 8,
+        "streak": {
+          "type": "W",
+          "count": 3
+        }
+      },
+      {
+        "team": "WAS",
+        "wins": 7,
+        "losses": 13,
+        "gamesBack": 8.5,
+        "streak": {
+          "type": "L",
+          "count": 2
+        }
+      },
+      {
+        "team": "IND",
+        "wins": 6,
+        "losses": 14,
+        "gamesBack": 9.5,
+        "streak": {
+          "type": "L",
+          "count": 2
+        }
+      },
+      {
+        "team": "BKN",
+        "wins": 5,
+        "losses": 14,
+        "gamesBack": 10,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      },
+      {
+        "team": "CHA",
+        "wins": 4,
+        "losses": 14,
+        "gamesBack": 10.5,
+        "streak": {
+          "type": "L",
+          "count": 7
+        }
+      },
+      {
+        "team": "MIL",
+        "wins": 3,
+        "losses": 18,
+        "gamesBack": 13,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      }
+    ],
+    "West": [
+      {
+        "team": "SAS",
+        "wins": 16,
+        "losses": 4,
+        "gamesBack": 0,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      },
+      {
+        "team": "LAL",
+        "wins": 15,
+        "losses": 4,
+        "gamesBack": 0.5,
+        "streak": {
+          "type": "L",
+          "count": 1
+        }
+      },
+      {
+        "team": "HOU",
+        "wins": 15,
+        "losses": 5,
+        "gamesBack": 1,
+        "streak": {
+          "type": "W",
+          "count": 3
+        }
+      },
+      {
+        "team": "MEM",
+        "wins": 15,
+        "losses": 5,
+        "gamesBack": 1,
+        "streak": {
+          "type": "W",
+          "count": 3
+        }
+      },
+      {
+        "team": "MIN",
+        "wins": 14,
+        "losses": 6,
+        "gamesBack": 2,
+        "streak": {
+          "type": "L",
+          "count": 1
+        }
+      },
+      {
+        "team": "POR",
+        "wins": 13,
+        "losses": 6,
+        "gamesBack": 2.5,
+        "streak": {
+          "type": "W",
+          "count": 3
+        }
+      },
+      {
+        "team": "DEN",
+        "wins": 11,
+        "losses": 6,
+        "gamesBack": 3.5,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      },
+      {
+        "team": "DAL",
+        "wins": 12,
+        "losses": 7,
+        "gamesBack": 3.5,
+        "streak": {
+          "type": "W",
+          "count": 5
+        }
+      },
+      {
+        "team": "GSW",
+        "wins": 10,
+        "losses": 9,
+        "gamesBack": 5.5,
+        "streak": {
+          "type": "L",
+          "count": 1
+        }
+      },
+      {
+        "team": "OKC",
+        "wins": 10,
+        "losses": 10,
+        "gamesBack": 6,
+        "streak": {
+          "type": "L",
+          "count": 4
+        }
+      },
+      {
+        "team": "PHX",
+        "wins": 9,
+        "losses": 9,
+        "gamesBack": 6,
+        "streak": {
+          "type": "L",
+          "count": 2
+        }
+      },
+      {
+        "team": "NOP",
+        "wins": 6,
+        "losses": 14,
+        "gamesBack": 10,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      },
+      {
+        "team": "LAC",
+        "wins": 4,
+        "losses": 14,
+        "gamesBack": 11,
+        "streak": {
+          "type": "L",
+          "count": 6
+        }
+      },
+      {
+        "team": "UTA",
+        "wins": 3,
+        "losses": 17,
+        "gamesBack": 13,
+        "streak": {
+          "type": "L",
+          "count": 4
+        }
+      },
+      {
+        "team": "SAC",
+        "wins": 2,
+        "losses": 16,
+        "gamesBack": 13,
+        "streak": {
+          "type": "L",
+          "count": 2
+        }
+      }
+    ]
+  }
+}

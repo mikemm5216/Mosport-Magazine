@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-03T09:29:46.339Z",
+    "receiptRef": "MAG-AUTO-0022600329-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600329/box-score",
+        "observedAt": "2026-12-03T09:29:46.335Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-03T09:29:45.626Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 99,
+        "home": 105,
+        "winner": "BOS"
+      },
+      "decisiveQuarter": {
+        "period": 2,
+        "away": 21,
+        "home": 28,
+        "team": "BOS",
+        "margin": 7
+      },
+      "biggestLead": {
+        "away": 5,
+        "home": 11
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 47,
+          "home": 38,
+          "leader": "CHA",
+          "diff": 9
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 44,
+          "home": 38,
+          "leader": "CHA",
+          "diff": 6
+        },
+        {
+          "stat": "assists",
+          "away": 22,
+          "home": 26,
+          "leader": "BOS",
+          "diff": 4
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "BOS",
+      "winner": "BOS",
+      "baseline": {
+        "pick": "BOS",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: CHA 99, BOS 105.",
+        "zh": "終場比分：CHA 99，BOS 105。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 2: CHA 21, BOS 28.",
+        "zh": "第 2 節：CHA 21，BOS 28。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: CHA 5, BOS 11.",
+        "zh": "最大領先：CHA 5，BOS 11。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: CHA 47, BOS 38.",
+        "zh": "籃板：CHA 47，BOS 38。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: CHA 44, BOS 38.",
+        "zh": "禁區得分：CHA 44，BOS 38。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: CHA 22, BOS 26.",
+        "zh": "助攻：CHA 22，BOS 26。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

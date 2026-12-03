@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-04T01:00:00Z",
+  "game": {
+    "gameId": "0022600338",
+    "away": "CLE",
+    "home": "CHI",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-04T01:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022600338-20261203T094010",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/cle-vs-chi-0022600338",
+    "publisher": "NBA",
+    "observedAt": "2026-12-03T09:40:10.046Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "6366b06f3a42c3cd90b5ccae87c534ab52c923edba8af8c6759fc4f4387913c8",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

@@ -123,5 +123,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-03T09:29:48.026Z",
+    "receiptRef": "MAG-AUTO-0022600333-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600333/box-score",
+        "observedAt": "2026-12-03T09:29:48.022Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-03T09:29:45.626Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 119,
+        "home": 111,
+        "winner": "BKN"
+      },
+      "decisiveQuarter": {
+        "period": 2,
+        "away": 36,
+        "home": 25,
+        "team": "BKN",
+        "margin": 11
+      },
+      "biggestLead": {
+        "away": 12,
+        "home": 9
+      },
+      "differentials": [
+        {
+          "stat": "fastBreakPoints",
+          "away": 7,
+          "home": 20,
+          "leader": "OKC",
+          "diff": 13
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 9,
+          "home": 17,
+          "leader": "OKC",
+          "diff": 8
+        },
+        {
+          "stat": "assists",
+          "away": 32,
+          "home": 26,
+          "leader": "BKN",
+          "diff": 6
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "OKC",
+      "winner": "BKN",
+      "baseline": {
+        "pick": "OKC",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: BKN 119, OKC 111.",
+        "zh": "終場比分：BKN 119，OKC 111。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 2: BKN 36, OKC 25.",
+        "zh": "第 2 節：BKN 36，OKC 25。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: BKN 12, OKC 9.",
+        "zh": "最大領先：BKN 12，OKC 9。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "fast-break-points",
+        "en": "Fast-break points: BKN 7, OKC 20.",
+        "zh": "快攻得分：BKN 7，OKC 20。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: BKN 9, OKC 17.",
+        "zh": "利用失誤得分：BKN 9，OKC 17。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "assists",
+        "en": "Assists: BKN 32, OKC 26.",
+        "zh": "助攻：BKN 32，OKC 26。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-03T09:29:46.628Z",
+    "receiptRef": "MAG-AUTO-0022600331-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600331/box-score",
+        "observedAt": "2026-12-03T09:29:46.623Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-03T09:29:45.626Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 103,
+        "home": 114,
+        "winner": "MIL"
+      },
+      "decisiveQuarter": {
+        "period": 2,
+        "away": 17,
+        "home": 29,
+        "team": "MIL",
+        "margin": 12
+      },
+      "biggestLead": {
+        "away": 12,
+        "home": 11
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 26,
+          "home": 50,
+          "leader": "MIL",
+          "diff": 24
+        },
+        {
+          "stat": "rebounds",
+          "away": 37,
+          "home": 51,
+          "leader": "MIL",
+          "diff": 14
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 13,
+          "home": 4,
+          "leader": "NYK",
+          "diff": 9
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "NYK",
+      "winner": "MIL",
+      "baseline": {
+        "pick": "MIL",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: NYK 103, MIL 114.",
+        "zh": "終場比分：NYK 103，MIL 114。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 2: NYK 17, MIL 29.",
+        "zh": "第 2 節：NYK 17，MIL 29。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: NYK 12, MIL 11.",
+        "zh": "最大領先：NYK 12，MIL 11。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: NYK 26, MIL 50.",
+        "zh": "禁區得分：NYK 26，MIL 50。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: NYK 37, MIL 51.",
+        "zh": "籃板：NYK 37，MIL 51。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: NYK 13, MIL 4.",
+        "zh": "利用失誤得分：NYK 13，MIL 4。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

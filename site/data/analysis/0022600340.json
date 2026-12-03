@@ -1,0 +1,132 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022600340",
+  "away": "UTA",
+  "home": "POR",
+  "tipoffAt": "2026-12-04T03:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-12-03T09:40:10.375Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/uta-vs-por-0022600340",
+        "observedAt": "2026-12-03T09:40:10.373Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261203&limit=200",
+        "observedAt": "2026-12-03T09:39:49.829Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/games?date=2026-12-01",
+        "observedAt": "2026-11-28T06:05:35.033Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600326/box-score",
+        "observedAt": "2026-12-02T05:51:52.709Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600325/box-score",
+        "observedAt": "2026-12-02T07:02:47.230Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 5,
+        "losses": 17,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 14,
+        "losses": 7,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Moda Center",
+        "city": "Portland"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "POR",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 5,
+          "losses": 17
+        },
+        "home": {
+          "wins": 14,
+          "losses": 7
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "POR"
+      },
+      "lockedAt": "2026-12-03T09:40:10.375Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/uta-vs-por-0022600340",
+        "observedAt": "2026-12-03T09:40:10.373Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "UTA season record: 5 wins, 17 losses.",
+        "zh": "UTA 本季戰績為 5 勝 17 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "UTA plays 2 calendar days after its previous game.",
+        "zh": "UTA 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "POR season record: 14 wins, 7 losses.",
+        "zh": "POR 本季戰績為 14 勝 7 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "POR plays 2 calendar days after its previous game.",
+        "zh": "POR 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Moda Center, Portland.",
+        "zh": "場館：Portland，Moda Center。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}

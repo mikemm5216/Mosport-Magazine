@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-03T09:29:45.635Z",
+    "receiptRef": "MAG-AUTO-0022600327-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600327/box-score",
+        "observedAt": "2026-12-03T09:29:45.241Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200",
+        "observedAt": "2026-12-03T09:29:45.626Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 89,
+        "home": 97,
+        "winner": "DET"
+      },
+      "decisiveQuarter": {
+        "period": 3,
+        "away": 21,
+        "home": 29,
+        "team": "DET",
+        "margin": 8
+      },
+      "biggestLead": {
+        "away": 10,
+        "home": 12
+      },
+      "differentials": [
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 4,
+          "home": 24,
+          "leader": "DET",
+          "diff": 20
+        },
+        {
+          "stat": "rebounds",
+          "away": 52,
+          "home": 33,
+          "leader": "MEM",
+          "diff": 19
+        },
+        {
+          "stat": "turnovers",
+          "away": 25,
+          "home": 13,
+          "leader": "MEM",
+          "diff": 12
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "MEM",
+      "winner": "DET",
+      "baseline": {
+        "pick": "DET",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: MEM 89, DET 97.",
+        "zh": "終場比分：MEM 89，DET 97。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 3: MEM 21, DET 29.",
+        "zh": "第 3 節：MEM 21，DET 29。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: MEM 10, DET 12.",
+        "zh": "最大領先：MEM 10，DET 12。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: MEM 4, DET 24.",
+        "zh": "利用失誤得分：MEM 4，DET 24。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: MEM 52, DET 33.",
+        "zh": "籃板：MEM 52，DET 33。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "turnovers",
+        "en": "Turnovers: MEM 25, DET 13.",
+        "zh": "失誤：MEM 25，DET 13。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

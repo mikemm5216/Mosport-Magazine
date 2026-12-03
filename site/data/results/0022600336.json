@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600336",
+  "espnGameId": "401910085",
+  "away": "IND",
+  "home": "ATL",
+  "awayScore": 127,
+  "homeScore": 119,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/ind-vs-atl-0022600336",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-03T09:29:48.491Z",
+      "url": "https://www.nba.com/game/0022600336/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-03T09:29:45.626Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600336-R1"
+}
