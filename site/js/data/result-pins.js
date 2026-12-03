@@ -137,7 +137,29 @@
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-01: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
     '0022600326': Object.freeze({ digest: '830b7a1405f3b6ee21141218a05eb4e505a67cb35a24bd4c8f71ad686a0b64c1', receiptRef: 'MAG-AUTO-0022600326-R1' }),
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-01: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
-    '0022600325': Object.freeze({ digest: '4416a861881ba20d628f0831a24408f011ccb26a7521285c74e2835b319632d2', receiptRef: 'MAG-AUTO-0022600325-R1' })
+    '0022600325': Object.freeze({ digest: '4416a861881ba20d628f0831a24408f011ccb26a7521285c74e2835b319632d2', receiptRef: 'MAG-AUTO-0022600325-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600327': Object.freeze({ digest: 'b53993f47fc11e970c1968df96097d359eaa322d38656db7cf3e87f37551ed15', receiptRef: 'MAG-AUTO-0022600327-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600328': Object.freeze({ digest: '1f9d869f1fae2e5798f78ac65439d145df96bf7df88b54b658519c31f5369989', receiptRef: 'MAG-AUTO-0022600328-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600329': Object.freeze({ digest: 'ec4a7affd8233235b1c25e8b60ca47a734a7c30ffbc497251998508be5b2a223', receiptRef: 'MAG-AUTO-0022600329-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600331': Object.freeze({ digest: '6f4d0eed6410974b5b1381cebe6575a83e8363d084abe5ca10a12c2cfd76c5db', receiptRef: 'MAG-AUTO-0022600331-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600330': Object.freeze({ digest: '256f1aeaddd54902c355efec39cbd9e4794e36d9dd395217b03ef23db650c4ce', receiptRef: 'MAG-AUTO-0022600330-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600332': Object.freeze({ digest: 'b2c674001443e61c2f90ad92a6a01b06adef4b5f180111fe19d2f93a33dfd461', receiptRef: 'MAG-AUTO-0022600332-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600333': Object.freeze({ digest: 'b6daeff8192eef50d6032bc08061d94cf58b025352dc5f9a4c0fd2eac496f65b', receiptRef: 'MAG-AUTO-0022600333-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600336': Object.freeze({ digest: '82fc12e93858a5a2aa01b2f710baf94dd50331ec7eba9ed7ac4f6c49f7858c34', receiptRef: 'MAG-AUTO-0022600336-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600339': Object.freeze({ digest: '2d698ed8aab3392f9d29fbf51c62242c570fe4213d1d4416a1e658e2aaabb851', receiptRef: 'MAG-AUTO-0022600339-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600334': Object.freeze({ digest: 'ebcfd7636ce04f49725c78a1db87eb3f8b058a7b436942a534b2f87fc5d1deed', receiptRef: 'MAG-AUTO-0022600334-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-02: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022600335': Object.freeze({ digest: 'a67e03d04cd89feef671c3b129dd58b3c85985b5c0d99e5ae9aee85332855f7a', receiptRef: 'MAG-AUTO-0022600335-R1' })
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = pins;
   else {

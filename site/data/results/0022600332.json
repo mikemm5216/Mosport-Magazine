@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600332",
+  "espnGameId": "401910081",
+  "away": "LAL",
+  "home": "NOP",
+  "awayScore": 129,
+  "homeScore": 123,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/lal-vs-nop-0022600332",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-03T09:29:47.721Z",
+      "url": "https://www.nba.com/game/0022600332/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-03T09:29:45.626Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600332-R1"
+}

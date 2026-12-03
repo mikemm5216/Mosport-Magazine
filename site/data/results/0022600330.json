@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600330",
+  "espnGameId": "401910079",
+  "away": "ORL",
+  "home": "DAL",
+  "awayScore": 104,
+  "homeScore": 96,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/orl-vs-dal-0022600330",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-03T09:29:47.147Z",
+      "url": "https://www.nba.com/game/0022600330/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-03T09:29:45.626Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600330-R1"
+}
