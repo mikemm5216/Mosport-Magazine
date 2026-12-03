@@ -354,7 +354,7 @@ async function writeReport(report, opts) {
   const latest = days[days.length - 1];
   const next = { schema: INDEX_SCHEMA, latest, days };
   fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(next, null, 2) + '\n');
-  // Same bot PR: the zh-TW social columns (site/data/social/<day>.json + cards) from these exact bytes.
+  // Same bot PR: the English social columns (site/data/social/<day>.json + cards) from these exact bytes.
   const social = opts.skipCard || opts.skipSocial ? [] : await writeSocialFor(report, body);
   return { report, wrote: true, reason: 'WRITTEN', files: [reportRel(day), next.latest && cardMeta ? cardRel(day) : null, 'data/daily/index.json', ...social].filter(Boolean) };
 }
@@ -581,7 +581,7 @@ function prBody(summary) {
     return [
       '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。',
       '',
-      'Automated zh-TW social column 「今日賽程」 for ET slate day **' + summary.scheduleSocial.slateDay + '**. No daily report was written in this run; the column comes from the verified official schedule or from the already published daily JSON.',
+      'Automated social column "Today\'s Games" (今日賽程) for ET slate day **' + summary.scheduleSocial.slateDay + '**. No daily report was written in this run; the column comes from the verified official schedule or from the already published daily JSON.',
       '',
       '- Social columns (site/data/social/' + summary.scheduleSocial.day + '.json) sha256 `' + summary.scheduleSocial.sha256 + '`',
       '',

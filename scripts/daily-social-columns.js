@@ -1,5 +1,10 @@
-/* Daily social columns 「今日賽程」 and 「昨日賽果」 (Founder 2026-12-02, Magazine #35 comment 7333067200;
- * "X還是手動但是內容要跟其他兩個一樣"). Contract: docs/contracts/DAILY_SOCIAL_V1.md.
+/* Daily social columns "Today's Games" (今日賽程) and "Last Night's Results" (昨日賽果) (Founder 2026-12-02,
+ * Magazine #35 comment 7333067200; "X還是手動但是內容要跟其他兩個一樣"). Contract: docs/contracts/DAILY_SOCIAL_V1.md.
+ *
+ * Language: English (Founder L2, NBA #170 comment 7250825504 「語言: 英文」; Founder 2026-12-03 11:08). Every
+ * document this generator writes carries `lang: "en"`: English titles, markers, team names, text and cards;
+ * tipoffs are still stated in Taipei time. A file without `lang` is a zh-TW file written before that change;
+ * it is history, is never regenerated, and is still verified against the zh-TW wording kept below (LANGS).
  *
  * One verified `mosport-media/daily-report@1` JSON → one public file
  *   site/data/social/<leagueDay>.json   (schema mosport-media/daily-social@1)
@@ -9,8 +14,8 @@
  * byte for byte. No per-platform truncation, fallback wording or extra hashtags. If the text would
  * pass X's 280 weighted limit the build fails with X_TOO_LONG instead of switching wording.
  *
- * Facts only: team names, final scores, tipoffs, counts, the link. Reuses daily-social-d.js (Design D
- * zh-TW wording, FORBIDDEN_TERMS, cards) and x-text.js (weightedLength). No analysis, no picks, no
+ * Facts only: team names, final scores, tipoffs, counts, the link. Never the daily report's `copy.*`.
+ * Reuses daily-social-d.js (Design D cards, team names, FORBIDDEN_TERMS) and x-text.js (weightedLength). No analysis, no picks, no
  * focus games (those come only from MOSPORT-A, NBA #200/#201; not wired here). Missing data removes
  * the whole column: no finals → no 「昨日賽果」, no slate → no 「今日賽程」, neither → no file.
  * 「今日賽程」 does not depend on last night's results: with no daily report for the ET day, the file is built
@@ -35,8 +40,21 @@ const LINK = 'www.mosport.app';
 const HASHTAGS = '#NBA #MOSPORT';
 const X_LIMIT = D.X_LIMIT, THREADS_LIMIT = D.THREADS_LIMIT, IG_LIMIT = D.IG_LIMIT;
 const COLUMNS = ['schedule', 'results'];
-const TITLES = { schedule: '今日賽程', results: '昨日賽果' };
-const TZ_LABEL = { schedule: '台北', results: '美東' };
+/* Wording per document language. `en` is what the generator writes; `zh-TW` only verifies files written
+ * before 2026-12-03 (they have no `lang` field). */
+const LANG = 'en', LEGACY_LANG = 'zh-TW';
+const LANGS = {
+  en: { titles: { schedule: "Today's Games", results: "Last Night's Results" }, tz: { schedule: 'Taipei', results: 'ET' } },
+  'zh-TW': { titles: { schedule: '今日賽程', results: '昨日賽果' }, tz: { schedule: '台北', results: '美東' } }
+};
+const TITLES = LANGS[LANG].titles;
+function wording(lang) {
+  const w = LANGS[lang === undefined ? LANG : lang];
+  if (!w) throw new Blocked('BAD_LANG', String(lang));
+  return w;
+}
+/** The language of a stored document: `lang` when present, zh-TW for the files written before it existed. */
+function docLang(doc) { return doc && doc.lang !== undefined ? doc.lang : LEGACY_LANG; }
 /** Target posting times (Asia/Taipei). Documentation only: the workflow slot decides when anything runs
  * (「今日賽程」 has a primary cron at 06:15 Taipei and a backup at 06:40, before the 07:00 target; a monitor checks at 07:00). */
 const TARGET_TAIPEI = { schedule: '07:00', results: '17:30' };
@@ -46,7 +64,9 @@ const RESULT_LINES = 3;
 const DENSE_FROM = 8;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
-const MARKER_RE = /MOSPORT (今日賽程|昨日賽果) · (台北|美東) (\d{4}-\d{2}-\d{2})/;
+/* Either language's marker. A typographic apostrophe (’) is accepted when parsing, because a platform may
+ * return one for the straight apostrophe that was posted; parseMarker() gives back the canonical marker. */
+const MARKER_RE = /MOSPORT (今日賽程|昨日賽果|Today['’]s Games|Last Night['’]s Results) · (台北|美東|Taipei|ET) (\d{4}-\d{2}-\d{2})/;
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex');
 const { Blocked } = D;
 
@@ -54,17 +74,26 @@ function socialRel(day) { return 'data/social/' + day + '.json'; }
 function imageRel(day, column) { return 'data/social/' + day + '-' + column + '.jpg'; }
 function publicUrl(rel) { return SITE + '/' + rel; }
 
-/** 「MOSPORT 今日賽程 · 台北 2026-12-03」 / 「MOSPORT 昨日賽果 · 美東 2026-12-01」. */
-function columnMarker(column, day) {
-  if (!TITLES[column] || !DAY_RE.test(day || '')) throw new Blocked('BAD_MARKER', column + ' ' + day);
-  return 'MOSPORT ' + TITLES[column] + ' · ' + TZ_LABEL[column] + ' ' + day;
+/** "MOSPORT Today's Games · Taipei 2026-12-04" / "MOSPORT Last Night's Results · ET 2026-12-02"
+ * (zh-TW history: 「MOSPORT 今日賽程 · 台北 2026-12-03」 / 「MOSPORT 昨日賽果 · 美東 2026-12-01」). */
+function columnMarker(column, day, lang) {
+  const w = wording(lang);
+  if (!w.titles[column] || !DAY_RE.test(day || '')) throw new Blocked('BAD_MARKER', column + ' ' + day);
+  return 'MOSPORT ' + w.titles[column] + ' · ' + w.tz[column] + ' ' + day;
 }
-/** Parse a post's first column marker → { column, day, marker } or null. */
+/** Parse a post's first column marker → { column, day, marker, lang } or null. `marker` is the canonical
+ * marker of that language; a title in one language with the other language's zone label is not a marker. */
 function parseMarker(text) {
   const m = MARKER_RE.exec(text || '');
   if (!m) return null;
-  const column = m[1] === TITLES.schedule ? 'schedule' : 'results';
-  return { column, day: m[3], marker: m[0] };
+  const title = m[1].replace(/’/g, "'");
+  for (const lang of Object.keys(LANGS)) {
+    for (const column of COLUMNS) {
+      if (LANGS[lang].titles[column] === title && LANGS[lang].tz[column] === m[2])
+        return { column, day: m[3], marker: columnMarker(column, m[3], lang), lang };
+    }
+  }
+  return null;
 }
 
 /** X counts a bare www.* domain as a 23-weight link once it auto-links; budget for that as well. */
@@ -73,11 +102,21 @@ function xAutolinkLength(text) {
 }
 
 /* ---------- shared text ---------- */
-function resultsText(facts) {
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+function resultsText(facts, lang) {
+  wording(lang);
   const shown = facts.finals.slice(0, RESULT_LINES);
   const rest = facts.finals.length - shown.length;
+  if (lang === undefined || lang === 'en') return [
+    columnMarker('results', facts.leagueDay, 'en'),
+    'ET ' + D.mdEn(facts.leagueDay) + ': ' + plural(facts.finals.length, 'final', 'finals') + ' (' + D.SOURCE_EN + ')',
+    ...shown.map(g => D.scoreLineIn(g, 'en')),
+    ...(rest > 0 ? [plural(rest, 'more final', 'more finals') + ' on the card'] : []),
+    LINK,
+    HASHTAGS
+  ].join('\n');
   return [
-    columnMarker('results', facts.leagueDay),
+    columnMarker('results', facts.leagueDay, lang),
     '美東 ' + D.md(facts.leagueDay) + ' 共 ' + facts.finals.length + ' 場終場（' + D.SOURCE_ZH + '）',
     ...shown.map(D.scoreLine),
     ...(rest > 0 ? ['其餘 ' + rest + ' 場比分見圖'] : []),
@@ -85,11 +124,21 @@ function resultsText(facts) {
     HASHTAGS
   ].join('\n');
 }
-/* Posted around 07:00 Taipei, i.e. the Taiwan morning of the ET evening games: no 「今晚」, dates are explicit. */
-function scheduleText(facts) {
+/* Posted around 07:00 Taipei, i.e. the Taiwan morning of the ET evening games: no "tonight" / 「今晚」, dates
+ * are explicit and the first tipoff is stated in Taipei time. */
+function scheduleText(facts, lang) {
+  wording(lang);
   const first = D.firstTip(facts);
+  if (lang === undefined || lang === 'en') return [
+    columnMarker('schedule', first.day, 'en'),
+    'ET ' + D.mdEn(facts.slateDay) + ': ' + plural(facts.slate.length, 'game', 'games') + ' (' + D.SLATE_SOURCE_EN + ')',
+    'First tipoff ' + D.mdEn(first.day) + ' ' + first.time + ' Taipei time',
+    'Full schedule on the card (Taipei time, away left, home right)',
+    LINK,
+    HASHTAGS
+  ].join('\n');
   return [
-    columnMarker('schedule', first.day),
+    columnMarker('schedule', first.day, lang),
     '美東 ' + D.md(facts.slateDay) + ' 共 ' + facts.slate.length + ' 場（' + D.SLATE_SOURCE_ZH + '）',
     '台灣時間 ' + D.md(first.day) + ' ' + first.time + ' 首場開打',
     '完整賽程見圖（台灣時間，左客右主）',
@@ -126,14 +175,15 @@ function columnFacts(report) {
  * Pure text plan for the columns that have data, keyed by column. Each entry: column, title, marker,
  * taipeiDate, publishTargetTaipei, text, counts, games and card (for the renderer).
  */
-function planColumns(report) {
+function planColumns(report, lang = LANG) {
+  const titles = wording(lang).titles;
   const facts = columnFacts(report);
   const out = {};
   if (facts.slate.length) {
     const first = D.firstTip(facts);
-    const text = scheduleText(facts);
+    const text = scheduleText(facts, lang);
     out.schedule = {
-      column: 'schedule', title: TITLES.schedule, marker: columnMarker('schedule', first.day),
+      column: 'schedule', title: titles.schedule, marker: columnMarker('schedule', first.day, lang),
       leagueDay: facts.leagueDay, slateDay: facts.slateDay, taipeiDate: first.day,
       firstTipoff: facts.slate.reduce((a, b) => (Date.parse(b.tipoff) < Date.parse(a.tipoff) ? b : a)).tipoff,
       publishTargetTaipei: first.day + 'T' + TARGET_TAIPEI.schedule + ':00+08:00',
@@ -144,16 +194,16 @@ function planColumns(report) {
   if (facts.finals.length) {
     // Posted after the daily report, i.e. on the Taipei calendar day after the ET league day.
     const taipeiDate = Report.addEtDays(facts.leagueDay, 1);
-    const text = resultsText(facts);
+    const text = resultsText(facts, lang);
     out.results = {
-      column: 'results', title: TITLES.results, marker: columnMarker('results', facts.leagueDay),
+      column: 'results', title: titles.results, marker: columnMarker('results', facts.leagueDay, lang),
       leagueDay: facts.leagueDay, taipeiDate,
       publishTargetTaipei: taipeiDate + 'T' + TARGET_TAIPEI.results + ':00+08:00',
       text, counts: measure('results', text), games: facts.finals.map(g => g.nbaGameId),
       card: { kind: 'results', items: facts.finals }
     };
   }
-  return { facts, columns: out };
+  return { facts, columns: out, lang };
 }
 
 /** The canonical per-column fingerprint the publisher hashes (text + the facts it states). */
@@ -190,6 +240,7 @@ function buildDocument(report, dailyBytes, images, generatedAt) {
     : { kind: KIND_DAILY, path: Report.reportRel(day), sha256: sha256(dailyBytes) };
   const doc = {
     schema: SCHEMA,
+    lang: LANG,
     day,
     dateBasis: 'day = ET league day before the slate (the daily report\'s leagueDay when one exists); each column states its own taipeiDate',
     generatedAt,
@@ -232,6 +283,9 @@ function validateDocument(doc, opts = {}) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return ['NOT_OBJECT'];
   if (doc.schema !== SCHEMA) e.push('SCHEMA');
   if (!DAY_RE.test(doc.day || '')) e.push('DAY');
+  // `lang` is "en", or absent on the zh-TW files written before 2026-12-03. Nothing else, and never an explicit zh-TW.
+  if ('lang' in doc && doc.lang !== LANG) return e.concat('LANG');
+  const lang = docLang(doc), titles = LANGS[lang].titles;
   if (!isIso(doc.generatedAt)) e.push('GENERATED_AT');
   const src = doc.source || {};
   const scheduleOnly = src.kind === KIND_SCHEDULE;
@@ -250,10 +304,10 @@ function validateDocument(doc, opts = {}) {
     if (scheduleOnly && k !== 'schedule') { e.push(p + 'NEEDS_DAILY_REPORT'); continue; }
     if (!HEX64.test(c.facts_sha256 || '')) e.push(p + 'FACTS_SHA');
     if (scheduleOnly && c.facts_sha256 !== src.sha256) e.push(p + 'FACTS_SOURCE_MISMATCH');
-    if (c.title !== TITLES[k]) e.push(p + 'TITLE');
+    if (c.title !== titles[k]) e.push(p + 'TITLE');
     if (!DAY_RE.test(c.taipeiDate || '')) e.push(p + 'TAIPEI_DATE');
     const markerDay = k === 'results' ? doc.day : c.taipeiDate;
-    if (!DAY_RE.test(markerDay || '') || c.marker !== columnMarker(k, markerDay)) e.push(p + 'MARKER');
+    if (!DAY_RE.test(markerDay || '') || c.marker !== columnMarker(k, markerDay, lang)) e.push(p + 'MARKER');
     if (c.leagueDay !== doc.day) e.push(p + 'LEAGUE_DAY');
     if (typeof c.publishTargetTaipei !== 'string' || !c.publishTargetTaipei.startsWith(c.taipeiDate + 'T') || !isIso(c.publishTargetTaipei)) e.push(p + 'TARGET');
     if (typeof c.text !== 'string' || !c.text) { e.push(p + 'TEXT'); continue; }
@@ -305,7 +359,7 @@ function checkAgainstSchedule(doc, slate) {
 
 function comparePlan(doc, report, e) {
   let plan;
-  try { plan = planColumns(report).columns; } catch (err) { return ['SOURCE_UNUSABLE:' + (err.code || err.message)]; }
+  try { plan = planColumns(report, docLang(doc)).columns; } catch (err) { return ['SOURCE_UNUSABLE:' + (err.code || err.message)]; }
   for (const k of COLUMNS) {
     const have = doc.columns[k], want = plan[k];
     if (!have && !want) continue;
@@ -357,7 +411,7 @@ async function renderImages(plan, opts = {}) {
       if (!c) continue;
       // More than 8 rows: the compact two-column layout (single-image column cards only).
       const dense = c.card.items.length > DENSE_FROM;
-      const html = D.cardHtml(plan.facts, { ...c.card, marker: c.marker, title: c.title, page: 1, pages: 1, dense, logoMode: 'production', siteRoot });
+      const html = D.cardHtml(plan.facts, { ...c.card, marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense, logoMode: 'production', siteRoot });
       const r = await R.renderPage(browser, html, path.join(tmpDir, column + '.html'), true);
       const [w, h] = jpegSize(r.jpg);
       if (w !== D.W || h !== D.H) throw new Blocked('JPEG_SIZE', column + ' ' + w + 'x' + h);
@@ -441,7 +495,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  SCHEMA, COLUMNS, TITLES, TARGET_TAIPEI, LINK, HASHTAGS, RESULT_LINES, DENSE_FROM, MARKER_RE,
+  SCHEMA, COLUMNS, TITLES, LANG, LEGACY_LANG, LANGS, docLang, TARGET_TAIPEI, LINK, HASHTAGS, RESULT_LINES, DENSE_FROM, MARKER_RE,
   KIND_DAILY, KIND_SCHEDULE,
   socialRel, imageRel, publicUrl, columnMarker, parseMarker, xAutolinkLength,
   resultsText, scheduleText, measure, planColumns, columnFacts4Hash, factsSha, scheduleOnlyReport, buildDocument,

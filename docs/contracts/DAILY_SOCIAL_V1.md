@@ -7,6 +7,32 @@ columns, 「今日賽程」 and 「昨日賽果」, in Design D, with platform r
 「X還是手動但是內容要跟其他兩個一樣啊」. Generator: `scripts/daily-social-columns.js`. Validator:
 `validateDocument()` / `checkAgainstSource()` in the same file. Tests: `tests/unit/daily-social-columns.test.js`.
 
+## Language
+
+**English**, from 2026-12-03. Basis: Founder L2 on NBA #170
+([comment 7250825504](https://github.com/mikemm5216/Mosport-NBA/issues/170#issuecomment-7250825504), 「語言: 英文」) and the
+Founder's 2026-12-03 11:08 remark that the media posts were going out in Chinese.
+
+| | `schedule` | `results` |
+|---|---|---|
+| Internal name (this document, code comments) | 「今日賽程」 | 「昨日賽果」 |
+| Title posted | `Today's Games` | `Last Night's Results` |
+
+- Every file the generator writes carries top-level `"lang": "en"`: English title, marker, team names
+  (`name.en` in `site/js/teams.nba.js`: "Lakers", "76ers"), text and card. Times are still **Taipei time**
+  and labelled so ("Taipei time", marker zone `Taipei`); ET appears as the league day and, on the card, in brackets.
+- The daily report's `copy.*` is not used, in any language.
+- **History.** A file without `lang` is a zh-TW file written before this change (`2026-12-01.json`, posted on
+  12/2 and 12/3). It is not regenerated or edited. `validateDocument()` checks it against the zh-TW wording,
+  which the generator keeps only for that purpose; `lang` must be `"en"` or absent, and English text without
+  `lang` (or zh-TW text with it) does not validate. The generator has no way to write a zh-TW file.
+- A zh-TW marker and an English marker for the same column and day are different markers, so the publisher
+  does not treat a zh-TW post as the English one or the other way round. Each file is only ever posted in its own language.
+- Hashtags are unchanged (`#NBA #MOSPORT`). The Threads single-tag behaviour described under Readback is
+  still open with the Founder.
+- Scope: the two columns only. The Design D carousel preview (`render-daily-social-d.js`) keeps its zh-TW
+  wording; an analysis column is a separate task (NBA #201).
+
 ## Public location
 
 | What | Repository path | Public URL |
@@ -43,6 +69,7 @@ slot decides when anything runs (「今日賽程」 has a primary cron `15 22 * 
 ```json
 {
   "schema": "mosport-media/daily-social@1",
+  "lang": "en",
   "day": "2026-12-01",
   "dateBasis": "day = ET league day of the source daily report (leagueDay); each column states its own taipeiDate",
   "generatedAt": "2026-12-02T08:31:00.000Z",
@@ -57,8 +84,8 @@ Every column object:
 | Field | Meaning |
 |---|---|
 | `column` | `schedule` or `results` (must equal its key) |
-| `title` | `今日賽程` / `昨日賽果` |
-| `marker` | `MOSPORT 今日賽程 · 台北 <taipeiDate>` / `MOSPORT 昨日賽果 · 美東 <leagueDay>`; the first line of `text`; dedupe key |
+| `title` | `Today's Games` / `Last Night's Results` (zh-TW history files: `今日賽程` / `昨日賽果`) |
+| `marker` | `MOSPORT Today's Games · Taipei <taipeiDate>` / `MOSPORT Last Night's Results · ET <leagueDay>`; the first line of `text`; dedupe key. zh-TW history files: `MOSPORT 今日賽程 · 台北 <taipeiDate>` / `MOSPORT 昨日賽果 · 美東 <leagueDay>`. When a post is read back, a typographic apostrophe (’) in the title is read as the straight one |
 | `leagueDay` | equals `day` |
 | `slateDay`, `firstTipoff` | `schedule` only: ET slate day and earliest tipoff (ISO) |
 | `taipeiDate`, `publishTargetTaipei` | see Date mapping |
@@ -82,11 +109,19 @@ A column is **absent** when the source has no data for it (no finals → no `res
 - One `text` per column. Threads, the Instagram caption and the manual X draft use it **byte for byte**.
   No per-platform truncation, extra wording or platform-only hashtags (`#NBA #MOSPORT` is part of the
   shared text).
-- 「今日賽程」: marker, 「美東 M/D 共 N 場（NBA 官方賽程）」, 「台灣時間 M/D HH:MM 首場開打」 (first tipoff in Taipei),
-  a pointer to the card, link, hashtags. No 「今晚」: the post goes out on the Taiwan morning of the ET evening games.
-- 「昨日賽果」: marker, the final count with the source wording (官方 NBA 賽果，ESPN 交叉核對), the first three
-  finals in source order as Design D score lines (「溜馬 124–107 騎士」, away first), 「其餘 N 場比分見圖」 when
-  there are more, link, hashtags. The card shows every final.
+- 「今日賽程」 (`Today's Games`): marker, `ET Dec 2: 11 games (Official NBA schedule)`,
+  `First tipoff Dec 3 08:00 Taipei time` (first tipoff, Taipei date and time),
+  `Full schedule on the card (Taipei time, away left, home right)`, link, hashtags. No "tonight": the post
+  goes out on the Taiwan morning of the ET evening games.
+- 「昨日賽果」 (`Last Night's Results`): marker, `ET Dec 1: 8 finals (Official NBA results, cross-checked with ESPN)`,
+  the first three finals in source order as score lines (`Pacers 124–107 Cavaliers`, away first),
+  `5 more finals on the card` when there are more, link, hashtags. The card shows every final.
+- Counts read `1 game` / `1 final` / `1 more final` in the singular. Dates in the text are month name and day (`Dec 2`).
+- The longest possible text (15 finals, the six longest team names in the score lines, three-digit scores)
+  is tested to stay within X's 280, also once the link auto-links.
+- zh-TW history files used: marker, 「美東 M/D 共 N 場（NBA 官方賽程）」, 「台灣時間 M/D HH:MM 首場開打」, a pointer to
+  the card; and for results the count with 官方 NBA 賽果，ESPN 交叉核對, score lines such as 「溜馬 124–107 騎士」
+  and 「其餘 N 場比分見圖」.
 - Facts only (teams, final scores, tipoffs, counts, link). `FORBIDDEN_TERMS` from `daily-social-d.js`
   applies. No picks, probabilities, analysis, highlights the source does not carry, or focus games.
 - If a text would pass any limit the build fails (`X_TOO_LONG`, `THREADS_TOO_LONG`, `IG_TOO_LONG`); the
@@ -96,7 +131,10 @@ A column is **absent** when the source has no data for it (no finals → no `res
 
 Design D (`daily-social-d.js` `cardHtml`) rendered offline by `render-daily-social-d.js renderPage`
 (local files only, font/overflow/clipping checks) with the public editorial team-identification registry.
-1080×1350 JPEG (Instagram does not accept PNG). One card per column, titled with the column name (今日賽程 / 昨日賽果); more than 8 rows switch to the compact
+1080×1350 JPEG (Instagram does not accept PNG). One card per column, in English: titled with the column
+title (`Today's Games` / `Last Night's Results`), English team names beside the team code, tipoffs in Taipei time
+(ET in brackets on the one-column layout), `Source: …` footer, and the characters' English handles as the
+research board already names them (`@BallSecurity`, `@RecordNerd`). More than 8 rows switch to the compact
 two-column layout. Threads and Instagram attach the column card; X attaches it manually.
 
 ## Producers and consumers

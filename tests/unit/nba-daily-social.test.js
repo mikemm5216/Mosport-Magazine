@@ -582,8 +582,8 @@ test('a changed version never corrects by itself: only the explicit correction f
   assert.equal(corrected.landingUrl, landingUrl);
   assert.equal(corrected.permalink, 'https://www.threads.com/@mosport.app/post/p2');
   assert.equal(corrected.publishedAt, publishedAt);
-  assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT 昨日賽果 · 美東 2026-11-29\n/);
-  assert.match(fx.posts[0].text, /熱火 113–108 騎士/);
+  assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT Last Night's Results · ET 2026-11-29\n/);
+  assert.match(fx.posts[0].text, /Heat 113–108 Cavaliers/);
   assert.equal(fx.state(await fx.run({ correction: true })).state, 'ALREADY_POSTED');
   assert.equal(fx.state(await fx.run()).state, 'ALREADY_POSTED');
   fs.rmSync(fx.file);
@@ -611,7 +611,7 @@ test('each column is corrected on its own: a changed slate touches 今日賽程 
   await assert.rejects(fx.run(), err => fx.state(err.result).state === 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
   assert.equal(fx.posts.length, 1);
   assert.equal(fx.state(await fx.run({ correction: true })).state, 'CORRECTION_PUBLISHED');
-  assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT 今日賽程 · 台北 2026-11-30\n/);
+  assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT Today's Games · Taipei 2026-11-30\n/);
   assert.equal(res.state(await res.run()).state, 'ALREADY_POSTED');
   assert.equal(res.posts.length, 1);
 });
@@ -764,7 +764,7 @@ test('correction: one shared text and sha256 for Threads, Instagram and the manu
   assert.equal(fake.sent.threads.length, 1);
   assert.equal(fake.sent.instagram.length, 1);
   const sentText = fake.sent.threads[0].text;
-  assert.match(sentText, /^Correction \[.{16}\] · MOSPORT 昨日賽果 · 美東 2026-11-29\n/);
+  assert.match(sentText, /^Correction \[.{16}\] · MOSPORT Last Night's Results · ET 2026-11-29\n/);
   assert.equal(fake.sent.instagram[0].caption, sentText);
   assert.equal(c.x.text, sentText);
   assert.equal(c.x.state, 'MANUAL_DRAFT');
@@ -794,7 +794,7 @@ test('correction with different platform states: same text on both, no duplicate
   assert.equal(fake.sent.threads[0].text, fake.sent.instagram.at(-1).caption);
   assert.equal(c.x.text, fake.sent.threads[0].text);
   assert.match(c.x.text, /^Correction \[.{16}\] · /);
-  assert.match(c.x.text, /熱火 113–108 騎士/);
+  assert.match(c.x.text, /Heat 113–108 Cavaliers/);
   assert.equal(c.version.identicalOnPlatforms, true);
   // Rerun of the same version: nothing is posted again and the X draft is still that same correction text.
   const n = fake.sent.threads.length + fake.sent.instagram.length;
@@ -1306,12 +1306,12 @@ test('readback: truncation, a changed link, an added emoji, a removed line break
     ['truncated with ellipsis', 'schedule', text => text.slice(0, 40) + '…', 'CHANGED'],
     ['link rewritten', 'schedule', text => text.replace('www.mosport.app', 'https://www.mosport.app'), 'EXTRA'],
     ['link removed', 'schedule', text => text.replace('\nwww.mosport.app', ''), 'MISSING'],
-    ['emoji added', 'schedule', text => text.replace('MOSPORT 今日賽程', 'MOSPORT 🏀今日賽程'), 'EXTRA'],
+    ['emoji added', 'schedule', text => text.replace("MOSPORT Today's Games", "MOSPORT 🏀Today's Games"), 'EXTRA'],
     ['line break removed', 'schedule', text => text.replace('\n', ' '), 'CHANGED'],
     ['blank line added', 'schedule', text => text.replace('\n', '\n\n'), 'EXTRA'],
-    ['game count changed', 'schedule', text => text.replace('共 1 場', '共 2 場'), 'CHANGED'],
+    ['game count changed', 'schedule', text => text.replace(': 1 game ', ': 2 game '), 'CHANGED'],
     ['score changed', 'results', text => text.replace('112', '110'), 'CHANGED'],
-    ['team changed', 'results', text => text.replace('熱火', '騎士'), 'CHANGED']
+    ['team changed', 'results', text => text.replace('Heat', 'Cavaliers'), 'CHANGED']
   ];
   for (const [name, column, mutate, kind] of cases) {
     const expected = column === 'schedule' ? T_SCHEDULE : resultsText;

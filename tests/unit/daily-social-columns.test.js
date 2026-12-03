@@ -41,17 +41,20 @@ test('fixture is the published 2026-12-01 daily JSON (8 finals, 11 next games)',
   assert.equal(r.slate.length, 11);
 });
 
-test('今日賽程: marker, slate count and Taipei first tipoff, card note, link; exact 12/3 wording', () => {
-  const c = doc().columns.schedule;
+test("Today's Games: marker, slate count and Taipei first tipoff, card note, link; exact English wording", () => {
+  const d = doc();
+  assert.equal(d.lang, 'en');
+  const c = d.columns.schedule;
+  assert.equal(c.title, "Today's Games");
   assert.equal(c.text, [
-    'MOSPORT 今日賽程 · 台北 2026-12-03',
-    '美東 12/2 共 11 場（NBA 官方賽程）',
-    '台灣時間 12/3 08:00 首場開打',
-    '完整賽程見圖（台灣時間，左客右主）',
+    "MOSPORT Today's Games · Taipei 2026-12-03",
+    'ET Dec 2: 11 games (Official NBA schedule)',
+    'First tipoff Dec 3 08:00 Taipei time',
+    'Full schedule on the card (Taipei time, away left, home right)',
     'www.mosport.app',
     '#NBA #MOSPORT'
   ].join('\n'));
-  assert.equal(c.marker, 'MOSPORT 今日賽程 · 台北 2026-12-03');
+  assert.equal(c.marker, "MOSPORT Today's Games · Taipei 2026-12-03");
   assert.equal(c.taipeiDate, '2026-12-03');
   assert.equal(c.slateDay, '2026-12-02');
   assert.equal(c.leagueDay, '2026-12-01');
@@ -60,15 +63,16 @@ test('今日賽程: marker, slate count and Taipei first tipoff, card note, link
   assert.deepEqual(c.games, load().slate.map(g => g.nbaGameId));
 });
 
-test('昨日賽果: marker, count, the first three finals exactly as the source, remainder pointer, link', () => {
+test("Last Night's Results: marker, count, the first three finals exactly as the source, remainder pointer, link", () => {
   const c = doc().columns.results;
   const r = load();
   const lines = c.text.split('\n');
-  assert.equal(lines[0], 'MOSPORT 昨日賽果 · 美東 2026-12-01');
-  assert.equal(lines[1], '美東 12/1 共 8 場終場（官方 NBA 賽果，ESPN 交叉核對）');
-  assert.deepEqual(lines.slice(2, 5), ['溜馬 124–107 騎士', '灰熊 97–103 76人', '老鷹 100–105 熱火']);
-  assert.deepEqual(lines.slice(2, 5), r.finals.slice(0, 3).map(D.scoreLine));
-  assert.equal(lines[5], '其餘 5 場比分見圖');
+  assert.equal(c.title, "Last Night's Results");
+  assert.equal(lines[0], "MOSPORT Last Night's Results · ET 2026-12-01");
+  assert.equal(lines[1], 'ET Dec 1: 8 finals (Official NBA results, cross-checked with ESPN)');
+  assert.deepEqual(lines.slice(2, 5), ['Pacers 124–107 Cavaliers', 'Grizzlies 97–103 76ers', 'Hawks 100–105 Heat']);
+  assert.deepEqual(lines.slice(2, 5), r.finals.slice(0, 3).map(g => D.scoreLineIn(g, 'en')));
+  assert.equal(lines[5], '5 more finals on the card');
   assert.deepEqual(lines.slice(6), ['www.mosport.app', '#NBA #MOSPORT']);
   assert.equal(c.taipeiDate, '2026-12-02');
   assert.equal(c.publishTargetTaipei, '2026-12-02T17:30:00+08:00');
@@ -79,16 +83,16 @@ test('scores come only from the source finals: every number in the text and on t
   const r = load();
   const text = doc().columns.results.text;
   for (const line of text.split('\n').filter(l => /\d+–\d+/.test(l))) {
-    const g = r.finals.find(f => D.scoreLine(f) === line);
+    const g = r.finals.find(f => D.scoreLineIn(f, 'en') === line);
     assert.ok(g, 'score line not in source: ' + line);
   }
   const plan = Social.planColumns(r);
-  const html = D.cardHtml(plan.facts, { ...plan.columns.results.card, marker: plan.columns.results.marker, page: 1, pages: 1, logoMode: 'prototype' });
+  const html = D.cardHtml(plan.facts, { ...plan.columns.results.card, marker: plan.columns.results.marker, title: plan.columns.results.title, lang: plan.lang, page: 1, pages: 1, logoMode: 'prototype' });
   const cards = [...html.matchAll(/data-game="(\d+)" data-away="(\w+)" data-home="(\w+)" data-away-score="(\d+)" data-home-score="(\d+)"/g)]
     .map(m => [m[1], m[2], m[3], Number(m[4]), Number(m[5])]);
   assert.deepEqual(cards, r.finals.map(g => [g.nbaGameId, g.away, g.home, g.awayScore, g.homeScore]));
   assert.doesNotMatch(html, /class="hl"/);
-  assert.ok(html.includes('MOSPORT 昨日賽果 · 美東 2026-12-01'));
+  assert.ok(D.cardText(html).includes("MOSPORT Last Night's Results · ET 2026-12-01"));
   assert.doesNotMatch(D.cardText(html), / 1 \/ 1/);
 });
 
@@ -139,7 +143,7 @@ test('missing data removes the whole column; no finals and no slate means no fil
     assert.equal(fs.existsSync(path.join(dir, 'data/social')), false);
     const d = Social.buildDocument(noSlate, bytes, fakeImages(['results']), GEN);
     assert.deepEqual(Object.keys(d.columns), ['results']);
-    assert.equal(JSON.stringify(d).includes('今日賽程'), false);
+    assert.equal(/Today's Games|今日賽程/.test(JSON.stringify(d)), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   // Invalid source facts are refused, not filled in.
   assert.throws(() => Social.planColumns({ ...load(), finals: [{ ...load().finals[0], awayScore: null }] }), /BAD_SCORE/);
@@ -200,9 +204,19 @@ test('checkAgainstSource: hand edits, a dropped column or another source are ref
 
 test('markers: one per column, parsed back for dedupe; the legacy English marker is not a column', () => {
   const d = doc();
-  assert.deepEqual(Social.parseMarker(d.columns.schedule.text), { column: 'schedule', day: '2026-12-03', marker: d.columns.schedule.marker });
-  assert.deepEqual(Social.parseMarker('Correction [abc] · ' + d.columns.results.text), { column: 'results', day: '2026-12-01', marker: d.columns.results.marker });
+  assert.deepEqual(Social.parseMarker(d.columns.schedule.text), { column: 'schedule', day: '2026-12-03', marker: d.columns.schedule.marker, lang: 'en' });
+  assert.deepEqual(Social.parseMarker('Correction [abc] · ' + d.columns.results.text), { column: 'results', day: '2026-12-01', marker: d.columns.results.marker, lang: 'en' });
   assert.equal(Social.parseMarker('MOSPORT daily report · 2026-12-01'), null);
+  // The zh-TW posts already on the platforms are still recognised, as their own (different) markers.
+  assert.deepEqual(Social.parseMarker('MOSPORT 今日賽程 · 台北 2026-12-03\n…'), { column: 'schedule', day: '2026-12-03', marker: 'MOSPORT 今日賽程 · 台北 2026-12-03', lang: 'zh-TW' });
+  assert.deepEqual(Social.parseMarker('MOSPORT 昨日賽果 · 美東 2026-12-01\n…'), { column: 'results', day: '2026-12-01', marker: 'MOSPORT 昨日賽果 · 美東 2026-12-01', lang: 'zh-TW' });
+  assert.notEqual(Social.parseMarker('MOSPORT 今日賽程 · 台北 2026-12-03').marker, d.columns.schedule.marker);
+  // A platform that returns a typographic apostrophe still yields the canonical marker (dedupe keeps working).
+  assert.equal(Social.parseMarker('MOSPORT Today’s Games · Taipei 2026-12-03\nx').marker, d.columns.schedule.marker);
+  assert.equal(Social.parseMarker('MOSPORT Last Night’s Results · ET 2026-12-01\nx').marker, d.columns.results.marker);
+  // A title in one language with the other language's zone label is not a marker.
+  assert.equal(Social.parseMarker("MOSPORT Today's Games · 台北 2026-12-03"), null);
+  assert.equal(Social.parseMarker('MOSPORT 昨日賽果 · ET 2026-12-01'), null);
   assert.notEqual(d.columns.schedule.marker, d.columns.results.marker);
 });
 
@@ -269,16 +283,39 @@ test('renders both column cards offline as 1080×1350 JPEGs, also on a 15-game n
   }
 });
 
-test('column wording: no 今晚 / 昨夜 in the shared text; each card is titled with its column name', () => {
+const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]/;
+const enCard = (plan, k, extra = {}) => D.cardText(D.cardHtml(plan.facts, { ...plan.columns[k].card, marker: plan.columns[k].marker,
+  title: plan.columns[k].title, lang: plan.lang, page: 1, pages: 1, dense: k === 'schedule', logoMode: 'prototype', ...extra }));
+
+test('column wording: English only, no "tonight" in the shared text; each card is titled with its column name', () => {
   const plan = Social.planColumns(load());
-  for (const c of Object.values(plan.columns)) assert.doesNotMatch(c.text, /今晚|昨夜|今夜/);
-  const card = k => D.cardText(D.cardHtml(plan.facts, { ...plan.columns[k].card, marker: plan.columns[k].marker, title: plan.columns[k].title, page: 1, pages: 1, dense: k === 'schedule', logoMode: 'prototype' }));
-  const sched = card('schedule'), res = card('results');
-  assert.match(sched, /今日賽程/);
-  assert.doesNotMatch(sched, /今晚/);
-  assert.match(res, /昨日賽果/);
-  assert.doesNotMatch(res, /昨夜/);
+  assert.equal(plan.lang, 'en');
+  for (const c of Object.values(plan.columns)) {
+    assert.doesNotMatch(c.text, /tonight|last night(?!'s Results)/i);
+    assert.doesNotMatch(c.text, CJK);
+  }
+  const sched = enCard(plan, 'schedule'), res = enCard(plan, 'results');
+  assert.match(sched, /Today's Games/);
+  assert.match(sched, /Taipei time/);
+  assert.match(sched, /Away left, home right/);
+  assert.match(sched, /Source: Official NBA schedule/);
+  assert.match(sched, /ET Dec 2 · 11 games/);
+  assert.match(sched, /@BallSecurity/);
+  assert.match(res, /Last Night's Results/);
+  assert.match(res, /Source: Official NBA results, cross-checked with ESPN/);
+  assert.match(res, /ET Dec 1 · 8 finals/);
+  assert.match(res, /@RecordNerd/);
+  assert.match(res, /Pacers IND @ CLE Cavaliers 124–107/);
+  // Tipoffs on the card are Taipei time with ET in brackets (not dense), from the source tipoff.
+  const open = enCard(plan, 'schedule', { dense: false });
+  assert.match(open, /Taipei time \(ET in brackets\)/);
+  assert.match(open, /08:00 \(ET 19:00\)/);
+  for (const t of [sched, res, open]) assert.doesNotMatch(t, CJK);
+  assert.match(D.cardHtml(plan.facts, { ...plan.columns.results.card, marker: 'm', title: 't', lang: 'en', page: 1, pages: 1, logoMode: 'prototype' }), /<html lang="en"/);
   assert.deepEqual(D.forbiddenHits(sched + ' ' + res), []);
+  // The English card exists only for the two column cards, and an unknown language is refused.
+  assert.throws(() => D.cardHtml(plan.facts, { kind: 'cover', items: [], lang: 'en', page: 1, pages: 4, logoMode: 'prototype' }), /EN_CARD_NEEDS_COLUMN/);
+  assert.throws(() => D.cardHtml(plan.facts, { ...plan.columns.results.card, marker: 'm', title: 't', lang: 'fr', page: 1, pages: 1, logoMode: 'prototype' }), /BAD_LANG/);
   // The carousel (no column title) keeps its own wording.
   assert.match(D.cardText(D.cardHtml(plan.facts, { kind: 'slate', items: plan.facts.slate, page: 3, pages: 4, logoMode: 'prototype' })), /今晚賽程/);
 });
@@ -345,4 +382,87 @@ test('public build gate: a schedule-only file ships without a daily report, is c
     assert.throws(() => socialGate(new Set(), root, () => slate().slice(2)), /SOCIAL_INVALID: 2026-12-01/);
     assert.throws(() => socialGate(new Set(['2026-12-01']), root, slate), /SOCIAL_SCHEDULE_ONLY_BUT_DAILY_EXISTS/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+/* ---------- language: English from 2026-12-03 (Founder L2, NBA #170 comment 7250825504) ---------- */
+test('every NBA team has an English name; text and cards for all 30 carry no CJK and no banned word; singular counts read correctly', () => {
+  for (const code of CODES) {
+    const n = D.nick(code, 'en');
+    assert.match(n, /^[A-Za-z0-9 ]+$/, code);
+    assert.deepEqual(D.forbiddenHits(n), []);
+  }
+  assert.equal(new Set(CODES.map(c => D.nick(c, 'en'))).size, 30);
+  const heavy = Social.planColumns(heavyNight());
+  for (const k of ['schedule', 'results']) {
+    assert.doesNotMatch(heavy.columns[k].text, CJK);
+    const card = enCard(heavy, k, { dense: true });
+    assert.doesNotMatch(card, CJK);
+    for (const code of CODES) assert.ok(card.includes(D.nick(code, 'en')), k + ' ' + code);
+  }
+  const one = load();
+  one.finals = one.finals.slice(0, 1);
+  one.slate = one.slate.slice(0, 1);
+  const p = Social.planColumns(one);
+  assert.match(p.columns.results.text, /\nET Dec 1: 1 final \(/);
+  assert.doesNotMatch(p.columns.results.text, /more final/);
+  assert.match(p.columns.schedule.text, /\nET Dec 2: 1 game \(/);
+  const four = load();
+  four.finals = four.finals.slice(0, 4);
+  assert.match(Social.planColumns(four).columns.results.text, /\n1 more final on the card\n/);
+});
+
+test('the longest English text still fits X: 15 finals, the six longest team names in the three score lines, three-digit scores, two-digit dates', () => {
+  const byLen = CODES.slice().sort((a, b) => D.nick(b, 'en').length - D.nick(a, 'en').length);
+  const r = heavyNight();
+  r.leagueDay = '2026-12-10';
+  r.slateDay = '2026-12-11';
+  const rest = CODES.filter(c => !byLen.slice(0, 6).includes(c));
+  const order = [...byLen.slice(0, 6), ...rest];
+  r.finals = r.finals.map((g, i) => ({ ...g, away: order[2 * i], home: order[2 * i + 1], awayScore: 130 + i, homeScore: 101 + i, tipoff: '2026-12-11T00:00:00Z' }));
+  r.slate = r.slate.map((g, i) => ({ ...g, tipoff: '2026-12-12T0' + (i % 4) + ':30:00Z' }));
+  const { columns } = Social.planColumns(r);
+  const lines = columns.results.text.split('\n');
+  assert.equal(lines[2], D.nick(byLen[0], 'en') + ' 130–101 ' + D.nick(byLen[1], 'en'));
+  assert.equal(lines[5], '12 more finals on the card');
+  assert.ok(columns.results.counts.x_weighted_length_autolink <= 280, String(columns.results.counts.x_weighted_length_autolink));
+  assert.ok(columns.schedule.counts.x_weighted_length_autolink <= 280, String(columns.schedule.counts.x_weighted_length_autolink));
+  assert.match(columns.schedule.text, /\nET Dec 11: 15 games \(/);
+});
+
+test('language contract: new files say lang "en"; a zh-TW file written before the change still verifies as it is; no other mix validates', () => {
+  // The file posted on 12/2 and 12/3 is in the repository unchanged and still passes the build check.
+  const publishedPath = path.join(__dirname, '../../site/data/social/2026-12-01.json');
+  const publishedBytes = fs.readFileSync(publishedPath);
+  assert.equal(sha(publishedBytes), '33eaacf7a9775cae1f2d4b3946b2dcdbc169de315111a8f51a17212848ab000f');
+  const published = JSON.parse(publishedBytes.toString('utf8'));
+  assert.equal('lang' in published, false);
+  assert.equal(Social.docLang(published), 'zh-TW');
+  assert.equal(published.columns.schedule.marker, 'MOSPORT 今日賽程 · 台北 2026-12-03');
+  assert.deepEqual(Social.validateDocument(published), []);
+  assert.deepEqual(Social.checkAgainstSource(published, bytes), []);
+  // The same source now generates English; the zh-TW wording is only used to verify history.
+  const fresh = doc();
+  assert.equal(fresh.lang, 'en');
+  assert.notEqual(fresh.columns.schedule.text, published.columns.schedule.text);
+  assert.equal(fresh.columns.schedule.facts_sha256, published.columns.schedule.facts_sha256);
+  assert.equal(fresh.columns.results.facts_sha256, published.columns.results.facts_sha256);
+  assert.deepEqual(Social.checkAgainstSource(fresh, bytes), []);
+  // lang is "en" or absent. An explicit zh-TW, another language or a non-string is refused.
+  for (const bad of ['zh-TW', 'zh', 'EN', '', null, 1]) assert.deepEqual(Social.validateDocument({ ...fresh, lang: bad }), ['LANG'], String(bad));
+  // English text without lang (i.e. claiming to be a pre-change file) does not validate, and vice versa.
+  const stripped = JSON.parse(JSON.stringify(fresh));
+  delete stripped.lang;
+  const e1 = Social.validateDocument(stripped);
+  assert.ok(e1.includes('COLUMN_SCHEDULE_TITLE') && e1.includes('COLUMN_SCHEDULE_MARKER') && e1.includes('COLUMN_RESULTS_MARKER'), e1.join(','));
+  const relabelled = { ...JSON.parse(JSON.stringify(published)), lang: 'en' };
+  const e2 = Social.validateDocument(relabelled);
+  assert.ok(e2.includes('COLUMN_SCHEDULE_TITLE') && e2.includes('COLUMN_RESULTS_MARKER'), e2.join(','));
+  // A consistent zh-TW shape whose text was edited is still caught against the source.
+  const edited = JSON.parse(JSON.stringify(published));
+  edited.columns.results.text = edited.columns.results.text.replace('溜馬', '騎士');
+  assert.deepEqual(Social.checkAgainstSource(edited, bytes), ['COLUMN_RESULTS_TEXT_MISMATCH']);
+  // The generator never writes zh-TW, whatever it is asked: buildDocument has no language input.
+  assert.equal(Social.buildDocument.length, 4);
+  assert.equal(Social.LANG, 'en');
+  assert.throws(() => Social.planColumns(load(), 'fr'), /BAD_LANG/);
 });
