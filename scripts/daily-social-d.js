@@ -1,10 +1,11 @@
-/* Daily results social templates, Design D, zh-TW (Founder request 2026-12-01 18:26 Asia/Taipei;
+/* Daily results social templates, Design D (Founder request 2026-12-01 18:26 Asia/Taipei;
  * layout revised to the Claude side-panel review spec relayed by CONTROL the same evening).
  *
  * Pure functions only: copy for X / Threads / Instagram and the card HTML. Rendering lives in
  * render-daily-social-d.js. Input is one verified `mosport-media/daily-report@1` JSON. Facts only:
  * teams, final scores, tipoffs and (only when the JSON carries one) a single per-game `highlight`.
- * The report's English `copy` field is never read. Nothing here posts, reads secrets or deploys.
+ * The carousel is zh-TW; the two daily column cards are English (see LANGS below). The report's `copy`
+ * field is never read, in either language. Nothing here posts, reads secrets or deploys.
  * Missing data removes its block (no 0, no placeholder).
  *
  * Cards load the site's own components from local files (no build, no network): <mo-team-logo>,
@@ -51,6 +52,26 @@ const CAST = {
   fan: '@護球魔人',
   streetballer: '@二波獵人'
 };
+/* The same characters' English handles, as the research board already names them (site/js/pages/research-board.js). */
+const CAST_EN = {
+  anchor: 'Mosport Coach',
+  reporter: '@RecordNerd',
+  fan: '@BallSecurity',
+  streetballer: '@SecondChance'
+};
+
+/* Card language. The two daily social columns (daily-social-columns.js) are English (Founder L2, NBA #170
+ * comment 7250825504 「語言: 英文」; Founder 2026-12-03 11:08). The carousel preview below keeps its zh-TW
+ * wording; 'zh-TW' is the default so that nothing else changes. Times stay Taipei time in both. */
+const LANGS = ['zh-TW', 'en'];
+const SOURCE_EN = 'Official NBA results, cross-checked with ESPN';
+const SLATE_SOURCE_EN = 'Official NBA schedule';
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function langOf(lang) {
+  const l = lang === undefined ? 'zh-TW' : lang;
+  if (!LANGS.includes(l)) throw new Blocked('BAD_LANG', String(lang));
+  return l;
+}
 
 class Blocked extends Error {
   constructor(code, detail) { super(code + (detail ? ': ' + detail : '')); this.code = code; }
@@ -111,8 +132,17 @@ function factsFrom(report, opts = {}) {
 }
 
 /* ---------- wording ---------- */
-const nick = code => teamsApi().get(code).name.zh;
+/** Team nickname: 「湖人」 or, for lang 'en', "Lakers". A missing name is an error, never a fallback. */
+const nick = (code, lang) => {
+  const n = teamsApi().get(code).name[langOf(lang) === 'en' ? 'en' : 'zh'];
+  if (typeof n !== 'string' || !n.trim()) throw new Blocked('TEAM_NAME_MISSING', code + ' ' + langOf(lang));
+  return n;
+};
 const md = day => Number(day.slice(5, 7)) + '/' + Number(day.slice(8, 10));
+/** "Dec 3" for the English columns (a month name cannot be misread as day/month). */
+const mdEn = day => MONTHS_EN[Number(day.slice(5, 7)) - 1] + ' ' + Number(day.slice(8, 10));
+/** 「巫師 103–115 黃蜂」 in the given language: "Wizards 103–115 Hornets". */
+function scoreLineIn(g, lang) { return nick(g.away, lang) + ' ' + g.awayScore + '–' + g.homeScore + ' ' + nick(g.home, lang); }
 const fmt = (tz, iso) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 const twTime = iso => fmt('Asia/Taipei', iso);
 const etTime = iso => fmt('America/New_York', iso);
@@ -217,53 +247,75 @@ function resultPages(finals) { return finals.length ? [finals] : []; }
 
 /* Results use the same one-row layout as 「今晚賽程」: away left, home right, score on the right
  * where the slate shows tipoff. The winner's team block is filled with that team's colour. */
-function teamBlock(g, pal, side, won) {
+function teamBlock(g, pal, side, won, lang) {
   const color = pal[side];
   const style = won
     ? `background:${color};color:${readableOn(color)}`
     : `background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 2px ${color}`;
   const logo = `<mo-team-logo code="${esc(g[side])}" size="md"></mo-team-logo>`;
-  const name = `<b data-fit>${esc(nick(g[side]))}</b><i>${esc(g[side])}</i>`;
+  const name = `<b data-fit>${esc(nick(g[side], lang))}</b><i>${esc(g[side])}</i>`;
   if (side === 'home') {
-    return `<span class="tm home${won ? ' win' : ''}" style="${style}"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home))}</b>${logo}</span>`;
+    return `<span class="tm home${won ? ' win' : ''}" style="${style}"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home, lang))}</b>${logo}</span>`;
   }
   return `<span class="tm${won ? ' win' : ''}" style="${style}">${logo}${name}</span>`;
 }
-function resultCard(g) {
+function resultCard(g, lang) {
   const pal = palette(g.away, g.home);
   const awayWon = g.awayScore > g.homeScore, homeWon = g.homeScore > g.awayScore;
-  const label = nick(g.away) + ' ' + g.awayScore + '–' + g.homeScore + ' ' + nick(g.home);
+  const label = scoreLineIn(g, lang);
   return `<article class="sr rc" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
     `<div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
-    teamBlock(g, pal, 'away', awayWon) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon) +
+    teamBlock(g, pal, 'away', awayWon, lang) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon, lang) +
     `<span class="t score"><b>${esc(g.awayScore + '–' + g.homeScore)}</b></span></div>` +
     (g.highlight ? `<p class="hl">${esc(g.highlight)}</p>` : '') + '</article>';
 }
-function slateRow(g) {
+function slateRow(g, lang) {
   const pal = palette(g.away, g.home);
+  const et = langOf(lang) === 'en' ? '(ET ' + etTime(g.tipoff) + ')' : '（ET ' + etTime(g.tipoff) + '）';
   return `<article class="sr" data-game="${esc(g.nbaGameId)}"><div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
-    `<span class="tm"><mo-team-logo code="${esc(g.away)}" size="md"></mo-team-logo><b data-fit>${esc(nick(g.away))}</b><i>${esc(g.away)}</i></span>` +
+    `<span class="tm"><mo-team-logo code="${esc(g.away)}" size="md"></mo-team-logo><b data-fit>${esc(nick(g.away, lang))}</b><i>${esc(g.away)}</i></span>` +
     `<span class="vs">@</span>` +
-    `<span class="tm home"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home))}</b><mo-team-logo code="${esc(g.home)}" size="md"></mo-team-logo></span>` +
-    `<span class="t"><b>${esc(twTime(g.tipoff))}</b><small>（ET ${esc(etTime(g.tipoff))}）</small></span></div></article>`;
+    `<span class="tm home"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home, lang))}</b><mo-team-logo code="${esc(g.home)}" size="md"></mo-team-logo></span>` +
+    `<span class="t"><b>${esc(twTime(g.tipoff))}</b><small>${esc(et)}</small></span></div></article>`;
 }
-function host(name, line) {
-  return `<div class="host"><mo-character name="${name}"></mo-character><div class="say"><span class="chip">${esc(CAST[name])}</span>` +
+function host(name, line, lang) {
+  return `<div class="host"><mo-character name="${name}"></mo-character><div class="say"><span class="chip">${esc((langOf(lang) === 'en' ? CAST_EN : CAST)[name])}</span>` +
     (line ? `<span class="bubble">${esc(line)}</span>` : '') + '</div></div>';
 }
 
 /* card.marker / card.title: a single-image column card (daily-social-columns.js) shows its own column marker, no page
  * count, the column title (今日賽程 / 昨日賽果) and an ET-dated host line instead of 今晚 / 昨夜. */
 function pageHead(facts, card) {
-  return `<header class="top"><mo-brand-logo tone="on-light"></mo-brand-logo><div class="meta"><span class="kicker">MOSPORT 每日賽報</span>` +
+  return `<header class="top"><mo-brand-logo tone="on-light"></mo-brand-logo><div class="meta"><span class="kicker">${langOf(card.lang) === 'en' ? 'MOSPORT DAILY' : 'MOSPORT 每日賽報'}</span>` +
     `<span class="mark">${esc(card.marker || marker(facts.leagueDay))}</span>` +
     (card.marker ? '' : `<span class="pg">${card.page} / ${card.pages}</span>`) + '</div></header>';
 }
-function foot(facts, src) {
-  return `<footer class="foot"><span class="url" data-fit>${esc(shortUrl(facts.leagueDay))}</span><span class="src" data-fit>資料來源：${esc(src)}</span></footer>`;
+function foot(facts, src, lang) {
+  return `<footer class="foot"><span class="url" data-fit>${esc(shortUrl(facts.leagueDay))}</span><span class="src" data-fit>${langOf(lang) === 'en' ? 'Source: ' : '資料來源：'}${esc(src)}</span></footer>`;
+}
+
+/* The English single-image column cards (今日賽程 / 昨日賽果 → Today's Games / Last Night's Results). Same
+ * layout and facts as the zh-TW pages; only the words change. Tipoffs are Taipei time, ET in brackets. */
+function pageBodyEn(facts, card) {
+  if (!card.marker || !card.title) throw new Blocked('EN_CARD_NEEDS_COLUMN', String(card.kind));
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  if (card.kind === 'results') {
+    return pageHead(facts, card) +
+      `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.leagueDay))}</small></h1>` +
+      `<section class="list">${card.items.map(g => resultCard(g, 'en')).join('')}</section>` +
+      host('reporter', 'ET ' + mdEn(facts.leagueDay) + ' · ' + plural(facts.finals.length, 'final', 'finals'), 'en') + foot(facts, SOURCE_EN, 'en');
+  }
+  if (card.kind === 'slate') {
+    return pageHead(facts, card) +
+      `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.slateDay))} · ${card.dense ? 'Taipei time' : 'Taipei time (ET in brackets)'} · Away left, home right</small></h1>` +
+      `<section class="list">${card.items.map(g => slateRow(g, 'en')).join('')}</section>` +
+      host('fan', 'ET ' + mdEn(facts.slateDay) + ' · ' + plural(facts.slate.length, 'game', 'games'), 'en') + foot(facts, SLATE_SOURCE_EN, 'en');
+  }
+  throw new Blocked('EN_CARD_KIND', String(card.kind));
 }
 
 function pageBody(facts, card) {
+  if (langOf(card.lang) === 'en') return pageBodyEn(facts, card);
   if (card.kind === 'cover') {
     return pageHead(facts, card) +
       `<section class="cover"><p class="cv-day">美東 ${esc(facts.leagueDay)}</p><h1 class="cv-big">昨夜 ${facts.finals.length} 場終場</h1>` +
@@ -274,13 +326,13 @@ function pageBody(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title || '昨夜終場')}<small>美東 ${esc(md(facts.leagueDay))}</small></h1>` +
-      `<section class="list">${card.items.map(resultCard).join('')}</section>` +
+      `<section class="list">${card.items.map(g => resultCard(g)).join('')}</section>` +
       host('reporter', (card.title ? '美東 ' + md(facts.leagueDay) + ' ' : '昨夜 ') + facts.finals.length + ' 場終場') + foot(facts, SOURCE_ZH);
   }
   if (card.kind === 'slate') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title || '今晚賽程')}<small>美東 ${esc(md(facts.slateDay))} · ${card.dense ? '台灣時間' : '台灣時間（括號 ET）'} · 左客右主</small></h1>` +
-      `<section class="list">${card.items.map(slateRow).join('')}</section>` +
+      `<section class="list">${card.items.map(g => slateRow(g)).join('')}</section>` +
       host('fan', (card.title ? '美東 ' + md(facts.slateDay) + ' ' : '今晚 ') + facts.slate.length + ' 場') + foot(facts, SLATE_SOURCE_ZH);
   }
   // closing
@@ -354,7 +406,12 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .dense .vs{font-size:calc(18px * var(--k))}
 .dense .t{padding:8px 8px}
 .dense .t b{font-size:calc(36px * var(--k))}
-.dense .t small{display:none}`;
+.dense .t small{display:none}
+.en h1{font:400 calc(84px * var(--k))/1 var(--f-display);letter-spacing:.01em;text-transform:uppercase}
+.en h1 small{text-transform:none}
+.en .tm b{font:700 calc(38px * var(--k))/1.1 var(--f-cond);letter-spacing:.01em}
+.en .bubble{font:700 calc(32px * var(--k))/1.3 var(--f-cond);letter-spacing:.02em}
+.en.dense .tm b{font-size:calc(28px * var(--k))}`;
 }
 
 /**
@@ -368,12 +425,13 @@ function cardHtml(facts, opt) {
   const mode = opt.logoMode === 'production' ? 'production' : 'prototype';
   const base = pathToFileURL(siteRoot + path.sep).href;
   const scripts = ['js/teams.nba.js', 'data/asset-registry.js', 'js/assets/registry.js', 'js/assets/loader.js', 'js/components.js'];
-  return `<!doctype html><html lang="zh-Hant-TW" data-theme="light"><head><meta charset="utf-8"><base href="${esc(base)}">
+  const en = langOf(opt.lang) === 'en';
+  return `<!doctype html><html lang="${en ? 'en' : 'zh-Hant-TW'}" data-theme="light"><head><meta charset="utf-8"><base href="${esc(base)}">
 <link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/components.css">
 <style>${css()}</style>
 <script>window.MOSPORT_CONFIG={mode:${JSON.stringify(mode)},assetRegistryUrl:null};window.MOSPORT_PAGE={id:"today"};</script>
 ${scripts.map(s => `<script src="${s}"></script>`).join('\n')}
-</head><body class="k-${esc(opt.kind)}${opt.dense ? ' dense' : ''}"><main class="page">${pageBody(facts, opt)}</main></body></html>`;
+</head><body class="k-${esc(opt.kind)}${opt.dense ? ' dense' : ''}${en ? ' en' : ''}"><main class="page">${pageBody(facts, opt)}</main></body></html>`;
 }
 
 /** The IG carousel: cover, one results page with every final, slate (if any), [research: OFF], closing. */
@@ -401,6 +459,7 @@ function cardText(htmlDoc) {
 
 module.exports = {
   factsFrom, buildCopy, xText, cardHtml, cardPlan, cardText, attachmentFor, forbiddenHits, assertCharacters, canonicalUrl, publicUrl, marker,
-  scoreLine, resultPages, slateOneLine, firstTip, twDay, md, SLATE_SOURCE_ZH, X_LIMIT, THREADS_LIMIT, IG_LIMIT, FORBIDDEN, FORBIDDEN_TERMS, CAST, RESEARCH_PAGE_ENABLED,
+  scoreLine, scoreLineIn, nick, mdEn, LANGS, CAST_EN, SOURCE_EN, SLATE_SOURCE_EN,
+  resultPages, slateOneLine, firstTip, twDay, md, SLATE_SOURCE_ZH, X_LIMIT, THREADS_LIMIT, IG_LIMIT, FORBIDDEN, FORBIDDEN_TERMS, CAST, RESEARCH_PAGE_ENABLED,
   Blocked, SOURCE_ZH, W, H
 };

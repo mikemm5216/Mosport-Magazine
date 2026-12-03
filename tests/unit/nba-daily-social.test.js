@@ -518,7 +518,8 @@ function correctionFixture(t, column = 'results') {
   const file = path.join(dir, 'receipts.json');
   const posts = [];
   let readbackError = false;
-  let pending = null, n = 0;
+  let readbackMutate = text => text;
+  let pending = null, n = 0, postCalls = 0;
   const state = { report, social };
   const live = liveSite(state);
   const fetch = async (url, opts = {}) => {
@@ -529,6 +530,7 @@ function correctionFixture(t, column = 'results') {
     if (identity) return identity;
     if (pathname === '/v1.0/1/threads_publishing_limit') return jsonRes({ data: [{ quota_usage: 0, config: { quota_total: 250 } }] });
     if (pathname === '/v1.0/1/threads' && opts.method === 'GET') return jsonRes({ data: posts });
+    if (opts.method === 'POST') postCalls++;
     if (pathname === '/v1.0/1/threads' && opts.method === 'POST') {
       pending = Object.fromEntries(new URLSearchParams(opts.body)).text;
       return jsonRes({ id: 'c' + (++n) });
@@ -543,7 +545,7 @@ function correctionFixture(t, column = 'results') {
       assert.equal(searchParams.get('fields'), 'id,username,permalink,timestamp,text');
       if (readbackError) return jsonRes({}, 404);
       const id = pathname.split('/').pop();
-      return jsonRes({ id, username: 'mosport.app', text: posts.find(p => p.id === id).text, permalink: 'https://www.threads.com/@mosport.app/post/' + id, timestamp: publishedAt });
+      return jsonRes({ id, username: 'mosport.app', text: readbackMutate(posts.find(p => p.id === id).text), permalink: 'https://www.threads.com/@mosport.app/post/' + id, timestamp: publishedAt });
     }
     throw new Error('UNEXPECTED_CALL ' + (opts.method || 'GET') + ' ' + pathname);
   };
@@ -551,8 +553,14 @@ function correctionFixture(t, column = 'results') {
     file, posts,
     /** Replace the live daily JSON; the live social file is rebuilt from its exact bytes. */
     setReport(value, images) { state.report = value; state.social = socialFor(value, images); },
+    /** Serve this social document as it is (e.g. a zh-TW file written before the language change). */
+    setSocial(doc) { state.social = doc; },
     setImages(images) { state.resultsImage = images.results; state.scheduleImage = images.schedule; },
     failReadback(value) { readbackError = value; },
+    /** What the platform returns for a post's text when it is read back (identity by default). */
+    mutateReadback(fn) { readbackMutate = fn || (text => text); },
+    /** Every POST the publisher has sent to the platform (container + publish). */
+    postCalls: () => postCalls,
     run: (opts = {}) => runAt({ column, requiredPlatforms: ['threads'], fetch, env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't', SOCIAL_POST_RECEIPTS_FILE: file }, ...opts }),
     state: o => o.columns[column].threads
   };
@@ -582,8 +590,8 @@ test('a changed version never corrects by itself: only the explicit correction f
   assert.equal(corrected.landingUrl, landingUrl);
   assert.equal(corrected.permalink, 'https://www.threads.com/@mosport.app/post/p2');
   assert.equal(corrected.publishedAt, publishedAt);
-  assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT 昨日賽果 · 美東 2026-11-29\n/);
-  assert.match(fx.posts[0].text, /熱火 113–108 騎士/);
+  assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT Last Night's Results · ET 2026-11-29\n/);
+  assert.match(fx.posts[0].text, /Heat 113–108 Cavaliers/);
   assert.equal(fx.state(await fx.run({ correction: true })).state, 'ALREADY_POSTED');
   assert.equal(fx.state(await fx.run()).state, 'ALREADY_POSTED');
   fs.rmSync(fx.file);
@@ -611,7 +619,7 @@ test('each column is corrected on its own: a changed slate touches 今日賽程 
   await assert.rejects(fx.run(), err => fx.state(err.result).state === 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
   assert.equal(fx.posts.length, 1);
   assert.equal(fx.state(await fx.run({ correction: true })).state, 'CORRECTION_PUBLISHED');
-  assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT 今日賽程 · 台北 2026-11-30\n/);
+  assert.match(fx.posts[0].text, /^Correction \[.{16}\] · MOSPORT Today's Games · Taipei 2026-11-30\n/);
   assert.equal(res.state(await res.run()).state, 'ALREADY_POSTED');
   assert.equal(res.posts.length, 1);
 });
@@ -764,7 +772,7 @@ test('correction: one shared text and sha256 for Threads, Instagram and the manu
   assert.equal(fake.sent.threads.length, 1);
   assert.equal(fake.sent.instagram.length, 1);
   const sentText = fake.sent.threads[0].text;
-  assert.match(sentText, /^Correction \[.{16}\] · MOSPORT 昨日賽果 · 美東 2026-11-29\n/);
+  assert.match(sentText, /^Correction \[.{16}\] · MOSPORT Last Night's Results · ET 2026-11-29\n/);
   assert.equal(fake.sent.instagram[0].caption, sentText);
   assert.equal(c.x.text, sentText);
   assert.equal(c.x.state, 'MANUAL_DRAFT');
@@ -794,7 +802,7 @@ test('correction with different platform states: same text on both, no duplicate
   assert.equal(fake.sent.threads[0].text, fake.sent.instagram.at(-1).caption);
   assert.equal(c.x.text, fake.sent.threads[0].text);
   assert.match(c.x.text, /^Correction \[.{16}\] · /);
-  assert.match(c.x.text, /熱火 113–108 騎士/);
+  assert.match(c.x.text, /Heat 113–108 Cavaliers/);
   assert.equal(c.version.identicalOnPlatforms, true);
   // Rerun of the same version: nothing is posted again and the X draft is still that same correction text.
   const n = fake.sent.threads.length + fake.sent.instagram.length;
@@ -1306,12 +1314,12 @@ test('readback: truncation, a changed link, an added emoji, a removed line break
     ['truncated with ellipsis', 'schedule', text => text.slice(0, 40) + '…', 'CHANGED'],
     ['link rewritten', 'schedule', text => text.replace('www.mosport.app', 'https://www.mosport.app'), 'EXTRA'],
     ['link removed', 'schedule', text => text.replace('\nwww.mosport.app', ''), 'MISSING'],
-    ['emoji added', 'schedule', text => text.replace('MOSPORT 今日賽程', 'MOSPORT 🏀今日賽程'), 'EXTRA'],
+    ['emoji added', 'schedule', text => text.replace("MOSPORT Today's Games", "MOSPORT 🏀Today's Games"), 'EXTRA'],
     ['line break removed', 'schedule', text => text.replace('\n', ' '), 'CHANGED'],
     ['blank line added', 'schedule', text => text.replace('\n', '\n\n'), 'EXTRA'],
-    ['game count changed', 'schedule', text => text.replace('共 1 場', '共 2 場'), 'CHANGED'],
+    ['game count changed', 'schedule', text => text.replace(': 1 game ', ': 2 game '), 'CHANGED'],
     ['score changed', 'results', text => text.replace('112', '110'), 'CHANGED'],
-    ['team changed', 'results', text => text.replace('熱火', '騎士'), 'CHANGED']
+    ['team changed', 'results', text => text.replace('Heat', 'Cavaliers'), 'CHANGED']
   ];
   for (const [name, column, mutate, kind] of cases) {
     const expected = column === 'schedule' ? T_SCHEDULE : resultsText;
@@ -1784,3 +1792,159 @@ test('the alert lock does not bring back the queue race: the monitor never waits
   three.arrive({ id: 'c' });
   assert.deepEqual(three.cancelled, ['b']);
 });
+
+/* ---------- dedupe across the language change (independent QA on PR #126, HEAD 9b3d886) ---------- */
+/** The zh-TW document the generator wrote before 2026-12-03 for the same source: no `lang`, zh-TW title, marker and text. */
+function zhDocFor(daily) {
+  const doc = JSON.parse(JSON.stringify(socialFor(daily)));
+  const zh = Social.planColumns(daily, 'zh-TW').columns;
+  delete doc.lang;
+  for (const k of Object.keys(doc.columns)) {
+    Object.assign(doc.columns[k], { title: zh[k].title, marker: zh[k].marker, text: zh[k].text }, zh[k].counts);
+  }
+  assert.deepEqual(Social.validateDocument(doc), []);
+  return doc;
+}
+
+for (const column of ['results', 'schedule']) {
+  test('language change, ' + column + ': an earlier zh-TW post + the English file + lost receipts → nothing is posted again', async t => {
+    const zh = zhDocFor(report), en = social;
+    assert.equal(en.lang, 'en');
+    assert.notEqual(zh.columns[column].marker, en.columns[column].marker);
+    assert.notEqual(S.columnContentHash(column, zh.columns[column]), S.columnContentHash(column, en.columns[column]));
+
+    // 1. The platform already has the zh-TW post; there is no receipts file at all (cache miss); the file is English.
+    const fx = correctionFixture(t, column);
+    fx.posts.push({ id: 'zh1', text: zh.columns[column].text });
+    assert.equal(fs.existsSync(fx.file), false);
+    await assert.rejects(fx.run(), err => {
+      const r = fx.state(err.result);
+      assert.equal(r.state, 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+      assert.equal(r.id, 'zh1');
+      assert.equal(r.contentHash, null);
+      assert.equal(r.versionConfirmed, false);
+      return true;
+    });
+    assert.deepEqual(fx.posts.map(p => p.id), ['zh1']);
+    // Not recorded as delivered either: no receipt claims the English version.
+    const saved = fs.existsSync(fx.file) ? JSON.stringify(JSON.parse(fs.readFileSync(fx.file, 'utf8'))) : '';
+    assert.equal(saved.includes(S.columnContentHash(column, en.columns[column])), false);
+    // A rerun changes nothing.
+    await assert.rejects(fx.run(), err => fx.state(err.result).state === 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+    assert.equal(fx.posts.length, 1);
+    // A typographic apostrophe or a correction heading on the old post does not hide it.
+    const fx2 = correctionFixture(t, column);
+    fx2.posts.push({ id: 'zh2', text: 'Correction [0123456789abcdef] · ' + zh.columns[column].text });
+    await assert.rejects(fx2.run(), err => fx2.state(err.result).state === 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+    assert.equal(fx2.posts.length, 1);
+
+    // 2. Posted in zh-TW with a receipt, then the file becomes English: refused with the receipt, and still
+    //    refused when the receipts are lost. The zh-TW receipt is not overwritten.
+    const live = correctionFixture(t, column);
+    live.setSocial(zh);
+    assert.equal(live.state(await live.run()).state, 'PUBLISHED');
+    assert.equal(live.posts[0].text, zh.columns[column].text);
+    const key = 'threads:1:' + column;
+    const receiptOf = () => Object.values(JSON.parse(fs.readFileSync(live.file, 'utf8')).days).map(d => d.accounts[key]).find(Boolean);
+    const before = receiptOf();
+    assert.equal(before.contentHash, S.columnContentHash(column, zh.columns[column]));
+    live.setSocial(en);
+    await assert.rejects(live.run(), err => {
+      const r = live.state(err.result);
+      return r.state === 'OLD_POST_FOUND_VERSION_UNCONFIRMED' && r.detail === 'RECEIPT_IS_ANOTHER_VERSION';
+    });
+    assert.deepEqual(receiptOf(), before);
+    fs.rmSync(live.file);
+    await assert.rejects(live.run(), err => live.state(err.result).state === 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+    assert.equal(live.posts.length, 1);
+    // The zh-TW file itself is still recognised as delivered after a cache miss (strict whole-text match).
+    live.setSocial(zh);
+    assert.equal(live.state(await live.run()).state, 'ALREADY_POSTED');
+    assert.equal(live.posts.length, 1);
+
+    // 3. The reverse: an English post is found from a zh-TW file. Same rule.
+    const rev = correctionFixture(t, column);
+    rev.posts.push({ id: 'en1', text: en.columns[column].text });
+    rev.setSocial(zh);
+    await assert.rejects(rev.run(), err => rev.state(err.result).state === 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+    assert.equal(rev.posts.length, 1);
+
+    // 4. Still column + day only: the other column's zh-TW post, or this column's zh-TW post of another day, does not block.
+    const other = column === 'results' ? 'schedule' : 'results';
+    const free = correctionFixture(t, column);
+    free.posts.push({ id: 'o1', text: zh.columns[other].text });
+    free.posts.push({ id: 'o2', text: zh.columns[column].text.replace(/\d{4}-\d{2}-\d{2}/, '2026-11-01') });
+    assert.equal(free.state(await free.run()).state, 'PUBLISHED');
+    assert.equal(free.posts[0].text, en.columns[column].text);
+    assert.equal(free.posts.length, 3);
+    // Same language, same text, lost receipts: recognised by the whole text, as before.
+    fs.rmSync(free.file);
+    assert.equal(free.state(await free.run()).state, 'ALREADY_POSTED');
+    assert.equal(free.posts.length, 3);
+  });
+}
+
+for (const column of ['results', 'schedule']) {
+  test('language change, ' + column + ': a zh-TW post that is still pending keeps its receipt byte for byte when the file is English; 0 POST', async t => {
+    const zh = zhDocFor(report), en = social;
+    const fx = correctionFixture(t, column);
+    const key = 'threads:1:' + column;
+    const stripTag = text => text.replace('#NBA', 'NBA'); // what Threads did on 2026-12-03
+    const receipt = () => Object.values(JSON.parse(fs.readFileSync(fx.file, 'utf8')).days).map(d => d.accounts[key]).find(Boolean);
+
+    // The zh-TW column is published; the platform returns it with one character missing → pending.
+    fx.setSocial(zh);
+    fx.mutateReadback(stripTag);
+    await assert.rejects(fx.run(), err => fx.state(err.result).state === 'PUBLISHED_TEXT_MISMATCH');
+    assert.equal(fx.posts.length, 1);
+    const sent = fx.postCalls();
+    assert.equal(sent, 2); // one container + one publish
+    const original = receipt();
+    const originalBytes = fs.readFileSync(fx.file);
+    const zhSha = sha(Buffer.from(zh.columns[column].text, 'utf8'));
+    assert.equal(original.readbackPending, true);
+    assert.equal(original.contentHash, S.columnContentHash(column, zh.columns[column]));
+    assert.equal(original.expectedTextSha256, zhSha);
+    assert.equal(original.readbackDiff.kind, 'MISSING');
+    assert.deepEqual(original.readbackDiff.expectedRun, ['U+0023']);
+    assert.equal(original.rawReadbackSha256, sha(Buffer.from(stripTag(zh.columns[column].text), 'utf8')));
+
+    // The file becomes English. Every later run leaves the receipt file exactly as it was and posts nothing,
+    // with or without the correction flag, whatever the platform returns now.
+    fx.setSocial(en);
+    const enSha = sha(Buffer.from(en.columns[column].text, 'utf8'));
+    for (const opts of [{}, {}, { correction: true }]) {
+      for (const mutate of [stripTag, null]) {
+        fx.mutateReadback(mutate);
+        await assert.rejects(fx.run(opts), err => {
+          const r = fx.state(err.result);
+          assert.equal(r.state, 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+          assert.equal(r.detail, 'PENDING_RECEIPT_IS_ANOTHER_VERSION');
+          assert.equal(r.id, original.id);
+          assert.equal(r.receiptVersion, original.contentHash);
+          assert.equal(r.contentHash, null);
+          return true;
+        });
+        assert.ok(fs.readFileSync(fx.file).equals(originalBytes));
+      }
+    }
+    assert.equal(fs.readFileSync(fx.file, 'utf8').includes(enSha), false);
+    assert.equal(fx.postCalls(), sent);
+    assert.equal(fx.posts.length, 1);
+
+    // Back on the version that was sent, the receipt is still checked against that version: still pending
+    // with the same expected hash while the platform's text differs, confirmed once it matches. Still 0 POST.
+    fx.setSocial(zh);
+    fx.mutateReadback(stripTag);
+    await assert.rejects(fx.run(), err => fx.state(err.result).state === 'PUBLISHED_TEXT_MISMATCH');
+    assert.equal(receipt().expectedTextSha256, zhSha);
+    assert.deepEqual(receipt().readbackDiff.expectedRun, ['U+0023']);
+    fx.mutateReadback(null);
+    assert.equal(fx.state(await fx.run()).state, 'ALREADY_POSTED');
+    const confirmed = receipt();
+    assert.equal(confirmed.readbackPending, false);
+    assert.equal(confirmed.textSha256, zhSha);
+    assert.equal(confirmed.contentHash, original.contentHash);
+    assert.equal(fx.postCalls(), sent);
+  });
+}

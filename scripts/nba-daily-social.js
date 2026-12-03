@@ -470,6 +470,21 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   };
   const ctx = { identity, save, confirm, hash, tag };
 
+  if (prior?.readbackPending && prior.contentHash !== hash) {
+    // The unconfirmed post was sent as another version of this column (for example the zh-TW text, while the
+    // file is now English). Its receipt is that version's evidence: the expected text hash and the readback
+    // difference recorded there describe the text that was actually sent. Comparing the post with the current
+    // file's text would overwrite them with a comparison that never applied. So: no readback against this
+    // text, no write to the receipt, no post and no correction over it. The receipt is confirmed only by a
+    // run whose file is the version that was sent.
+    return { ...ctx, done: {
+      ...identity, id: prior.id, permalink: prior.permalink || null, publishedAt: prior.publishedAt || null,
+      contentHash: null, versionConfirmed: false, receiptVersion: prior.contentHash || null,
+      detail: 'PENDING_RECEIPT_IS_ANOTHER_VERSION',
+      state: 'OLD_POST_FOUND_VERSION_UNCONFIRMED', error: 'OLD_POST_FOUND_VERSION_UNCONFIRMED',
+      hint: 'An earlier post for this column and day was sent as another version and its text is still unconfirmed. Nothing was posted and its receipt was left as it is. Resolve that post first.'
+    } };
+  }
   if (prior?.readbackPending) {
     // An acknowledged post whose text is not confirmed yet: read it again against the form it was sent in.
     const checked = await confirm(prior, 'ALREADY_POSTED', prior.correction ? fixRaw : text);
@@ -488,8 +503,16 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   } catch (err) {
     throw new Error(platform.toUpperCase() + '_DEDUPE_UNAVAILABLE: ' + redact(err.message));
   }
-  // Same column and same day only: the other column's marker never counts as a duplicate.
-  const sameMarker = posts.filter(post => post.id && Social.parseMarker(post.text || post.caption)?.marker === col.entry.marker);
+  // Same column and same day only: the other column's marker never counts as a duplicate. The match is by
+  // column + marker day, not by the marker's wording, so a post made in the other language (the zh-TW posts
+  // from before 2026-12-03, or an English one seen from a zh-TW file) is still this column's earlier post.
+  // Whether it is this version is decided below by the whole text, which is language-specific and strict.
+  const want = Social.parseMarker(col.entry.marker);
+  if (!want || want.column !== col.column) throw new Error('COLUMN_MARKER_UNUSABLE: ' + col.column);
+  const sameMarker = posts.filter(post => {
+    const m = post.id ? Social.parseMarker(post.text || post.caption) : null;
+    return Boolean(m) && m.column === want.column && m.day === want.day;
+  });
   const latest = sameMarker[0];
   const latestText = normText(latest && (latest.text || latest.caption));
   const isThisCorrection = Boolean(latest) && latestText === fixText;
@@ -516,7 +539,7 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
     ...identity, ...found, contentHash: null, versionConfirmed: false,
     ...(otherVersionReceipt ? { receiptVersion: prior.contentHash, detail: 'RECEIPT_IS_ANOTHER_VERSION' } : {}),
     state: 'OLD_POST_FOUND_VERSION_UNCONFIRMED', error: 'OLD_POST_FOUND_VERSION_UNCONFIRMED',
-    hint: 'An earlier post with this column marker exists but its text is not this version. Nothing was posted. Check it, then dispatch step=social with correction=true to publish this version as a correction.'
+    hint: 'An earlier post for this column and day exists but its text is not this version. Nothing was posted. Check it, then dispatch step=social with correction=true to publish this version as a correction.'
   } };
 }
 
