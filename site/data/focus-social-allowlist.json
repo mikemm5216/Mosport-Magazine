@@ -1,0 +1,5 @@
+{
+  "schema": "mosport-b/focus-social-allowlist@1",
+  "note": "The only place a single-game social post (site/data/social/focus/<nbaGameId>-<kind>.json) can be approved. One entry per game and kind (pregame or review): the canonical sha256 of A's file (data/a-handoff/<ET date>/<nbaGameId>/research-display.json or postgame-review.json) taken from A's separately reviewed delivery record, A's commit, and the human approval reference. A review of an A_ISSUED analysis also records where and when that pregame edition was public before tipoff (pregamePublication). Contract: docs/contracts/FOCUS_SOCIAL_V1.md.",
+  "entries": []
+}

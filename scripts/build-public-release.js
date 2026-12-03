@@ -386,8 +386,54 @@ function socialGate(dailyDays, from = sourceRoot, slateFor = null) {
     }
   }
   for (const name of fs.readdirSync(dir)) {
+    // data/social/focus holds the single-game posts; focusSocialGate() checks every file in it.
+    if (name === 'focus' && fs.lstatSync(path.join(dir, name)).isDirectory()) continue;
     if (name !== 'README.md' && !expected.has(name)) throw Error('SOCIAL_STRAY_FILE: ' + name);
   }
+  return files;
+}
+
+/* Single-game social posts (scripts/focus-social.js, docs/contracts/FOCUS_SOCIAL_V1.md). A file ships only when
+   its human approval entry exists (site/data/focus-social-allowlist.json), A's file under data/a-handoff is
+   canonical JSON whose digest equals the approval's pin, the game equals the released schedule, a review's final
+   is this build's verified result, and the stored text, marker and facts are exactly what the generator produces
+   from those sources. Anything else in data/social/focus stops the build. Nothing is computed or back-filled;
+   the allowlist and A's files are never copied into the output. */
+function focusSocialGate(games, verifiedFinals, { from = sourceRoot, handoffRoot = root, allowlistPath = null } = {}) {
+  const dir = path.join(from, 'data/social/focus');
+  if (!fs.existsSync(dir)) return [];
+  const Focus = require(path.join(__dirname, 'focus-social.js'));
+  const { jpegSize } = require(path.join(__dirname, 'render-daily-card.js'));
+  const regular = rel => {
+    const p = path.join(from, rel);
+    const stat = fs.lstatSync(p, { throwIfNoEntry: false });
+    if (!stat || !stat.isFile() || stat.isSymbolicLink()) throw Error('NOT_REGULAR_SOURCE: ' + rel);
+    return fs.readFileSync(p);
+  };
+  const files = [], expected = new Set();
+  for (const name of fs.readdirSync(dir).sort()) {
+    const m = /^(00[2456]\d{7})-(pregame|review)\.json$/.exec(name);
+    if (!m) continue;
+    const [, id, kind] = m;
+    const rel = Focus.socialRel(id, kind);
+    let doc, errors;
+    try { doc = JSON.parse(regular(rel).toString('utf8')); } catch { throw Error('FOCUS_SOCIAL_JSON_INVALID: ' + name); }
+    try {
+      const { input } = Focus.loadInput(kind, id, { root: handoffRoot, siteRoot: from, ...(allowlistPath ? { allowlist: allowlistPath } : {}),
+        gameFor: gid => games.get(gid) || null, finalFor: gid => verifiedFinals.get(gid) || null });
+      errors = Focus.checkAgainstSources(doc, input);
+    } catch (err) { errors = [err.code || err.message]; }
+    if (errors.length) throw Error('FOCUS_SOCIAL_INVALID: ' + name + ':' + errors.join(','));
+    const img = doc.post.image;
+    const bytes = regular(img.file);
+    if (hash(bytes) !== img.sha256) throw Error('FOCUS_SOCIAL_IMAGE_HASH: ' + img.file);
+    if (bytes[0] !== 0xFF || bytes[1] !== 0xD8 || bytes[2] !== 0xFF) throw Error('FOCUS_SOCIAL_IMAGE_NOT_JPEG: ' + img.file);
+    const [w, h] = jpegSize(bytes);
+    if (w !== img.width || h !== img.height) throw Error('FOCUS_SOCIAL_IMAGE_SIZE: ' + img.file);
+    files.push(rel, img.file);
+    expected.add(name).add(path.basename(img.file));
+  }
+  for (const name of fs.readdirSync(dir)) if (!expected.has(name)) throw Error('FOCUS_SOCIAL_STRAY_FILE: ' + name);
   return files;
 }
 
@@ -768,6 +814,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const dailyIndex = JSON.parse(read('data/daily/index.json'));
   const socialFiles = socialGate(new Set(dailyIndex.days));
   const releasedGames = new Map([...editions, ...season.seasonEditions].map(e => [e.id, e]));
+  const focusSocialFiles = focusSocialGate(releasedGames, verifiedFinals);
   const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
     new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes,
     { pregamePins: pregamePins || loadPregamePins(), log }) : { files: new Map(), index: null, withheld: {} };
@@ -782,7 +829,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
     researchPreview ? researchPreviewAllowlist : researchAllowlist, { preview: researchPreview }) : { files: new Map(), digests: {}, withheld: {} };
   for (const [id, digest] of Object.entries(research.digests))
     analysis.index[id] = { ...(analysis.index[id] || { pregame: false, postgame: false }), research: digest, ...(researchPreview ? { researchPreview: true } : {}) };
-  const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...socialFiles, ...fonts, ...activeAssets];
+  const sourceFiles = [...ALLOW, ...followUpFiles, ...dailyFiles, ...socialFiles, ...focusSocialFiles, ...fonts, ...activeAssets];
   if (new Set(sourceFiles).size !== sourceFiles.length) throw Error('DUPLICATED_ALLOWLIST_PATH');
   sourceFiles.forEach(read); // fail closed before creating output
   const eligible = new Set([...sourceFiles, 'data/asset-registry.json',
@@ -857,4 +904,4 @@ if (require.main === module) {
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }
 }
-module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, socialGate, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, researchGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };
+module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, socialGate, focusSocialGate, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, researchGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };
