@@ -263,3 +263,54 @@ test('a card that asks for any non-file URL is blocked', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/* ---------- 2026-12-03: the published results card looked crooked (Founder 「怎麼歪歪扭扭的！」) ---------- */
+// The card posted on 2026-12-03 (11 finals) used a two-column layout whose score box was as wide as its own
+// digits, so every row had other column edges, and one long name ("Timberwolves") shrank the whole card to 78%.
+// No test rendered that layout and measured it. These do, with that day's real report.
+// These live in this file, after the other render test, so the browser renders run one after another: unit files
+// run side by side on the 2-core CI runner, and two files rendering at once made a screenshot fail there (run 47092094205).
+test('column cards with more than 8 games: one aligned row per game at full scale (real 2026-12-02 report and 15 games)', async () => {
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  assert.equal(real.finals.length, 11);
+  // Two renders only: each one starts its own browser, and the unit files run side by side on the CI runner.
+  const codes = 'ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS'.split(' ');
+  const fifteen = structuredClone(real);
+  fifteen.finals = Array.from({ length: 15 }, (_, i) => ({ ...real.finals[0], nbaGameId: '00226009' + String(i).padStart(2, '0'),
+    away: codes[i * 2], home: codes[i * 2 + 1], awayScore: 101 + i * 3, homeScore: 140 - i * 2 }));
+  for (const [name, report] of [['real', real], ['fifteen', fifteen]]) {
+    const plan = Social.planColumns(report);
+    const imgs = await Social.renderImages(plan);
+    for (const k of Object.keys(imgs)) {
+      assert.equal(imgs[k].layoutScale, 1, name + ' ' + k);                 // nothing shrinks the card
+      assert.equal(imgs[k].rows, plan.columns[k].card.items.length, name + ' ' + k);   // every game is a measured row
+    }
+  }
+});
+
+test('a row whose columns follow its own content is refused by the renderer (LAYOUT_MISALIGNED)', async () => {
+  const R = require('../../scripts/render-daily-social-d.js');
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  const plan = Social.planColumns(real);
+  const c = plan.columns.results;
+  const siteRoot = R.prepareEditorialSite(path.resolve(__dirname, '../../site'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-misaligned-'));
+  const browser = await require('playwright').chromium.launch();
+  try {
+    const html = D.cardHtml(plan.facts, { ...c.card, marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense: true, logoMode: 'production', siteRoot });
+    const ok = await R.renderPage(browser, html, path.join(dir, 'ok.html'), false);
+    assert.equal(ok.rows, 11);
+    // The published layout's rule: the score column takes the width of its own digits.
+    const crooked = html.replace('</style>', '.dense .sr-in{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto}.dense .t{justify-items:end}</style>');
+    await assert.rejects(R.renderPage(browser, crooked, path.join(dir, 'crooked.html'), false), /LAYOUT_MISALIGNED/);
+    // A score that does not fit its box is refused too.
+    const narrow = html.replace('</style>', '.dense .sr-in{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 40px}</style>');
+    await assert.rejects(R.renderPage(browser, narrow, path.join(dir, 'narrow.html'), false), /LAYOUT_MISALIGNED/);
+  } finally {
+    await browser.close();
+    fs.rmSync(siteRoot, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
