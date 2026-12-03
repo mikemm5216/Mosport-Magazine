@@ -60,7 +60,7 @@ function docLang(doc) { return doc && doc.lang !== undefined ? doc.lang : LEGACY
 const TARGET_TAIPEI = { schedule: '07:00', results: '17:30' };
 /** At most this many score lines in the 「昨日賽果」 text; the card carries every final. */
 const RESULT_LINES = 3;
-/** Column cards with more rows than this use the compact two-column layout. */
+/** Column cards with more rows than this use the compact layout (one row per game, sized to the number of games). */
 const DENSE_FROM = 8;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -409,13 +409,13 @@ async function renderImages(plan, opts = {}) {
     for (const column of COLUMNS) {
       const c = plan.columns[column];
       if (!c) continue;
-      // More than 8 rows: the compact two-column layout (single-image column cards only).
+      // More than 8 rows: the compact layout, one aligned row per game (single-image column cards only).
       const dense = c.card.items.length > DENSE_FROM;
       const html = D.cardHtml(plan.facts, { ...c.card, marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense, logoMode: 'production', siteRoot });
       const r = await R.renderPage(browser, html, path.join(tmpDir, column + '.html'), true);
       const [w, h] = jpegSize(r.jpg);
       if (w !== D.W || h !== D.H) throw new Blocked('JPEG_SIZE', column + ' ' + w + 'x' + h);
-      out[column] = { bytes: r.jpg, png: r.png, width: w, height: h, layoutScale: Number(r.scale.toFixed(3)),
+      out[column] = { bytes: r.jpg, png: r.png, width: w, height: h, layoutScale: Number(r.scale.toFixed(3)), rows: r.rows, blocks: r.blocks,
         teamLogos: r.teamLogos.map(t => t.slot.replace('team-logo:', '') + ':' + t.state) };
     }
   } finally {
