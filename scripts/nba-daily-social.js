@@ -488,8 +488,16 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   } catch (err) {
     throw new Error(platform.toUpperCase() + '_DEDUPE_UNAVAILABLE: ' + redact(err.message));
   }
-  // Same column and same day only: the other column's marker never counts as a duplicate.
-  const sameMarker = posts.filter(post => post.id && Social.parseMarker(post.text || post.caption)?.marker === col.entry.marker);
+  // Same column and same day only: the other column's marker never counts as a duplicate. The match is by
+  // column + marker day, not by the marker's wording, so a post made in the other language (the zh-TW posts
+  // from before 2026-12-03, or an English one seen from a zh-TW file) is still this column's earlier post.
+  // Whether it is this version is decided below by the whole text, which is language-specific and strict.
+  const want = Social.parseMarker(col.entry.marker);
+  if (!want || want.column !== col.column) throw new Error('COLUMN_MARKER_UNUSABLE: ' + col.column);
+  const sameMarker = posts.filter(post => {
+    const m = post.id ? Social.parseMarker(post.text || post.caption) : null;
+    return Boolean(m) && m.column === want.column && m.day === want.day;
+  });
   const latest = sameMarker[0];
   const latestText = normText(latest && (latest.text || latest.caption));
   const isThisCorrection = Boolean(latest) && latestText === fixText;
@@ -516,7 +524,7 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
     ...identity, ...found, contentHash: null, versionConfirmed: false,
     ...(otherVersionReceipt ? { receiptVersion: prior.contentHash, detail: 'RECEIPT_IS_ANOTHER_VERSION' } : {}),
     state: 'OLD_POST_FOUND_VERSION_UNCONFIRMED', error: 'OLD_POST_FOUND_VERSION_UNCONFIRMED',
-    hint: 'An earlier post with this column marker exists but its text is not this version. Nothing was posted. Check it, then dispatch step=social with correction=true to publish this version as a correction.'
+    hint: 'An earlier post for this column and day exists but its text is not this version. Nothing was posted. Check it, then dispatch step=social with correction=true to publish this version as a correction.'
   } };
 }
 

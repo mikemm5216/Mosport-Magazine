@@ -26,8 +26,11 @@ Founder's 2026-12-03 11:08 remark that the media posts were going out in Chinese
   12/2 and 12/3). It is not regenerated or edited. `validateDocument()` checks it against the zh-TW wording,
   which the generator keeps only for that purpose; `lang` must be `"en"` or absent, and English text without
   `lang` (or zh-TW text with it) does not validate. The generator has no way to write a zh-TW file.
-- A zh-TW marker and an English marker for the same column and day are different markers, so the publisher
-  does not treat a zh-TW post as the English one or the other way round. Each file is only ever posted in its own language.
+- **Dedupe is language-independent.** The publisher recognises an earlier post by **column + marker day**, whatever
+  language its marker is in. A zh-TW post and an English file for the same column and day (or the reverse) are
+  therefore the same slot: with or without receipts the run reports `OLD_POST_FOUND_VERSION_UNCONFIRMED` and
+  posts nothing; only an explicit `correction=true` publishes over it. Whether a found post *is* the file's
+  version is still decided by the strict whole-text match and the version hash, which differ by language.
 - Hashtags are unchanged (`#NBA #MOSPORT`). The Threads single-tag behaviour described under Readback is
   still open with the Founder.
 - Scope: the two columns only. The Design D carousel preview (`render-daily-social-d.js`) keeps its zh-TW
