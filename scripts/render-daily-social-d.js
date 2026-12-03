@@ -105,13 +105,17 @@ async function renderPage(browser, html, tmpFile, jpeg) {
         const blocks = [...document.querySelectorAll('.page > *')].map(e => e.getBoundingClientRect());
         const overlap = blocks.some((b, i) => i && b.top < blocks[i - 1].bottom - 1);
         // Game rows are one table: in every row the team blocks, the "@" and the score / time box start and
-        // end at the same x (to the pixel), every row is as tall as the others, and nothing in a row leaves
-        // its card. A row whose columns follow its own content (the 2026-12-03 results card) fails here.
+        // end at the same x (to the pixel), every game line is as tall as the others, and nothing in a row
+        // leaves its card. A row whose columns follow its own content (the 2026-12-03 results card) fails here.
+        // The height compared is the game line's (.sr-in), not the card's: a game may carry one highlight
+        // note under its line, which makes that card taller without moving any column (QA 2026-12-03 on #134).
         const rows = [...document.querySelectorAll('.list > article')].map(card => {
           const c = card.getBoundingClientRect();
           const cells = [...card.querySelectorAll('.sr-in > *')].map(e => e.getBoundingClientRect());
-          return { x: cells.flatMap(r => [r.left - c.left, r.right - c.left]), w: c.width, h: c.height,
-            inside: cells.every(r => r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5) &&
+          const line = card.querySelector('.sr-in').getBoundingClientRect();
+          const within = r => r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5;
+          return { x: cells.flatMap(r => [r.left - c.left, r.right - c.left]), w: c.width, h: line.height,
+            inside: within(line) && [...card.querySelectorAll('.hl')].every(e => within(e.getBoundingClientRect())) && cells.every(r => r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5) &&
               [...card.querySelectorAll('.t b')].every(b => { const r = b.getBoundingClientRect(), t = b.parentElement.getBoundingClientRect(); return r.left >= t.left - 0.5 && r.right <= t.right + 0.5; }) };
         });
         // One team-block style per card (Founder 2026-12-03 21:13): every block of every result row is filled, or

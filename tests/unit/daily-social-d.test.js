@@ -394,3 +394,51 @@ test('the renderer refuses a card that mixes filled and outlined team blocks (BL
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/* Independent QA 2026-12-03 on #134 (comment 7380225479): a valid per-game highlight made its card taller and the
+ * alignment check refused the whole results card. The check compares the game line, not the card. */
+test('a game with a highlight note: the results card still renders, on the regular and the compact layout; a crooked row is still refused', async () => {
+  const R = require('../../scripts/render-daily-social-d.js');
+  const Social = require('../../scripts/daily-social-columns.js');
+  const six = () => load();                                                    // tests/fixtures/daily/2026-11-30.json, 6 finals
+  const eleven = () => JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  const cases = [
+    ['six, first game noted (the QA input)', six, [0], ['延長賽後決勝負']],
+    ['six, two games noted', six, [1, 5], ['Decided in overtime', 'Decided in double overtime']],
+    ['eleven, one game noted', eleven, [3], ['Decided in overtime']],
+    ['eleven, first and last noted', eleven, [0, 10], ['Decided in overtime', 'Decided in overtime']]
+  ];
+  for (const [name, make, at, notes] of cases) {
+    const report = make();
+    at.forEach((i, k) => { report.finals[i].highlight = notes[k]; });
+    const plan = Social.planColumns(report);
+    const imgs = await Social.renderImages(plan);
+    assert.equal(imgs.results.rows, report.finals.length, name);
+    // Notes take room: the fit loop may reduce the type one step (two notes on eleven games: 0.92). Rows still fill the card.
+    assert.ok(imgs.results.layoutScale >= 0.9, name + ' ' + imgs.results.layoutScale);
+  }
+  // The geometry checks are unchanged for a card with a note: other column edges, or a score outside its box, are refused.
+  const report = six();
+  report.finals[0].highlight = '延長賽後決勝負';
+  const plan = Social.planColumns(report);
+  const c = plan.columns.results;
+  const siteRoot = R.prepareEditorialSite(path.resolve(__dirname, '../../site'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-noted-'));
+  const browser = await require('playwright').chromium.launch();
+  try {
+    const html = D.cardHtml(plan.facts, { ...c.card, marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense: false, logoMode: 'production', siteRoot });
+    assert.match(html, /<article class="sr rc noted"[^>]*data-game="0022600312"[\s\S]*?<p class="hl" data-fit>延長賽後決勝負<\/p>/);
+    assert.equal((await R.renderPage(browser, html, path.join(dir, 'ok.html'), false)).rows, 6);
+    const crooked = html.replace('</style>', '.sr-in{grid-template-columns:1fr auto 1fr auto}</style>');
+    await assert.rejects(R.renderPage(browser, crooked, path.join(dir, 'crooked.html'), false), /LAYOUT_MISALIGNED/);
+    const narrow = html.replace('</style>', '.sr-in{grid-template-columns:1fr auto 1fr 40px}</style>');
+    await assert.rejects(R.renderPage(browser, narrow, path.join(dir, 'narrow.html'), false), /LAYOUT_MISALIGNED/);
+    // One game line taller than the others (not a note under it) is still misaligned.
+    const tall = html.replace('</style>', '.rc:nth-child(2) .sr-in{padding-top:40px}</style>');
+    await assert.rejects(R.renderPage(browser, tall, path.join(dir, 'tall.html'), false), /LAYOUT_MISALIGNED/);
+  } finally {
+    await browser.close();
+    fs.rmSync(siteRoot, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

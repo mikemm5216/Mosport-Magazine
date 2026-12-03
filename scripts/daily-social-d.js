@@ -284,16 +284,23 @@ function teamBlock(g, pal, side, won, lang, blocks) {
   }
   return `<span class="tm${cls}" style="${style}">${logo}${name}</span>`;
 }
+/* Row tracks of a list: a game is 2 parts; a game with a highlight note is 3 (its line 2, the note 1), so every
+ * game line has the same height whether or not a note sits under it. --n is the row count the compact layout
+ * sizes its type from (a note counts as half a row). */
+function listStyle(items) {
+  const notes = items.filter(g => g.highlight).length;
+  return `--n:${items.length + notes / 2};--rows:${items.map(g => (g.highlight ? '3fr' : '2fr')).join(' ')}`;
+}
 function resultCard(g, lang, blocks) {
   if (!BLOCK_STYLES.includes(blocks)) throw new Blocked('BAD_BLOCKS', String(blocks));
   const pal = palette(g.away, g.home);
   const awayWon = g.awayScore > g.homeScore, homeWon = g.homeScore > g.awayScore;
   const label = scoreLineIn(g, lang);
-  return `<article class="sr rc" data-blocks="${esc(blocks)}" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
+  return `<article class="sr rc${g.highlight ? ' noted' : ''}" data-blocks="${esc(blocks)}" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
     `<div class="sr-in">` +
     teamBlock(g, pal, 'away', awayWon, lang, blocks) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon, lang, blocks) +
     `<span class="t score"><b><span class="${awayWon ? 'sw' : 'sl'}">${esc(g.awayScore)}</span>–<span class="${homeWon ? 'sw' : 'sl'}">${esc(g.homeScore)}</span></b></span></div>` +
-    (g.highlight ? `<p class="hl">${esc(g.highlight)}</p>` : '') + '</article>';
+    (g.highlight ? `<p class="hl" data-fit>${esc(g.highlight)}</p>` : '') + '</article>';
 }
 function slateRow(g, lang) {
   const et = langOf(lang) === 'en' ? '(ET ' + etTime(g.tipoff) + ')' : '（ET ' + etTime(g.tipoff) + '）';
@@ -327,13 +334,13 @@ function pageBodyEn(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.leagueDay))}</small></h1>` +
-      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g, 'en', card.blocks || blocksFor(facts.leagueDay))).join('')}</section>` +
+      `<section class="list" style="${listStyle(card.items)}">${card.items.map(g => resultCard(g, 'en', card.blocks || blocksFor(facts.leagueDay))).join('')}</section>` +
       host('reporter', 'ET ' + mdEn(facts.leagueDay) + ' · ' + plural(facts.finals.length, 'final', 'finals'), 'en') + foot(facts, SOURCE_EN, 'en');
   }
   if (card.kind === 'slate') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.slateDay))} · ${card.dense ? 'Taipei time' : 'Taipei time (ET in brackets)'} · Away left, home right</small></h1>` +
-      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => slateRow(g, 'en')).join('')}</section>` +
+      `<section class="list" style="${listStyle(card.items)}">${card.items.map(g => slateRow(g, 'en')).join('')}</section>` +
       host('fan', 'ET ' + mdEn(facts.slateDay) + ' · ' + plural(facts.slate.length, 'game', 'games'), 'en') + foot(facts, SLATE_SOURCE_EN, 'en');
   }
   throw new Blocked('EN_CARD_KIND', String(card.kind));
@@ -351,13 +358,13 @@ function pageBody(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title || '昨夜終場')}<small>美東 ${esc(md(facts.leagueDay))}</small></h1>` +
-      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => resultCard(g, undefined, card.blocks || blocksFor(facts.leagueDay))).join('')}</section>` +
+      `<section class="list" style="${listStyle(card.items)}">${card.items.map(g => resultCard(g, undefined, card.blocks || blocksFor(facts.leagueDay))).join('')}</section>` +
       host('reporter', (card.title ? '美東 ' + md(facts.leagueDay) + ' ' : '昨夜 ') + facts.finals.length + ' 場終場') + foot(facts, SOURCE_ZH);
   }
   if (card.kind === 'slate') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title || '今晚賽程')}<small>美東 ${esc(md(facts.slateDay))} · ${card.dense ? '台灣時間' : '台灣時間（括號 ET）'} · 左客右主</small></h1>` +
-      `<section class="list" style="--n:${card.items.length}">${card.items.map(g => slateRow(g)).join('')}</section>` +
+      `<section class="list" style="${listStyle(card.items)}">${card.items.map(g => slateRow(g)).join('')}</section>` +
       host('fan', (card.title ? '美東 ' + md(facts.slateDay) + ' ' : '今晚 ') + facts.slate.length + ' 場') + foot(facts, SLATE_SOURCE_ZH);
   }
   // closing
@@ -422,9 +429,11 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-top:1px solid var(--rule);padding-top:calc(16px * var(--k))}
 .url{flex:none;font:800 calc(30px * var(--k))/1 var(--f-cond);letter-spacing:.03em;white-space:nowrap;overflow:hidden}
 .src{min-width:0;font:500 calc(20px * var(--k))/1.35 var(--f-text);color:var(--ink2);text-align:right;white-space:nowrap;overflow:hidden}
-.dense .list{flex:1;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);gap:calc(8px * var(--k));align-content:stretch;--rh:calc(700px * var(--k) / var(--n))}
-.dense .rc,.dense .sr{display:flex;flex-direction:column;min-height:0}
-.dense .sr-in{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) calc(176px * var(--k));gap:10px;padding:0 14px}
+.dense .list{flex:1;grid-template-columns:1fr;grid-template-rows:var(--rows);gap:calc(8px * var(--k));align-content:stretch;--rh:calc(700px * var(--k) / var(--n))}
+.dense .rc,.dense .sr{display:grid;grid-template-rows:minmax(0,1fr);min-height:0}
+.dense .rc.noted{grid-template-rows:minmax(0,2fr) minmax(0,1fr)}
+.dense .hl{display:flex;align-items:center;min-height:0;padding:0 24px;font-size:calc(min(22px,var(--rh) * .36));white-space:nowrap;overflow:hidden}
+.dense .sr-in{min-height:0;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) calc(176px * var(--k));gap:10px;padding:0 14px}
 .dense .tm{gap:10px;padding:calc(min(6px,var(--rh) * .07)) 10px}
 .dense .tm mo-team-logo{--logo:calc(min(50px,var(--rh) - 24px))}
 .dense .tm b{font-size:calc(min(34px,var(--rh) * .5))}
