@@ -518,7 +518,8 @@ function correctionFixture(t, column = 'results') {
   const file = path.join(dir, 'receipts.json');
   const posts = [];
   let readbackError = false;
-  let pending = null, n = 0;
+  let readbackMutate = text => text;
+  let pending = null, n = 0, postCalls = 0;
   const state = { report, social };
   const live = liveSite(state);
   const fetch = async (url, opts = {}) => {
@@ -529,6 +530,7 @@ function correctionFixture(t, column = 'results') {
     if (identity) return identity;
     if (pathname === '/v1.0/1/threads_publishing_limit') return jsonRes({ data: [{ quota_usage: 0, config: { quota_total: 250 } }] });
     if (pathname === '/v1.0/1/threads' && opts.method === 'GET') return jsonRes({ data: posts });
+    if (opts.method === 'POST') postCalls++;
     if (pathname === '/v1.0/1/threads' && opts.method === 'POST') {
       pending = Object.fromEntries(new URLSearchParams(opts.body)).text;
       return jsonRes({ id: 'c' + (++n) });
@@ -543,7 +545,7 @@ function correctionFixture(t, column = 'results') {
       assert.equal(searchParams.get('fields'), 'id,username,permalink,timestamp,text');
       if (readbackError) return jsonRes({}, 404);
       const id = pathname.split('/').pop();
-      return jsonRes({ id, username: 'mosport.app', text: posts.find(p => p.id === id).text, permalink: 'https://www.threads.com/@mosport.app/post/' + id, timestamp: publishedAt });
+      return jsonRes({ id, username: 'mosport.app', text: readbackMutate(posts.find(p => p.id === id).text), permalink: 'https://www.threads.com/@mosport.app/post/' + id, timestamp: publishedAt });
     }
     throw new Error('UNEXPECTED_CALL ' + (opts.method || 'GET') + ' ' + pathname);
   };
@@ -555,6 +557,10 @@ function correctionFixture(t, column = 'results') {
     setSocial(doc) { state.social = doc; },
     setImages(images) { state.resultsImage = images.results; state.scheduleImage = images.schedule; },
     failReadback(value) { readbackError = value; },
+    /** What the platform returns for a post's text when it is read back (identity by default). */
+    mutateReadback(fn) { readbackMutate = fn || (text => text); },
+    /** Every POST the publisher has sent to the platform (container + publish). */
+    postCalls: () => postCalls,
     run: (opts = {}) => runAt({ column, requiredPlatforms: ['threads'], fetch, env: { THREADS_USER_ID: '1', THREADS_ACCESS_TOKEN: 't', SOCIAL_POST_RECEIPTS_FILE: file }, ...opts }),
     state: o => o.columns[column].threads
   };
@@ -1875,5 +1881,70 @@ for (const column of ['results', 'schedule']) {
     fs.rmSync(free.file);
     assert.equal(free.state(await free.run()).state, 'ALREADY_POSTED');
     assert.equal(free.posts.length, 3);
+  });
+}
+
+for (const column of ['results', 'schedule']) {
+  test('language change, ' + column + ': a zh-TW post that is still pending keeps its receipt byte for byte when the file is English; 0 POST', async t => {
+    const zh = zhDocFor(report), en = social;
+    const fx = correctionFixture(t, column);
+    const key = 'threads:1:' + column;
+    const stripTag = text => text.replace('#NBA', 'NBA'); // what Threads did on 2026-12-03
+    const receipt = () => Object.values(JSON.parse(fs.readFileSync(fx.file, 'utf8')).days).map(d => d.accounts[key]).find(Boolean);
+
+    // The zh-TW column is published; the platform returns it with one character missing → pending.
+    fx.setSocial(zh);
+    fx.mutateReadback(stripTag);
+    await assert.rejects(fx.run(), err => fx.state(err.result).state === 'PUBLISHED_TEXT_MISMATCH');
+    assert.equal(fx.posts.length, 1);
+    const sent = fx.postCalls();
+    assert.equal(sent, 2); // one container + one publish
+    const original = receipt();
+    const originalBytes = fs.readFileSync(fx.file);
+    const zhSha = sha(Buffer.from(zh.columns[column].text, 'utf8'));
+    assert.equal(original.readbackPending, true);
+    assert.equal(original.contentHash, S.columnContentHash(column, zh.columns[column]));
+    assert.equal(original.expectedTextSha256, zhSha);
+    assert.equal(original.readbackDiff.kind, 'MISSING');
+    assert.deepEqual(original.readbackDiff.expectedRun, ['U+0023']);
+    assert.equal(original.rawReadbackSha256, sha(Buffer.from(stripTag(zh.columns[column].text), 'utf8')));
+
+    // The file becomes English. Every later run leaves the receipt file exactly as it was and posts nothing,
+    // with or without the correction flag, whatever the platform returns now.
+    fx.setSocial(en);
+    const enSha = sha(Buffer.from(en.columns[column].text, 'utf8'));
+    for (const opts of [{}, {}, { correction: true }]) {
+      for (const mutate of [stripTag, null]) {
+        fx.mutateReadback(mutate);
+        await assert.rejects(fx.run(opts), err => {
+          const r = fx.state(err.result);
+          assert.equal(r.state, 'OLD_POST_FOUND_VERSION_UNCONFIRMED');
+          assert.equal(r.detail, 'PENDING_RECEIPT_IS_ANOTHER_VERSION');
+          assert.equal(r.id, original.id);
+          assert.equal(r.receiptVersion, original.contentHash);
+          assert.equal(r.contentHash, null);
+          return true;
+        });
+        assert.ok(fs.readFileSync(fx.file).equals(originalBytes));
+      }
+    }
+    assert.equal(fs.readFileSync(fx.file, 'utf8').includes(enSha), false);
+    assert.equal(fx.postCalls(), sent);
+    assert.equal(fx.posts.length, 1);
+
+    // Back on the version that was sent, the receipt is still checked against that version: still pending
+    // with the same expected hash while the platform's text differs, confirmed once it matches. Still 0 POST.
+    fx.setSocial(zh);
+    fx.mutateReadback(stripTag);
+    await assert.rejects(fx.run(), err => fx.state(err.result).state === 'PUBLISHED_TEXT_MISMATCH');
+    assert.equal(receipt().expectedTextSha256, zhSha);
+    assert.deepEqual(receipt().readbackDiff.expectedRun, ['U+0023']);
+    fx.mutateReadback(null);
+    assert.equal(fx.state(await fx.run()).state, 'ALREADY_POSTED');
+    const confirmed = receipt();
+    assert.equal(confirmed.readbackPending, false);
+    assert.equal(confirmed.textSha256, zhSha);
+    assert.equal(confirmed.contentHash, original.contentHash);
+    assert.equal(fx.postCalls(), sent);
   });
 }

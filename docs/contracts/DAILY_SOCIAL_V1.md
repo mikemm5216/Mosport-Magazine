@@ -31,6 +31,12 @@ Founder's 2026-12-03 11:08 remark that the media posts were going out in Chinese
   therefore the same slot: with or without receipts the run reports `OLD_POST_FOUND_VERSION_UNCONFIRMED` and
   posts nothing; only an explicit `correction=true` publishes over it. Whether a found post *is* the file's
   version is still decided by the strict whole-text match and the version hash, which differ by language.
+- **A pending receipt belongs to the version that was sent.** If a post's text is still unconfirmed
+  (`readbackPending`) and the file is now another version of that column (for example the zh-TW post of
+  2026-12-03 and an English file), the run reports `OLD_POST_FOUND_VERSION_UNCONFIRMED` /
+  `PENDING_RECEIPT_IS_ANOTHER_VERSION`, does not compare the post with the current text, does not write the
+  receipt, and posts nothing, also with `correction=true`. The receipt's `expectedTextSha256` and
+  `readbackDiff` stay those of the text that was sent; only a run whose file is that version can confirm it.
 - Hashtags are unchanged (`#NBA #MOSPORT`). The Threads single-tag behaviour described under Readback is
   still open with the Founder.
 - Scope: the two columns only. The Design D carousel preview (`render-daily-social-d.js`) keeps its zh-TW

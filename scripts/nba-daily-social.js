@@ -470,6 +470,21 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   };
   const ctx = { identity, save, confirm, hash, tag };
 
+  if (prior?.readbackPending && prior.contentHash !== hash) {
+    // The unconfirmed post was sent as another version of this column (for example the zh-TW text, while the
+    // file is now English). Its receipt is that version's evidence: the expected text hash and the readback
+    // difference recorded there describe the text that was actually sent. Comparing the post with the current
+    // file's text would overwrite them with a comparison that never applied. So: no readback against this
+    // text, no write to the receipt, no post and no correction over it. The receipt is confirmed only by a
+    // run whose file is the version that was sent.
+    return { ...ctx, done: {
+      ...identity, id: prior.id, permalink: prior.permalink || null, publishedAt: prior.publishedAt || null,
+      contentHash: null, versionConfirmed: false, receiptVersion: prior.contentHash || null,
+      detail: 'PENDING_RECEIPT_IS_ANOTHER_VERSION',
+      state: 'OLD_POST_FOUND_VERSION_UNCONFIRMED', error: 'OLD_POST_FOUND_VERSION_UNCONFIRMED',
+      hint: 'An earlier post for this column and day was sent as another version and its text is still unconfirmed. Nothing was posted and its receipt was left as it is. Resolve that post first.'
+    } };
+  }
   if (prior?.readbackPending) {
     // An acknowledged post whose text is not confirmed yet: read it again against the form it was sent in.
     const checked = await confirm(prior, 'ALREADY_POSTED', prior.correction ? fixRaw : text);
