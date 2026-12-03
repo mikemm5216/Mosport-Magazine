@@ -371,6 +371,38 @@ const REQUIRED_PLATFORMS = ['threads', 'instagram'];
 const textSha = t => createHash('sha256').update(String(t), 'utf8').digest('hex');
 const normText = t => String(t || '').normalize('NFC').replace(/\r\n/g, '\n').trim();
 const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
+const cpHex = ch => (ch === undefined ? null : 'U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0'));
+
+/**
+ * Where two texts first differ, by code point, and what kind of difference it is. Evidence for a readback
+ * mismatch, so nobody has to guess from two hashes:
+ *   TRUNCATED  the readback is a strict prefix of the expected text
+ *   MISSING    the readback equals the expected text with one run of code points removed
+ *   EXTRA      the readback equals the expected text with one run of code points inserted
+ *   CHANGED    anything else (other characters, digits, names)
+ * Every kind is a mismatch. This only describes; it never makes a text acceptable.
+ */
+function textDiff(expected, got) {
+  const a = [...String(expected)], b = [...String(got)];
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (i === a.length && i === b.length) return null;
+  let tail = 0;
+  while (tail < a.length - i && tail < b.length - i && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const removed = a.slice(i, a.length - tail), added = b.slice(i, b.length - tail);
+  let kind = 'CHANGED';
+  if (!added.length && removed.length) kind = tail === 0 ? 'TRUNCATED' : 'MISSING';
+  else if (added.length && !removed.length) kind = 'EXTRA';
+  const before = a.slice(0, i);
+  const lastNl = before.lastIndexOf('\n');
+  return {
+    kind, index: i, line: before.filter(c => c === '\n').length + 1, column: i - lastNl,
+    expectedLength: a.length, readbackLength: b.length,
+    expectedCodePoint: cpHex(a[i]), readbackCodePoint: cpHex(b[i]),
+    expectedRun: removed.slice(0, 24).map(cpHex), readbackRun: added.slice(0, 24).map(cpHex),
+    expectedRunLength: removed.length, readbackRunLength: added.length
+  };
+}
 
 /**
  * Look at one platform for one column without writing a post. Returns
@@ -418,13 +450,20 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
       save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha });
       return { ...receipt, ...meta, state: 'PUBLISHED_TEXT_UNCONFIRMED', error: 'POST_READBACK_TEXT_MISSING', expectedTextSha256: expectedSha };
     }
+    // rawReadbackSha256: the bytes the platform returned. canonicalReadbackSha256: after the only canonical
+    // form this job applies (NFC, CRLF → LF, outer whitespace). readbackTextSha256 is the canonical one (kept
+    // under its earlier name). No other normalisation exists: a removed, added or changed code point is a
+    // mismatch whatever the platform's reason, and the post stays pending.
     const readSha = textSha(normText(got));
+    const hashes = { readbackTextSha256: readSha, rawReadbackSha256: textSha(got), canonicalReadbackSha256: readSha };
     if (normText(got) !== normText(expectedText)) {
-      save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha, readbackTextSha256: readSha });
+      const diff = textDiff(normText(expectedText), normText(got));
+      save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha, ...hashes, readbackDiff: diff });
       return { ...receipt, ...meta, state: 'PUBLISHED_TEXT_MISMATCH', error: 'POST_READBACK_TEXT_MISMATCH',
-        expectedTextSha256: expectedSha, readbackTextSha256: readSha };
+        expectedTextSha256: expectedSha, ...hashes, readbackDiff: diff };
     }
-    const confirmed = { ...receipt, ...meta, readbackPending: false, textSha256: expectedSha, readbackTextSha256: readSha };
+    const confirmed = { ...receipt, ...meta, readbackPending: false, textSha256: expectedSha, ...hashes };
+    delete confirmed.readbackDiff;
     delete confirmed.expectedTextSha256;
     save(confirmed);
     return { ...confirmed, state: confirmedState };
@@ -844,6 +883,73 @@ function scheduledTaskDay(column, taskTime, opts = {}) {
   return { day: require('./nba-daily-report.js').scheduledSocialDay(at), taskTime: at };
 }
 
+/* Scheduled 今日賽程 slots (UTC cron → Taipei): the primary slot, a backup slot in case GitHub drops the
+ * primary (it did on 2026-12-03), and the monitor that checks afterwards that the column went out. */
+const SCHEDULE_CRONS = { primary: '15 22 * * *', backup: '40 22 * * *', monitor: '0 23 * * *' };
+
+/**
+ * 07:00 Taipei check for 今日賽程: did this task's column reach every required platform?
+ * Reads only checked-out files, the receipts file and the scheduled-run history; posts nothing.
+ *   { status: 'SKIP_NO_GAMES' }  no game on the official schedule for the task's ET slate: normal
+ *   { status: 'OK' }             a receipt confirms this version on every required platform
+ *   { status: 'MISSING', missing: [...] }  anything else; `missing` says what, per platform
+ * A receipt counts only if it is for this version (contentHash) and its text was confirmed by readback
+ * (not readbackPending). An unreadable receipts file counts as missing: the monitor never assumes delivery.
+ */
+function socialMonitor({ taskTime, receiptsFile, runs = [], siteRoot, slateFor } = {}) {
+  if (typeof taskTime !== 'string' || !Number.isFinite(Date.parse(taskTime))) throw new Error('TASK_TIME_UNKNOWN');
+  const at = new Date(taskTime).toISOString();
+  const root = path.resolve(siteRoot || path.join(__dirname, '..', 'site'));
+  const out = { schema: 'mosport-media/daily-social-monitor@1', column: 'schedule', taskTime: at, requiredPlatforms: REQUIRED_PLATFORMS, missing: [] };
+  // Scheduled runs of this task's two slots, created since the primary slot time on the task's UTC day.
+  const since = Date.parse(at.slice(0, 10) + 'T22:15:00Z') - (Date.parse(at) < Date.parse(at.slice(0, 10) + 'T22:15:00Z') ? 24 * 3600e3 : 0);
+  out.runs = {};
+  for (const [slot, cron] of [['primary', SCHEDULE_CRONS.primary], ['backup', SCHEDULE_CRONS.backup]]) {
+    const run = runs.find(r => r.displayTitle === 'NBA schedule: ' + cron && Date.parse(r.createdAt) >= since && Date.parse(r.createdAt) <= Date.parse(at));
+    out.runs[slot] = run ? { id: run.databaseId, createdAt: run.createdAt } : null;
+  }
+  let day;
+  try {
+    day = Social.scheduledScheduleDay(at, { siteRoot: root, slateFor }).day;
+  } catch (err) {
+    out.status = 'MISSING';
+    out.alertKey = alertKey('schedule', { runCreatedAt: at, siteRoot: root });
+    out.missing.push({ platform: 'all', reason: err.code || 'SCHEDULE_FILE_MISSING', detail: err.message });
+    return out;
+  }
+  if (!day) return { ...out, status: 'SKIP_NO_GAMES' };
+  out.day = day;
+  out.alertKey = alertKey('schedule', { day, siteRoot: root });
+  const entry = JSON.parse(fs.readFileSync(path.join(root, Social.socialRel(day)), 'utf8')).columns.schedule;
+  const hash = columnContentHash('schedule', entry);
+  out.marker = entry.marker;
+  out.contentHash = hash;
+  let accounts = null;
+  try {
+    if (receiptsFile && fs.existsSync(receiptsFile)) accounts = readReceipts(receiptsFile).days[day]?.accounts || {};
+  } catch { accounts = null; }
+  out.receipts = {};
+  for (const platform of REQUIRED_PLATFORMS) {
+    if (accounts === null) {
+      out.missing.push({ platform, reason: 'RECEIPTS_UNAVAILABLE' });
+      continue;
+    }
+    const found = Object.entries(accounts).filter(([k]) => k.startsWith(platform + ':') && k.endsWith(':schedule')).map(([, r]) => r);
+    const ok = found.find(r => r.id && r.contentHash === hash && !r.readbackPending);
+    if (ok) {
+      out.receipts[platform] = { id: ok.id, permalink: ok.permalink || null, textSha256: ok.textSha256 || null };
+      continue;
+    }
+    const pending = found.find(r => r.id && r.readbackPending);
+    const other = found.find(r => r.id);
+    out.missing.push(pending
+      ? { platform, reason: 'RECEIPT_TEXT_UNCONFIRMED', id: pending.id, permalink: pending.permalink || null }
+      : other ? { platform, reason: 'RECEIPT_IS_ANOTHER_VERSION', id: other.id } : { platform, reason: 'NO_RECEIPT' });
+  }
+  out.status = out.missing.length ? 'MISSING' : 'OK';
+  return out;
+}
+
 async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({
     args: argv,
@@ -858,9 +964,18 @@ async function main(argv = process.argv.slice(2)) {
       now: { type: 'string' },
       'run-created-at': { type: 'string' },
       'scheduled-day': { type: 'boolean' },
+      monitor: { type: 'boolean' },
+      receipts: { type: 'string' },
+      history: { type: 'string' },
       column: { type: 'string', default: 'all' }
     }
   });
+  if (values.monitor) {
+    let runs = [];
+    try { if (values.history) runs = JSON.parse(fs.readFileSync(values.history, 'utf8')); } catch { runs = []; }
+    console.log(JSON.stringify(socialMonitor({ taskTime: values['run-created-at'], receiptsFile: values.receipts, runs }), null, 2));
+    return;
+  }
   if (values['scheduled-day']) {
     console.log(scheduledTaskDay(values.column, values['run-created-at']).day);
     return;
@@ -883,7 +998,7 @@ async function main(argv = process.argv.slice(2)) {
 module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
   productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
-  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform
+  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, socialMonitor, SCHEDULE_CRONS, normText
 };
 
 if (require.main === module) {

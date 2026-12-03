@@ -30,7 +30,7 @@ Optional repository variables `THREADS_TOKEN_EXPIRES_AT` and `IG_TOKEN_EXPIRES_A
 Two repository **variables** (Settings → Secrets and variables → Actions → Variables) control the schedules separately:
 
 - `MOSPORT_DAILY_REPORT_ENABLED=all` runs the 16:30 Taipei daily report (site page, JSON and card).
-- `MOSPORT_SOCIAL_ENABLED=on` additionally runs the scheduled social posts: 「昨日賽果」 at 17:30 / 17:52 Taipei and 「今日賽程」 in the 06:30 Taipei slot (cron `30 22 * * *` UTC; target on air by 07:00, the half hour is a buffer for GitHub schedule delay). Every scheduled social slot needs **both** `MOSPORT_DAILY_REPORT_ENABLED=all` and `MOSPORT_SOCIAL_ENABLED=on`. Any other value, or no variable, skips scheduled posting while the daily report keeps running. A manual `workflow_dispatch` with `step=social` is not affected by this switch.
+- `MOSPORT_SOCIAL_ENABLED=on` additionally runs the scheduled social posts: 「昨日賽果」 at 17:30 / 17:52 Taipei and 「今日賽程」 in a primary slot at 06:15 Taipei (cron `15 22 * * *` UTC) and a backup slot at 06:40 (`40 22 * * *`), target on air by 07:00. The backup exists because GitHub did not start the single 06:30 slot on 2026-12-03; it posts only what the primary did not deliver. At 07:00 (`0 23 * * *`) a monitor checks the column's receipts and updates the alert if a platform is missing (same two switches; off = no check). Every scheduled social slot needs **both** `MOSPORT_DAILY_REPORT_ENABLED=all` and `MOSPORT_SOCIAL_ENABLED=on`. Any other value, or no variable, skips scheduled posting while the daily report keeps running. A manual `workflow_dispatch` with `step=social` is not affected by this switch.
 
 ## 1. Create a Meta app
 
@@ -102,7 +102,7 @@ Confirm `username` is `mosport.app`. A System User token has no 60-day refresh; 
 
 - The 16:30 Taipei job waits for `nba-daily-results.yml` to finish merging, then writes `site/data/daily/YYYY-MM-DD.json` and `site/data/daily/YYYY-MM-DD-ig.jpg`, plus the zh-TW social columns `site/data/social/YYYY-MM-DD.json`, `-schedule.jpg` and `-results.jpg` ([contract and date mapping](../contracts/DAILY_SOCIAL_V1.md)), opens one bot PR, and squash-merges it. Vercel then deploys `https://www.mosport.app/daily.html?date=YYYY-MM-DD` and `https://www.mosport.app/data/social/YYYY-MM-DD.json`.
 - Posts come only from `https://www.mosport.app/data/social/YYYY-MM-DD.json`. Each column has one `text`; Threads and the Instagram caption send it byte for byte; X is manual and its draft is the same text (see [X-SOCIAL-SETUP.md](X-SOCIAL-SETUP.md#manual-x-post-current-2026-12-02)). The daily JSON's English `copy` is never posted. A missing or invalid social file, a column missing while the source has its data, or a card that is not live with the recorded hash fails the run with `SOCIAL_COLUMN_MISSING`, `SOCIAL_COLUMN_INVALID` or `SOCIAL_IMAGE_*` (the social alert issue opens); there is no fallback. A column the source has no data for (no slate) is reported as `SKIPPED_NO_DATA`.
-- `--column results` (17:30 / 17:52 slots), `--column schedule` (06:30 slot) or `--column all` (manual default, `workflow_dispatch` input `column`). 「今日賽程」 is refused with `SCHEDULE_ALREADY_STARTED` once its first game has started.
+- `--column results` (17:30 / 17:52 slots), `--column schedule` (06:15 / 06:40 slots) or `--column all` (manual default, `workflow_dispatch` input `column`). 「今日賽程」 is refused with `SCHEDULE_ALREADY_STARTED` once its first game has started.
 - After the daily JSON for the chosen ET day is live with the checked-out hash, the social file names those exact bytes, and each card is live, per column:
   - Threads: `POST /{user-id}/threads` (`media_type=IMAGE`, `image_url` = the column card, `text`) then `POST /{user-id}/threads_publish`
   - Instagram: `POST /{user-id}/media` with the column card as public `image_url` (JPEG only; Instagram rejects PNG) and `caption` = the column text, then `POST /{user-id}/media_publish`
@@ -111,7 +111,7 @@ Confirm `username` is `mosport.app`. A System User token has no 60-day refresh; 
 
 ### Before turning on the column slots
 
-`MOSPORT_SOCIAL_ENABLED` is not `on` today, so the 06:30 and 17:30 / 17:52 slots post nothing. Before
+`MOSPORT_SOCIAL_ENABLED` is not `on` today, so the 06:15 / 06:40 and 17:30 / 17:52 slots post nothing. Before
 Michael sets it (repository variable, his decision; no agent changes it):
 
 1. The first bot daily PR after this change carries `site/data/social/<ET day>.json` and both cards; check
@@ -157,7 +157,7 @@ Before any live post, the job uses the Threads publishing credentials to read `G
   `actions: read` for this). If even that is unavailable the alert entry says `ALERT_TARGET_UNKNOWN` and is keyed to
   the workflow run id.
 - **A scheduled slot is one task, whenever it runs.** Which file it posts, and its alert key, come from the workflow
-  run's original creation time, not from the clock. Re-running yesterday's 06:30 run today selects yesterday's file
+  run's original creation time, not from the clock. Re-running yesterday's 06:15 run today selects yesterday's file
   again (never today's), and the publisher then refuses it with `SCHEDULE_ALREADY_STARTED` if the games have begun.
   If the run's creation time cannot be read, the slot fails with `TASK_TIME_UNKNOWN` instead of guessing.
 - **`PUBLISHED_TEXT_MISMATCH` / `PUBLISHED_TEXT_UNCONFIRMED`**: the platform accepted the post, but the text read back
@@ -165,7 +165,7 @@ Before any live post, the job uses the Threads publishing credentials to read `G
   at the post; nothing is reposted automatically. If the platform's text is wrong, delete it there and rerun, or
   dispatch with `correction=true`.
 - **Alert entries are per target Taipei date and column** (`mosport-daily-social-failure:<Taipei date>:<column>`), in
-  the existing alert issue. 「昨日賽果」 17:30 and the next morning's 「今日賽程」 06:30 get separate entries even though
+  the existing alert issue. 「昨日賽果」 17:30 and the next morning's 「今日賽程」 get separate entries even though
   they fall on the same UTC day; the 17:52 retry of the same column adds nothing new.
 - **`OLD_POST_FOUND_VERSION_UNCONFIRMED`**: the account already has a post with this column's marker, but its text is
   not the current version and no receipt says otherwise. Nothing was posted. Look at the post (`id` / `permalink` in
@@ -176,3 +176,22 @@ Before any live post, the job uses the Threads publishing credentials to read `G
 - **「今日賽程」 without a daily report**: after a night with no finals the 16:30 run opens a bot PR that only adds
   `site/data/social/<ET day>.json` and its schedule card (title "Social 今日賽程 column for ET slate …"). It goes through
   the same verify, public build and squash-merge path as the daily report PR.
+
+## 9. After the 2026-12-03 first run (issue #124)
+
+- **The alert job is green when the alert was recorded.** `social_alert` succeeds when it created the issue, found the
+  key already there, or added a comment; it fails only when the GitHub API call failed or was refused. The failed
+  post itself shows on the `social` job. One entry per target Taipei date and column, as before.
+- **`PUBLISHED_TEXT_MISMATCH` now says where.** The run output and the receipt carry `readbackDiff` (kind, code point
+  index, line / column, the code points) plus `rawReadbackSha256` and `canonicalReadbackSha256`.
+- **Threads and hashtags.** On 2026-12-03 Threads returned 「今日賽程」 with `#NBA #MOSPORT` as `NBA #MOSPORT`
+  (Instagram returned the text unchanged). As long as the shared text has two hashtags, Threads is expected to
+  mismatch every day and stay pending. Nothing is reposted. The decision (single hashtag in the shared text, or
+  another rule) is the Founder's.
+- **07:00 monitor.** If neither morning slot ran, or a platform has no confirmed receipt by 07:00 Taipei, the alert
+  issue gets the task's entry with `07:00 監控：…` and the reason per platform (`NO_RECEIPT`,
+  `RECEIPT_TEXT_UNCONFIRMED`, `RECEIPT_IS_ANOTHER_VERSION`, `RECEIPTS_UNAVAILABLE`, `SCHEDULE_FILE_MISSING`). The
+  monitor is itself a scheduled run: if GitHub drops that slot too, nothing reports it.
+- **Closing a pending post.** A post whose text does not match stays `readbackPending` until its text on the platform
+  equals this version (edit it on the platform, then rerun: it is read again and confirmed) or the operator replaces
+  it with `correction=true`. There is no switch that marks a mismatching post as delivered.

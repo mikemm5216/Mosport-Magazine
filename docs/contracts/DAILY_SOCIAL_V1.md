@@ -36,7 +36,7 @@ Worked example, `2026-12-01.json`:
 
 So on Taipei 12/3 the 07:00 「今日賽程」 post comes from `2026-12-01.json`, and the 17:30 「昨日賽果」 post
 comes from `2026-12-02.json` (ET 12/2 finals). `publishTargetTaipei` is documentation; only the workflow
-slot decides when anything runs (the 「今日賽程」 cron is `30 22 * * *` UTC = 06:30 Taipei, a buffer before the 07:00 target), and the publisher refuses 「今日賽程」 once its first game has started.
+slot decides when anything runs (「今日賽程」 has a primary cron `15 22 * * *` UTC = 06:15 Taipei and a backup `40 22 * * *` = 06:40, before the 07:00 target; `0 23 * * *` = 07:00 is the monitor), and the publisher refuses 「今日賽程」 once its first game has started.
 
 ## Document
 
@@ -132,7 +132,7 @@ in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any colum
 - When the daily report for that day is published later, the file is rebuilt from it (both columns). The schedule
   column keeps the same marker, text and `facts_sha256`, so it is not a new version and is not posted twice.
 - A schedule-only file never carries 「昨日賽果」; the validator refuses it.
-- The 06:30 slot picks its file with `daily-social-columns.js scheduled-schedule-day`: the file whose schedule column
+- The 06:15 and 06:40 slots pick their file with `daily-social-columns.js scheduled-schedule-day`: the file whose schedule column
   covers today's ET slate. It does not read the daily report index. No game that ET day → skip (normal). Games on the
   schedule but no such file → `SCHEDULE_FILE_MISSING`, the job fails and the alert opens.
 
@@ -167,3 +167,25 @@ in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any colum
   post or an unconfirmed old post makes the run
   `SOCIAL_PARTIAL_OR_FAILED` (`partial: true` when the other platform delivered). The delivered platform keeps its
   receipt; a rerun only posts where the version is missing. One platform never waits for the other.
+
+## Readback evidence (2026-12-03, issue #124)
+
+- A readback result carries `rawReadbackSha256` (the platform's bytes) and `canonicalReadbackSha256` (after the only
+  canonical form: NFC, CRLF → LF, outer whitespace; `readbackTextSha256` is the same value under its earlier name).
+- On a mismatch it also carries `readbackDiff`: `kind` (`TRUNCATED`, `MISSING`, `EXTRA`, `CHANGED`), the code point
+  `index`, `line` / `column`, both lengths and the code points involved. This is evidence only. Every kind is a
+  mismatch; the post stays `readbackPending`, is never reposted, and the other platform's delivery is untouched.
+- No platform-specific rewriting is accepted. Known case: Threads returned the 2026-12-03 「今日賽程」 text with the
+  first hashtag's `#` removed (`#NBA #MOSPORT` → `NBA #MOSPORT`, one `MISSING` U+0023 at code point 109). That is a
+  mismatch by this contract; whether the shared text should carry a single hashtag is an open product decision.
+
+## Slots and the 07:00 monitor
+
+- 「今日賽程」 has two posting slots, primary 06:15 and backup 06:40 Taipei. They are the same task (same file, same
+  version hash, same alert key). The backup posts only where a required platform has no confirmed delivery: receipts,
+  the platform timeline (whole-text match) and `readbackPending` keep it from posting twice. The workflow runs one
+  job at a time (`concurrency`), so the two slots are never in flight together.
+- 07:00 Taipei: `nba-daily-social.js --monitor` (in `slot_check`) checks that this task's column has a receipt for
+  this version, confirmed by readback, on Threads and Instagram. No game on the official schedule → skipped. Anything
+  else (no receipt, text unconfirmed, receipt for another version, receipts unavailable, no file) is reported under
+  the task's alert key. It reads the receipts cache, the run history and checked-out files, and never posts.

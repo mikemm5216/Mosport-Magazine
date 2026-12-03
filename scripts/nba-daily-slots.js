@@ -19,8 +19,11 @@ const slots = {
     '57 8 * * *': 'report',
     '30 9 * * *': 'social',
     '52 9 * * *': 'social',
-    // 06:30 Asia/Taipei slot (target 07:00) 「今日賽程」 column (scripts/daily-social-columns.js); gated like the other social slots.
-    '30 22 * * *': 'social'
+    // 「今日賽程」 column (scripts/daily-social-columns.js): 06:15 Asia/Taipei primary slot and 06:40 backup slot,
+    // gated like the other social slots; 07:00 monitor that checks the column's receipts (slot_check).
+    '15 22 * * *': 'social',
+    '40 22 * * *': 'social',
+    '0 23 * * *': 'monitor'
   }
 };
 
