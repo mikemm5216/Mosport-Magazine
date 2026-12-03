@@ -625,6 +625,15 @@ test('standings fallback: --check-publish recomputes from the staged index, not 
   const repo = path.join(tmp, 'repo'), trusted = path.join(tmp, 'trusted');
   const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { encoding: 'utf8' });
   for (const rel of ['scripts', 'site/js', 'site/data']) fs.cpSync(path.join(REPO, rel), path.join(repo, rel), { recursive: true });
+  // The results workflow freezes the data it wrote read-only (chmod -R a-w) before these tests run, and
+  // cpSync keeps those modes. Only this temporary copy is made writable; the checkout is not touched.
+  const unfreeze = p => { const st = fs.lstatSync(p); if (st.isSymbolicLink()) return;
+    fs.chmodSync(p, st.mode | (st.isDirectory() ? 0o700 : 0o600));
+    if (st.isDirectory()) for (const name of fs.readdirSync(p)) unfreeze(path.join(p, name)); };
+  unfreeze(repo);
+  // The replay starts from a fixed base table (the standings published 2026-11-29), not from whatever
+  // table the checkout holds: a run that has just written a newer table must not change this test.
+  fs.writeFileSync(path.join(repo, 'site/data/nba-standings.json'), fs.readFileSync(path.join(__dirname, '../fixtures/nba-standings-2026-11-29.json')));
   const id = '0022600311';
   const file = rel => path.join(repo, 'site', rel);
   const real = { box: JSON.parse(fs.readFileSync(file('data/nba-game-boxes.json'))), pins: fs.readFileSync(file('js/data/result-pins.js'), 'utf8'),
