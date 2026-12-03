@@ -71,7 +71,20 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
   const base = 'http://127.0.0.1:' + server.address().port + '/';
   const cfgText = fs.readFileSync(path.join(out, 'js/production-config.js'), 'utf8');
   const cfg = (() => { const window = {}; new Function('window', cfgText)(window); return window.MOSPORT_CONFIG; })();
-  const standings = JSON.parse(fs.readFileSync(path.join(out, 'data/nba-standings.json'), 'utf8'));
+  // The table this test reads is pinned: the checkout's own table changes with every results run
+  // (two-source one day, rebuilt from official finals with ESPN as its live source the next), and
+  // the assertions below are about one known table. The throw-away build gets the pinned copy too,
+  // so the un-routed page loads further down read the same table.
+  const standings = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../fixtures/nba-standings-2026-11-29.json'), 'utf8'));
+  // Replaced, not overwritten: a results run tests with its data files read-only, and a copy can
+  // carry that mode into the build.
+  fs.rmSync(path.join(out, 'data/nba-standings.json'), { force: true });
+  fs.writeFileSync(path.join(out, 'data/nba-standings.json'), JSON.stringify(standings));
+  // The same table as a results run writes it when stats.nba.com does not answer: one live source
+  // (ESPN) and the official finals it was rebuilt from.
+  const ESPN_API = 'https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027';
+  const fallback = { ...standings, sources: [{ url: ESPN_API, observedAt: standings.observedAt }],
+    basis: { previousObservedAt: '2026-11-28T06:30:00.000Z', boxes: ['0022600302'] } };
   // A Taipei day with ten published finals (2026-11-29 ET), read the next evening.
   const CLOCK = new Date('2026-11-30T12:00:00Z');
   const DAY = '2026-11-30';
@@ -94,9 +107,21 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       assert.equal(await page.locator('#side-standings ~ .as-of').innerText(), 'Standings as of 29 Nov 14:31');
       assert.match(await page.locator('.cl-streak .cl-deck').innerText(), / · standings as of 29 Nov 14:31$/);
       assert.equal(await page.getByText(/not counted|尚未計入/).count(), 0);
-      for (const href of await page.locator('.side a.source').evaluateAll(as => as.map(a => a.href)))
-        assert.equal(href, 'https://www.nba.com/standings');
+      // A table read from stats.nba.com and ESPN links the official NBA page, never the API host.
+      assert.deepEqual(await page.locator('.side a.source').evaluateAll(as => [...new Set(as.map(a => a.href + ' ' + a.textContent))]),
+        ['https://www.nba.com/standings NBA standings ↗']);
       assert.equal(await page.locator('a[href*="stats.nba.com"]').count(), 0);
+      // A table written without stats.nba.com names the source it was actually read from: the ESPN
+      // standings page, never the NBA page and never the API host (results run 47138159136).
+      await page.unroute('**/data/nba-standings.json');
+      await page.route('**/data/nba-standings.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(fallback) }));
+      await page.reload();
+      await page.locator('#side-standings').waitFor();
+      assert.deepEqual(await page.locator('.side a.source').evaluateAll(as => [...new Set(as.map(a => a.href + ' ' + a.textContent))]),
+        ['https://www.espn.com/nba/standings ESPN standings ↗']);
+      assert.equal(await page.locator('a[href*="nba.com/standings"]').count(), 0);
+      assert.equal(await page.locator('a[href*="site.api.espn.com"], a[href*="stats.nba.com"]').count(), 0);
+      assert.ok(await page.locator('.standings tbody tr').count() > 0, 'the fallback table itself is shown');
       // Standings observed after every final on the page: no mark.
       await page.unroute('**/data/nba-standings.json');
       await page.route('**/data/nba-standings.json', r => r.fulfill({ contentType: 'application/json',
