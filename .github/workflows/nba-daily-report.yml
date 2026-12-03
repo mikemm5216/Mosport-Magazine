@@ -73,8 +73,14 @@ on:
 
 permissions: {}
 
+# One run at a time for everything that writes or posts (report, both 今日賽程 slots, 昨日賽果, manual runs):
+# they share the group `mosport-nba-daily-report`, so two posting runs are never in flight together.
+# GitHub keeps one running and ONE pending run per group; a newer pending run cancels the older pending one
+# (cancel-in-progress: false only protects the running one). The 07:00 monitor is read-only, so it gets its own
+# group: when the 06:15 primary is still running and the 06:40 backup is waiting, the monitor arriving at 07:00
+# must not take the backup's place in the queue.
 concurrency:
-  group: mosport-nba-daily-report
+  group: ${{ github.event_name == 'schedule' && github.event.schedule == '0 23 * * *' && 'mosport-nba-daily-monitor' || 'mosport-nba-daily-report' }}
   cancel-in-progress: false
 
 env:
@@ -401,7 +407,7 @@ jobs:
           fi
           history="$RUNNER_TEMP/social-slots.json"
           gh run list --workflow nba-daily-report.yml --branch main --event schedule --limit 100 \
-            --json databaseId,displayTitle,createdAt > "$history" || echo '[]' > "$history"
+            --json databaseId,displayTitle,createdAt,status,conclusion > "$history" || echo '[]' > "$history"
           out="$RUNNER_TEMP/monitor.json"
           if ! node scripts/nba-daily-social.js --monitor --run-created-at "$created" \
               --receipts "$RUNNER_TEMP/x-receipts.json" --history "$history" > "$out"; then
@@ -414,10 +420,12 @@ jobs:
             const lines = ["### 今日賽程 monitor: " + r.status];
             if (r.runs) lines.push("- primary run: " + (r.runs.primary ? r.runs.primary.id : "none"), "- backup run: " + (r.runs.backup ? r.runs.backup.id : "none"));
             for (const m of r.missing || []) lines.push("- missing " + m.platform + ": " + m.reason);
+            if ((r.slotsInProgress || []).length) lines.push("- still running or queued at check time: " + r.slotsInProgress.join(", "));
             console.log(lines.join("\n"));
             const fs = require("fs");
             if (r.status === "MISSING") {
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, "social_missing=" + r.missing.map(m => m.platform + ":" + m.reason).join(",") + "\n");
+              const waiting = (r.slotsInProgress || []).map(s => "slot-" + s + ":STILL_RUNNING");
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "social_missing=" + r.missing.map(m => m.platform + ":" + m.reason).concat(waiting).join(",") + "\n");
               if (r.alertKey) fs.appendFileSync(process.env.GITHUB_OUTPUT, "alert_key=" + r.alertKey + "\n");
             }
           ' "$out" >> "$GITHUB_STEP_SUMMARY"

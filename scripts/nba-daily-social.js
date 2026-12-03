@@ -895,6 +895,7 @@ const SCHEDULE_CRONS = { primary: '15 22 * * *', backup: '40 22 * * *', monitor:
  *   { status: 'MISSING', missing: [...] }  anything else; `missing` says what, per platform
  * A receipt counts only if it is for this version (contentHash) and its text was confirmed by readback
  * (not readbackPending). An unreadable receipts file counts as missing: the monitor never assumes delivery.
+ * `slotsInProgress` names a posting slot that had not finished when the monitor looked.
  */
 function socialMonitor({ taskTime, receiptsFile, runs = [], siteRoot, slateFor } = {}) {
   if (typeof taskTime !== 'string' || !Number.isFinite(Date.parse(taskTime))) throw new Error('TASK_TIME_UNKNOWN');
@@ -906,8 +907,11 @@ function socialMonitor({ taskTime, receiptsFile, runs = [], siteRoot, slateFor }
   out.runs = {};
   for (const [slot, cron] of [['primary', SCHEDULE_CRONS.primary], ['backup', SCHEDULE_CRONS.backup]]) {
     const run = runs.find(r => r.displayTitle === 'NBA schedule: ' + cron && Date.parse(r.createdAt) >= since && Date.parse(r.createdAt) <= Date.parse(at));
-    out.runs[slot] = run ? { id: run.databaseId, createdAt: run.createdAt } : null;
+    out.runs[slot] = run ? { id: run.databaseId, createdAt: run.createdAt, ...(run.status ? { status: run.status } : {}), ...(run.conclusion ? { conclusion: run.conclusion } : {}) } : null;
   }
+  // The monitor runs in its own concurrency group, so a posting slot may still be running or queued when it
+  // looks. That is reported next to the missing receipts (the column is still not out by 07:00).
+  out.slotsInProgress = Object.entries(out.runs).filter(([, r]) => r && r.status && r.status !== 'completed').map(([slot]) => slot);
   let day;
   try {
     day = Social.scheduledScheduleDay(at, { siteRoot: root, slateFor }).day;

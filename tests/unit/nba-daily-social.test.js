@@ -1540,6 +1540,115 @@ test('workflow: backup slot, 07:00 monitor and the switch', () => {
   const alert = slice('social_alert', 'token_check');
   assert.ok(alert.includes("needs: [social, slot_check]"));
   assert.ok(alert.includes("(needs.social.result == 'failure' || needs.slot_check.outputs.social_missing != '')"));
-  // One serial queue for the whole workflow: the two slots never post in parallel.
-  assert.match(yaml, /concurrency:\n  group: mosport-nba-daily-report\n  cancel-in-progress: false/);
+});
+
+/* ---------- DOT QA 2026-12-03 (PR #125, d93b2cd): the monitor must not displace the waiting backup ---------- */
+/** The workflow's concurrency group for one event, evaluated from the YAML itself (the one expression form it uses). */
+function concurrencyGroup(yaml, event) {
+  const m = yaml.match(/\nconcurrency:\n  group: (.+)\n  cancel-in-progress: (true|false)\n/);
+  assert.ok(m, 'workflow-level concurrency');
+  assert.equal(m[2], 'false');
+  const expr = m[1].trim();
+  if (!expr.startsWith('${{')) return expr; // a fixed group: every run shares it
+  const e = expr.match(/^\$\{\{ github\.event_name == 'schedule' && github\.event\.schedule == '([^']+)' && '([^']+)' \|\| '([^']+)' \}\}$/);
+  assert.ok(e, 'unexpected concurrency expression: ' + expr);
+  return event.name === 'schedule' && event.schedule === e[1] ? e[2] : e[3];
+}
+/**
+ * GitHub's documented queue rule for a concurrency group without `queue` and with cancel-in-progress: false:
+ * one run executes, at most one waits, and a newly queued run cancels the one that was waiting.
+ * This is a model of that rule, not GitHub itself.
+ */
+function queueModel(groupOf) {
+  const groups = new Map();
+  const cancelled = [], order = [];
+  const g = name => { if (!groups.has(name)) groups.set(name, { running: null, pending: null }); return groups.get(name); };
+  return {
+    arrive(run) {
+      const q = g(groupOf(run));
+      if (!q.running) { q.running = run; order.push(run.id); return; }
+      if (q.pending) cancelled.push(q.pending.id);
+      q.pending = run;
+    },
+    finish(id) {
+      for (const q of groups.values()) if (q.running && q.running.id === id) {
+        q.running = q.pending; q.pending = null;
+        if (q.running) order.push(q.running.id);
+      }
+    },
+    running: () => [...groups.values()].map(q => q.running && q.running.id).filter(Boolean),
+    cancelled, order
+  };
+}
+
+test('queue timing: primary still running, backup waiting, monitor arrives: the backup is not cancelled and still runs', () => {
+  const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows/nba-daily-report.yml'), 'utf8');
+  const sched = (id, schedule) => ({ id, name: 'schedule', schedule });
+  const primary = sched('primary', S.SCHEDULE_CRONS.primary), backup = sched('backup', S.SCHEDULE_CRONS.backup), monitor = sched('monitor', S.SCHEDULE_CRONS.monitor);
+  const groupOf = run => concurrencyGroup(yaml, run);
+  // The monitor has its own group; every posting or writing run shares the other one.
+  assert.equal(groupOf(monitor), 'mosport-nba-daily-monitor');
+  for (const run of [primary, backup, sched('results', '30 9 * * *'), sched('results-retry', '52 9 * * *'), sched('report', '30 8 * * *'), sched('report-retry', '57 8 * * *'),
+    { id: 'manual', name: 'workflow_dispatch', schedule: '' }]) assert.equal(groupOf(run), 'mosport-nba-daily-report', run.id);
+
+  // DOT's sequence: 06:15 primary starts late and is still running at 07:00; 06:40 backup waits; 07:00 monitor is queued.
+  let q = queueModel(groupOf);
+  q.arrive(primary);
+  q.arrive(backup);
+  q.arrive(monitor);
+  assert.deepEqual(q.cancelled, []);
+  // The monitor runs beside the primary (it is read-only); the two posting runs are never in flight together.
+  assert.deepEqual(q.running().sort(), ['monitor', 'primary']);
+  q.finish('primary');
+  assert.deepEqual(q.running().sort(), ['backup', 'monitor']);
+  assert.deepEqual(q.order, ['primary', 'monitor', 'backup']);
+  q.finish('monitor');
+  q.finish('backup');
+  assert.deepEqual(q.cancelled, []);
+
+  // The same sequence with the earlier single shared group (d93b2cd) cancels the backup: the model has teeth.
+  const old = queueModel(() => 'mosport-nba-daily-report');
+  old.arrive(primary);
+  old.arrive(backup);
+  old.arrive(monitor);
+  assert.deepEqual(old.cancelled, ['backup']);
+
+  // Mutual exclusion of the posting runs is unchanged: primary and backup are serial in every order of arrival.
+  q = queueModel(groupOf);
+  q.arrive(backup);
+  q.arrive(primary);
+  assert.deepEqual(q.running(), ['backup']);
+  // Still true, and documented: a THIRD run in the posting group (e.g. a manual dispatch) replaces a waiting one.
+  q = queueModel(groupOf);
+  q.arrive(primary);
+  q.arrive(backup);
+  q.arrive({ id: 'manual', name: 'workflow_dispatch', schedule: '' });
+  assert.deepEqual(q.cancelled, ['backup']);
+  // Between 06:15 and 07:00 Taipei no other schedule of this workflow can be that third run.
+  const crons = [...yaml.matchAll(/^\s+- cron: '([^']+)'/gm)].map(m => m[1]);
+  assert.deepEqual(crons.filter(c => / 22 | 23 /.test(' ' + c.split(' ')[1] + ' ')), ['15 22 * * *', '40 22 * * *', '0 23 * * *']);
+});
+
+test('monitor beside a running slot: a posting slot that has not finished is named, and missing receipts are still reported', t => {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'social-monitor-run-'));
+  t.after(() => fs.rmSync(site, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(site, 'data/social'), { recursive: true });
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../../site/data/social/2026-12-01.json'), 'utf8'));
+  fs.writeFileSync(path.join(site, 'data/social/2026-12-01.json'), JSON.stringify(real));
+  const receiptsFile = path.join(site, 'r.json');
+  fs.writeFileSync(receiptsFile, JSON.stringify({ days: {} }));
+  const r = S.socialMonitor({ taskTime: '2026-12-02T23:00:20Z', siteRoot: site, slateFor: () => [], receiptsFile, runs: [
+    { databaseId: 11, displayTitle: 'NBA schedule: 15 22 * * *', createdAt: '2026-12-02T22:50:00Z', status: 'in_progress' },
+    { databaseId: 12, displayTitle: 'NBA schedule: 40 22 * * *', createdAt: '2026-12-02T22:52:00Z', status: 'queued' }
+  ] });
+  assert.equal(r.status, 'MISSING');
+  assert.deepEqual(r.slotsInProgress, ['primary', 'backup']);
+  assert.equal(r.runs.backup.status, 'queued');
+  assert.deepEqual(r.missing.map(m => m.reason), ['NO_RECEIPT', 'NO_RECEIPT']);
+  const done = S.socialMonitor({ taskTime: '2026-12-02T23:00:20Z', siteRoot: site, slateFor: () => [], receiptsFile, runs: [
+    { databaseId: 11, displayTitle: 'NBA schedule: 15 22 * * *', createdAt: '2026-12-02T22:17:00Z', status: 'completed', conclusion: 'failure' }] });
+  assert.deepEqual(done.slotsInProgress, []);
+  assert.equal(done.runs.primary.conclusion, 'failure');
+  // The monitor never posts and never writes the receipts file, so running beside a posting slot cannot double post.
+  assert.equal(fs.readFileSync(receiptsFile, 'utf8'), JSON.stringify({ days: {} }));
 });

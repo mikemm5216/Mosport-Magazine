@@ -183,8 +183,9 @@ in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any colum
 
 - 「今日賽程」 has two posting slots, primary 06:15 and backup 06:40 Taipei. They are the same task (same file, same
   version hash, same alert key). The backup posts only where a required platform has no confirmed delivery: receipts,
-  the platform timeline (whole-text match) and `readbackPending` keep it from posting twice. The workflow runs one
-  job at a time (`concurrency`), so the two slots are never in flight together.
+  the platform timeline (whole-text match) and `readbackPending` keep it from posting twice. Posting and writing
+  runs share one `concurrency` group, so the two slots are never in flight together. The read-only 07:00 monitor has
+  its own group: GitHub keeps only one waiting run per group, and the monitor must not take the waiting backup's place.
 - 07:00 Taipei: `nba-daily-social.js --monitor` (in `slot_check`) checks that this task's column has a receipt for
   this version, confirmed by readback, on Threads and Instagram. No game on the official schedule → skipped. Anything
   else (no receipt, text unconfirmed, receipt for another version, receipts unavailable, no file) is reported under

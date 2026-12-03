@@ -191,7 +191,11 @@ Before any live post, the job uses the Threads publishing credentials to read `G
 - **07:00 monitor.** If neither morning slot ran, or a platform has no confirmed receipt by 07:00 Taipei, the alert
   issue gets the task's entry with `07:00 監控：…` and the reason per platform (`NO_RECEIPT`,
   `RECEIPT_TEXT_UNCONFIRMED`, `RECEIPT_IS_ANOTHER_VERSION`, `RECEIPTS_UNAVAILABLE`, `SCHEDULE_FILE_MISSING`). The
-  monitor is itself a scheduled run: if GitHub drops that slot too, nothing reports it.
+  monitor is itself a scheduled run: if GitHub drops that slot too, nothing reports it. It runs in its own
+  concurrency group, beside a posting slot that may still be running; such a slot is named in the entry
+  (`slot-primary:STILL_RUNNING` / `slot-backup:STILL_RUNNING`) and the missing receipts are still reported.
+- **Do not start a manual run of this workflow while a morning slot is running and the other is waiting.** GitHub
+  keeps one waiting run per group; a third run in the posting group cancels the waiting one.
 - **Closing a pending post.** A post whose text does not match stays `readbackPending` until its text on the platform
   equals this version (edit it on the platform, then rerun: it is read again and confirmed) or the operator replaces
   it with `correction=true`. There is no switch that marks a mismatching post as delivered.
