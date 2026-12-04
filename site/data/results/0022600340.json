@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600340",
+  "espnGameId": "401910089",
+  "away": "UTA",
+  "home": "POR",
+  "awayScore": 109,
+  "homeScore": 118,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/uta-vs-por-0022600340",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-04T06:31:03.670Z",
+      "url": "https://www.nba.com/game/0022600340/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-04T06:31:03.864Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261203&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600340-R1"
+}

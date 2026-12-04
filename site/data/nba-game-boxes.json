@@ -4265,5 +4265,84 @@
       "name": "United Center",
       "city": "Chicago"
     }
+  },
+  "0022600340": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600340",
+    "receiptRef": "MAG-AUTO-0022600340-R1",
+    "officialUrl": "https://www.nba.com/game/0022600340/box-score",
+    "observedAt": "2026-12-04T06:31:03.670Z",
+    "away": {
+      "team": "UTA",
+      "periods": [
+        23,
+        29,
+        24,
+        33
+      ],
+      "fieldGoals": [
+        35,
+        81
+      ],
+      "threePointers": [
+        8,
+        29
+      ],
+      "freeThrows": [
+        31,
+        37
+      ],
+      "rebounds": 34,
+      "assists": 21,
+      "record": {
+        "wins": 5,
+        "losses": 18
+      },
+      "steals": 14,
+      "blocks": 9,
+      "turnovers": 17,
+      "pointsOffTurnovers": 19,
+      "pointsInPaint": 42,
+      "fastBreakPoints": 3,
+      "biggestLead": 18
+    },
+    "home": {
+      "team": "POR",
+      "periods": [
+        13,
+        40,
+        33,
+        32
+      ],
+      "fieldGoals": [
+        40,
+        90
+      ],
+      "threePointers": [
+        16,
+        42
+      ],
+      "freeThrows": [
+        22,
+        25
+      ],
+      "rebounds": 52,
+      "assists": 26,
+      "record": {
+        "wins": 15,
+        "losses": 7
+      },
+      "steals": 6,
+      "blocks": 5,
+      "turnovers": 21,
+      "pointsOffTurnovers": 19,
+      "pointsInPaint": 40,
+      "fastBreakPoints": 19,
+      "biggestLead": 13
+    },
+    "arena": {
+      "name": "Moda Center",
+      "city": "Portland"
+    }
   }
 }
