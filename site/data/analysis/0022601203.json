@@ -1,0 +1,137 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022601203",
+  "away": "SAS",
+  "home": "DAL",
+  "tipoffAt": "2026-12-05T02:30:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-12-04T08:43:53.997Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/sas-vs-dal-0022601203",
+        "observedAt": "2026-12-04T08:43:53.995Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261204&limit=200",
+        "observedAt": "2026-12-04T08:43:33.545Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/raptors/schedule",
+        "observedAt": "2026-11-28T06:03:47.393Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600339/box-score",
+        "observedAt": "2026-12-03T09:29:49.210Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/magic/schedule",
+        "observedAt": "2026-11-28T06:04:05.373Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600330/box-score",
+        "observedAt": "2026-12-03T09:29:47.147Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 18,
+        "losses": 5,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 12,
+        "losses": 9,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "American Airlines Center",
+        "city": "Dallas"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "SAS",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 18,
+          "losses": 5
+        },
+        "home": {
+          "wins": 12,
+          "losses": 9
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "DAL"
+      },
+      "lockedAt": "2026-12-04T08:43:53.997Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/sas-vs-dal-0022601203",
+        "observedAt": "2026-12-04T08:43:53.995Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "SAS season record: 18 wins, 5 losses.",
+        "zh": "SAS 本季戰績為 18 勝 5 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "SAS plays 2 calendar days after its previous game.",
+        "zh": "SAS 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "DAL season record: 12 wins, 9 losses.",
+        "zh": "DAL 本季戰績為 12 勝 9 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "DAL plays 2 calendar days after its previous game.",
+        "zh": "DAL 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: American Airlines Center, Dallas.",
+        "zh": "場館：Dallas，American Airlines Center。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}
