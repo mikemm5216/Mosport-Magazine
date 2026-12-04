@@ -104,3 +104,21 @@ test('every scheduled social slot, both 「今日賽程」 slots included, stays
   assert.doesNotMatch(job('token_check'), /15 22|40 22|0 23/);
   assert.doesNotMatch(job('report_verify'), /15 22|40 22|0 23/);
 });
+
+test('nominalSlot: a scheduled run belongs to the latest occurrence of its cron at or before its creation time', () => {
+  const { nominalSlot } = require('../../scripts/nba-daily-slots.js');
+  // On time, a few seconds or minutes after the cron.
+  assert.equal(nominalSlot('report', '15 22 * * *', '2026-12-03T22:15:00Z'), '2026-12-03T22:15:00Z');
+  assert.equal(nominalSlot('report', '15 22 * * *', '2026-12-03T22:15:30Z'), '2026-12-03T22:15:00Z');
+  assert.equal(nominalSlot('report', '0 23 * * *', '2026-12-03T23:41:00Z'), '2026-12-03T23:00:00Z');
+  // GitHub started the 2026-12-03 22:15 / 22:40 UTC slots at 11:01 / 11:15 UTC the next day (runs 47321413954, 47323559005).
+  assert.equal(nominalSlot('report', '15 22 * * *', '2026-12-04T11:01:51Z'), '2026-12-03T22:15:00Z');
+  assert.equal(nominalSlot('report', '40 22 * * *', '2026-12-04T11:15:28Z'), '2026-12-03T22:40:00Z');
+  assert.equal(nominalSlot('report', '30 9 * * *', '2026-12-02T07:10:30Z'), '2026-12-01T09:30:00Z');
+  // Hour lists and ranges of the results workflow.
+  assert.equal(nominalSlot('results', '23 0-8,22,23 * * *', '2026-12-02T07:10:30Z'), '2026-12-02T06:23:00Z');
+  assert.equal(nominalSlot('results', '23 0-8,22,23 * * *', '2026-12-02T00:10:00Z'), '2026-12-01T23:23:00Z');
+  assert.throws(() => nominalSlot('report', '30 22 * * *', '2026-12-03T22:31:00Z'), /UNKNOWN_DAILY_CRON/);
+  assert.throws(() => nominalSlot('report', '15 22 * * *', 'not a time'), /BAD_RUN_TIME/);
+  assert.throws(() => nominalSlot('report', '15 22 * * *', undefined), /BAD_RUN_TIME/);
+});

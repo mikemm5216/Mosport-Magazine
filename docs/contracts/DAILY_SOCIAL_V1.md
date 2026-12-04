@@ -73,6 +73,16 @@ So on Taipei 12/3 the 07:00 「今日賽程」 post comes from `2026-12-01.json`
 comes from `2026-12-02.json` (ET 12/2 finals). `publishTargetTaipei` is documentation; only the workflow
 slot decides when anything runs (「今日賽程」 has a primary cron `15 22 * * *` UTC = 06:15 Taipei and a backup `40 22 * * *` = 06:40, before the 07:00 target; `0 23 * * *` = 07:00 is the monitor), and the publisher refuses 「今日賽程」 once its first game has started.
 
+**Late slots (`TOO_LATE_SLOT`, 2026-12-04).** GitHub can start a scheduled run hours after its cron time. A scheduled
+social slot is named by its cron's nominal occurrence (the latest one at or before the run's creation time), and
+its task is the column of the Taipei date that occurrence belongs to. The slot is skipped, with `TOO_LATE_SLOT` in
+the log and the job summary, when the run was created after that column's publish target plus the grace
+(`SLOT_GRACE_MIN` in `scripts/nba-daily-social.js`: 「今日賽程」 07:00 + 60 min = 08:00 Taipei, 「昨日賽果」 17:30 +
+360 min = 23:30 Taipei), or when the run is no longer on that Taipei date or would select another date's column
+(`NEXT_TAIPEI_DAY`). A skipped slot selects no file, posts nothing and opens no alert. The target is derived from
+the same `TARGET_TAIPEI` constant as `publishTargetTaipei`, not read from the file. A manual run is not a slot and
+is not affected. A run delivered more than a day late cannot be told apart from the next day's slot.
+
 ## Document
 
 ```json
@@ -200,6 +210,8 @@ in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any colum
 - The 06:15 and 06:40 slots pick their file with `daily-social-columns.js scheduled-schedule-day`: the file whose schedule column
   covers today's ET slate. It does not read the daily report index. No game that ET day → skip (normal). Games on the
   schedule but no such file → `SCHEDULE_FILE_MISSING`, the job fails and the alert opens.
+  A slot that is `TOO_LATE_SLOT` (above) is skipped before this selection, so a run GitHub starts on the following
+  afternoon does not look for the next Taipei day's column and does not report it missing.
 
 ## Versions, corrections and what counts as delivered
 

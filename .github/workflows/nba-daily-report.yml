@@ -1,6 +1,8 @@
 name: MOSPORT NBA daily report and social
+# A scheduled run keeps the exact title 'NBA schedule: <cron>' (the slot summary and the 07:00 monitor match on it).
+# A manual dry run (dry_run=true, the default) says so in its title, with its step / date / column.
 run-name: >-
-  ${{ github.event_name == 'schedule' && format('NBA schedule: {0}', github.event.schedule) || 'NBA daily manual run' }}
+  ${{ github.event_name == 'schedule' && format('NBA schedule: {0}', github.event.schedule) || inputs.dry_run && format('DRY RUN — 未發布 · step={0} · date={1} · column={2}', inputs.step, inputs.date || '預設（昨日 ET）', inputs.step == 'social' && inputs.column || '-') || 'NBA daily manual run' }}
 
 # 本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。
 # Founder L2 + W1 ALLOW 2026-11-29 12:41 Asia/Taipei, amended 12:43 (Meta official APIs, daily posts).
@@ -25,6 +27,10 @@ run-name: >-
 #         Instagram and updates the alert when it does not (skipped on a day without games).
 #         Scheduled posting runs only when MOSPORT_DAILY_REPORT_ENABLED is 'all' AND MOSPORT_SOCIAL_ENABLED is 'on';
 #         the daily report is controlled separately by MOSPORT_DAILY_REPORT_ENABLED.
+#         A scheduled social slot that GitHub starts too late is skipped with TOO_LATE_SLOT (scripts/nba-daily-social.js
+#         slotLateness): past the column's publish target + grace (今日賽程 07:00 + 60 min, 昨日賽果 17:30 + 360 min,
+#         Asia/Taipei), or already selecting the next Taipei day's column. It posts nothing and opens no alert.
+#         A manual dry run is labelled 「DRY RUN — 未發布」 in the run name and on the first line of the job summary.
 # This workflow never posts during a dry run and never writes repo secrets.
 
 on:
@@ -106,6 +112,25 @@ jobs:
       report_digest: ${{ steps.gate.outputs.report_digest }}
       base: ${{ steps.gate.outputs.base }}
     steps:
+      # Manual dry run only: the first step of the job, so 「DRY RUN — 未發布」 is the first line of its summary.
+      # Shell only (no checkout, no script), so it is the same whatever ref the later steps check out.
+      - name: Label a manual dry run (DRY RUN — 未發布)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        env:
+          IN_STEP: ${{ inputs.step }}
+          IN_DATE: ${{ inputs.date }}
+          IN_COLUMN: ${{ inputs.column }}
+        run: |
+          column=-
+          if [ "$IN_STEP" = social ]; then column="${IN_COLUMN:-all}"; fi
+          {
+            echo '## DRY RUN — 未發布'
+            echo
+            echo "- step=\`$IN_STEP\` · date=\`${IN_DATE:-預設（昨日 ET）}\` · column=\`$column\`"
+            echo '- 這次是 dry run（`dry_run=true`，預設值）：沒有寫入 repo、沒有開 PR、沒有發任何社群貼文。'
+            echo '- 要真的執行：重新 Run workflow，並取消勾選 `dry_run`。'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         with:
           ref: main
@@ -397,8 +422,12 @@ jobs:
         if: github.event.schedule == '0 23 * * *' && vars.MOSPORT_DAILY_REPORT_ENABLED == 'all' && vars.MOSPORT_SOCIAL_ENABLED == 'on'
         env:
           GH_TOKEN: ${{ github.token }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
           # The task is named by this run's original creation time, never by the clock (same rule as the social job).
+          # --cron: a monitor run that GitHub starts so late that it would look at the next Taipei day's column
+          # checks the task of its own slot instead (TOO_LATE_SLOT in the summary), so it cannot raise a
+          # SCHEDULE_FILE_MISSING alert for a file that is not due yet.
           created=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq '.created_at' || true)
           if ! [[ "$created" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]]; then
             echo "TASK_TIME_UNKNOWN: the monitor cannot name its task."
@@ -409,7 +438,7 @@ jobs:
           gh run list --workflow nba-daily-report.yml --branch main --event schedule --limit 100 \
             --json databaseId,displayTitle,createdAt,status,conclusion > "$history" || echo '[]' > "$history"
           out="$RUNNER_TEMP/monitor.json"
-          if ! node scripts/nba-daily-social.js --monitor --run-created-at "$created" \
+          if ! node scripts/nba-daily-social.js --monitor --run-created-at "$created" --cron "$SCHEDULE" \
               --receipts "$RUNNER_TEMP/x-receipts.json" --history "$history" > "$out"; then
             echo "social_missing=MONITOR_FAILED" >> "$GITHUB_OUTPUT"
             exit 0
@@ -418,6 +447,7 @@ jobs:
           node -e '
             const r = require(process.argv[1]);
             const lines = ["### 今日賽程 monitor: " + r.status];
+            if (r.lateSlot) lines.push("", ...r.lateSlot.summary, "");
             if (r.runs) lines.push("- primary run: " + (r.runs.primary ? r.runs.primary.id : "none"), "- backup run: " + (r.runs.backup ? r.runs.backup.id : "none"));
             for (const m of r.missing || []) lines.push("- missing " + m.platform + ": " + m.reason);
             if ((r.slotsInProgress || []).length) lines.push("- still running or queued at check time: " + r.slotsInProgress.join(", "));
@@ -500,6 +530,25 @@ jobs:
       column: ${{ steps.column.outputs.column }}
       alert_key: ${{ steps.post.outputs.alert_key || steps.key.outputs.alert_key }}
     steps:
+      # Manual dry run only: the first step of the job, so 「DRY RUN — 未發布」 is the first line of its summary.
+      # Shell only (no checkout, no script), so it is the same whatever ref the later steps check out.
+      - name: Label a manual dry run (DRY RUN — 未發布)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        env:
+          IN_STEP: ${{ inputs.step }}
+          IN_DATE: ${{ inputs.date }}
+          IN_COLUMN: ${{ inputs.column }}
+        run: |
+          column=-
+          if [ "$IN_STEP" = social ]; then column="${IN_COLUMN:-all}"; fi
+          {
+            echo '## DRY RUN — 未發布'
+            echo
+            echo "- step=\`$IN_STEP\` · date=\`${IN_DATE:-預設（昨日 ET）}\` · column=\`$column\`"
+            echo '- 這次是 dry run（`dry_run=true`，預設值）：沒有寫入 repo、沒有開 PR、沒有發任何社群貼文。'
+            echo '- 要真的執行：重新 Run workflow，並取消勾選 `dry_run`。'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
       # 06:15 (primary) and 06:40 (backup) Taipei slots → 「今日賽程」; 17:30 / 17:52 slots → 「昨日賽果」; manual → the chosen column.
       # Resolved first so a failure anywhere later can still be alerted per column.
       - name: Resolve the column
@@ -625,6 +674,7 @@ jobs:
           COLUMN: ${{ steps.column.outputs.column }}
           TASK_TIME: ${{ steps.key.outputs.task_time }}
           EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
           set +e
           column="$COLUMN"
@@ -642,6 +692,20 @@ jobs:
               echo "TASK_TIME_UNKNOWN: the scheduled slot cannot name its task; nothing is selected from the clock."
               echo "failed=true" >> "$GITHUB_OUTPUT"
               exit 1
+            fi
+            # Late slot guard, before any file is selected. GitHub can start a scheduled run hours after its cron
+            # time; by then this slot's task is over and the late time would select the next Taipei day's column
+            # (SCHEDULE_FILE_MISSING for a file that is not due yet). Such a run is skipped as TOO_LATE_SLOT: it
+            # posts nothing and, because the job succeeds, opens no alert. The decision uses the cron and the
+            # run's creation time only. If the check itself cannot run, the slot fails; it does not post.
+            slot="$RUNNER_TEMP/slot.json"
+            node scripts/nba-daily-social.js --slot-check --column "$column" --cron "$SCHEDULE" --run-created-at "$TASK_TIME" > "$slot" || { echo "SLOT_CHECK_FAILED"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
+            too_late=$(node -e 'const r = require(process.argv[1]); if (typeof r.tooLate !== "boolean") process.exit(1); process.stdout.write(String(r.tooLate))' "$slot") || { echo "SLOT_CHECK_FAILED"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
+            if [ "$too_late" = true ]; then
+              node -e 'const r = require(process.argv[1]); console.log(r.message); require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, r.summary.join("\n") + "\n")' "$slot"
+              echo "skipped=true" >> "$GITHUB_OUTPUT"
+              echo "skip_reason=TOO_LATE_SLOT" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
             date=$(node scripts/nba-daily-social.js --scheduled-day --column "$column" --run-created-at "$TASK_TIME") || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
             if [ -z "$date" ]; then
@@ -791,6 +855,25 @@ jobs:
       warn: ${{ steps.check.outputs.warn }}
       failed: ${{ steps.check.outputs.failed }}
     steps:
+      # Manual dry run only: the first step of the job, so 「DRY RUN — 未發布」 is the first line of its summary.
+      # Shell only (no checkout, no script), so it is the same whatever ref the later steps check out.
+      - name: Label a manual dry run (DRY RUN — 未發布)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        env:
+          IN_STEP: ${{ inputs.step }}
+          IN_DATE: ${{ inputs.date }}
+          IN_COLUMN: ${{ inputs.column }}
+        run: |
+          column=-
+          if [ "$IN_STEP" = social ]; then column="${IN_COLUMN:-all}"; fi
+          {
+            echo '## DRY RUN — 未發布'
+            echo
+            echo "- step=\`$IN_STEP\` · date=\`${IN_DATE:-預設（昨日 ET）}\` · column=\`$column\`"
+            echo '- 這次是 dry run（`dry_run=true`，預設值）：沒有寫入 repo、沒有開 PR、沒有發任何社群貼文。'
+            echo '- 要真的執行：重新 Run workflow，並取消勾選 `dry_run`。'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         with:
           ref: main

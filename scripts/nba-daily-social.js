@@ -939,6 +939,89 @@ function scheduledTaskDay(column, taskTime, opts = {}) {
  * primary (it did on 2026-12-03), and the monitor that checks afterwards that the column went out. */
 const SCHEDULE_CRONS = { primary: '15 22 * * *', backup: '40 22 * * *', monitor: '0 23 * * *' };
 
+/* How long after a column's publish target (TARGET_TAIPEI in daily-social-columns.js: 今日賽程 07:00, 昨日賽果
+ * 17:30 Asia/Taipei) a scheduled slot may still post. 今日賽程 is a pregame column: one hour, to 08:00 Taipei.
+ * 昨日賽果 stays true for the rest of its Taipei evening: six hours, to 23:30 Taipei. */
+const SLOT_GRACE_MIN = { schedule: 60, results: 360 };
+const TOO_LATE_SLOT = 'TOO_LATE_SLOT';
+const COLUMN_ZH = { schedule: '今日賽程', results: '昨日賽果' };
+
+function taipeiIso(ms) {
+  return new Date(ms + 8 * 3600e3).toISOString().slice(0, 19) + '+08:00';
+}
+
+/**
+ * Was this scheduled slot delivered too late to do its task? GitHub can start a scheduled run hours after its
+ * cron time (on 2026-12-04 the 06:15 and 06:40 Taipei 今日賽程 slots started at 19:01 and 19:15 Taipei). By then
+ * the slot's own task is over, and selecting a file from the late time picks the NEXT Taipei day's column, which
+ * does not exist yet: a false SCHEDULE_FILE_MISSING alert.
+ * The slot is named by its cron's nominal occurrence (nominalSlot: the latest one at or before the run's
+ * creation time). Its task is the column of the Taipei date that occurrence belongs to. `tooLate` when
+ *   PAST_PUBLISH_WINDOW  the run was created after that column's publish target + SLOT_GRACE_MIN (posting slots), or
+ *   NEXT_TAIPEI_DAY      the run is no longer on that Taipei date, or would select another date's column.
+ * The monitor slot only checks NEXT_TAIPEI_DAY (it runs after the target by design).
+ * Inputs are the cron and the run's creation time only: no clock, no file. Re-running the same run gives the
+ * same answer. The publish target is derived from TARGET_TAIPEI, the same constant the column's
+ * `publishTargetTaipei` is written from, so a missing social file cannot hide a late slot.
+ */
+function slotLateness(column, cron, taskTime) {
+  if (column !== 'schedule' && column !== 'results') throw new Error('BAD_COLUMN');
+  if (typeof taskTime !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(taskTime) || !Number.isFinite(Date.parse(taskTime)))
+    throw new Error('TASK_TIME_UNKNOWN: a scheduled slot needs its workflow run creation time; the clock is never used');
+  const Report = require('./nba-daily-report.js');
+  const Slots = require('./nba-daily-slots.js');
+  const step = Slots.scheduledStep('report', cron);
+  if (step !== 'social' && step !== 'monitor') throw new Error('NOT_A_SOCIAL_SLOT: ' + cron);
+  if (step === 'monitor' && column !== 'schedule') throw new Error('BAD_COLUMN: the monitor checks 今日賽程');
+  const at = Date.parse(taskTime);
+  const nominal = Slots.nominalSlot('report', cron, new Date(at).toISOString());
+  // Target Taipei date of the task selected at a given time; the same derivation alertKey uses without a file:
+  // 今日賽程 = the Taipei morning after the ET slate day, 昨日賽果 = the day after the ET league day.
+  const targetDate = iso => column === 'schedule' ? Report.addEtDays(Report.etDate(iso), 1) : Report.etDate(iso);
+  const target = targetDate(nominal);
+  const selects = targetDate(new Date(at).toISOString());
+  const runTaipeiDate = taipeiIso(at).slice(0, 10);
+  const publishTargetTaipei = target + 'T' + Social.TARGET_TAIPEI[column] + ':00+08:00';
+  const graceMinutes = SLOT_GRACE_MIN[column];
+  const deadline = Date.parse(publishTargetTaipei) + graceMinutes * 60e3;
+  const reasons = [];
+  if (step === 'social' && at > deadline) reasons.push('PAST_PUBLISH_WINDOW');
+  if (selects !== target || runTaipeiDate !== target) reasons.push('NEXT_TAIPEI_DAY');
+  const out = {
+    column, cron, step, taskTime: new Date(at).toISOString(), nominalSlot: nominal,
+    lateMinutes: Math.floor((at - Date.parse(nominal)) / 60e3),
+    targetTaipeiDate: target, publishTargetTaipei, graceMinutes, deadlineTaipei: taipeiIso(deadline),
+    runTaipei: taipeiIso(at), selectsTaipeiDate: selects, tooLate: reasons.length > 0
+  };
+  if (!out.tooLate) return out;
+  const hm = iso => iso.slice(0, 10) + ' ' + iso.slice(11, 16);
+  const due = taipeiIso(Date.parse(nominal));
+  const drift = selects !== target
+    ? 'it would now select the Taipei ' + selects + ' column instead of ' + target
+    : 'it is no longer on Taipei ' + target;
+  const posting = step === 'social';
+  out.code = TOO_LATE_SLOT;
+  out.reasons = reasons;
+  out.message = TOO_LATE_SLOT + ': ' + column + ' slot "' + cron + '" was due ' + hm(due) + ' Taipei but this run was created ' + hm(out.runTaipei) +
+    ' Taipei (' + out.lateMinutes + ' min late). ' +
+    (posting ? 'Publish target ' + hm(publishTargetTaipei) + ' + ' + graceMinutes + ' min = deadline ' + hm(out.deadlineTaipei) + ' Taipei. ' : '') +
+    'Reasons: ' + reasons.join(', ') + (reasons.includes('NEXT_TAIPEI_DAY') ? ' (' + drift + ')' : '') + '. ' +
+    (posting ? 'Nothing is posted and no alert is opened for this slot.' : 'The monitor checks the Taipei ' + target + ' column, the task of its own slot.');
+  out.summary = [
+    posting ? '### SKIP — ' + TOO_LATE_SLOT + '（未發布，不開警示）' : '### 07:00 監控時段過晚啟動（' + TOO_LATE_SLOT + '）',
+    '',
+    '- 欄目：`' + column + '`（' + COLUMN_ZH[column] + '），排程 `' + cron + '`',
+    '- 這個時段應在台北 ' + hm(due) + ' 啟動；GitHub 實際啟動於台北 ' + hm(out.runTaipei) + '，晚了 ' + out.lateMinutes + ' 分鐘',
+    ...(posting ? ['- 發布目標台北 ' + hm(publishTargetTaipei) + ' ＋ 寬限 ' + graceMinutes + ' 分鐘 ＝ 截止台北 ' + hm(out.deadlineTaipei)] : []),
+    '- 原因：' + reasons.map(r => '`' + r + '`').join('、') +
+      (selects !== target ? '（現在選檔會改抓台北 ' + selects + ' 的欄目，不是這個時段的 ' + target + '）' : ''),
+    posting
+      ? '- 本次沒有發任何貼文，也沒有為這個時段開警示。要補發請手動 Run workflow（step=social，取消勾選 dry_run）。'
+      : '- 監控改查這個時段自己的台北 ' + target + ' 欄目，不查隔天的欄目。'
+  ];
+  return out;
+}
+
 /**
  * 07:00 Taipei check for 今日賽程: did this task's column reach every required platform?
  * Reads only checked-out files, the receipts file and the scheduled-run history; posts nothing.
@@ -949,16 +1032,21 @@ const SCHEDULE_CRONS = { primary: '15 22 * * *', backup: '40 22 * * *', monitor:
  * (not readbackPending). An unreadable receipts file counts as missing: the monitor never assumes delivery.
  * `slotsInProgress` names a posting slot that had not finished when the monitor looked.
  */
-function socialMonitor({ taskTime, receiptsFile, runs = [], siteRoot, slateFor } = {}) {
+function socialMonitor({ taskTime, receiptsFile, runs = [], siteRoot, slateFor, cron } = {}) {
   if (typeof taskTime !== 'string' || !Number.isFinite(Date.parse(taskTime))) throw new Error('TASK_TIME_UNKNOWN');
-  const at = new Date(taskTime).toISOString();
+  const createdAt = new Date(taskTime).toISOString();
+  // A monitor run that GitHub started so late that it would look at the next Taipei day's column (which does
+  // not exist yet: a false SCHEDULE_FILE_MISSING) checks the task of its own slot instead. Only with `cron`.
+  const late = cron ? slotLateness('schedule', cron, createdAt) : null;
+  const at = late && late.tooLate ? new Date(late.nominalSlot).toISOString() : createdAt;
   const root = path.resolve(siteRoot || path.join(__dirname, '..', 'site'));
   const out = { schema: 'mosport-media/daily-social-monitor@1', column: 'schedule', taskTime: at, requiredPlatforms: REQUIRED_PLATFORMS, missing: [] };
+  if (late && late.tooLate) out.lateSlot = late;
   // Scheduled runs of this task's two slots, created since the primary slot time on the task's UTC day.
   const since = Date.parse(at.slice(0, 10) + 'T22:15:00Z') - (Date.parse(at) < Date.parse(at.slice(0, 10) + 'T22:15:00Z') ? 24 * 3600e3 : 0);
   out.runs = {};
   for (const [slot, cron] of [['primary', SCHEDULE_CRONS.primary], ['backup', SCHEDULE_CRONS.backup]]) {
-    const run = runs.find(r => r.displayTitle === 'NBA schedule: ' + cron && Date.parse(r.createdAt) >= since && Date.parse(r.createdAt) <= Date.parse(at));
+    const run = runs.find(r => r.displayTitle === 'NBA schedule: ' + cron && Date.parse(r.createdAt) >= since && Date.parse(r.createdAt) <= Date.parse(createdAt));
     out.runs[slot] = run ? { id: run.databaseId, createdAt: run.createdAt, ...(run.status ? { status: run.status } : {}), ...(run.conclusion ? { conclusion: run.conclusion } : {}) } : null;
   }
   // The monitor runs in its own concurrency group, so a posting slot may still be running or queued when it
@@ -1020,6 +1108,8 @@ async function main(argv = process.argv.slice(2)) {
       now: { type: 'string' },
       'run-created-at': { type: 'string' },
       'scheduled-day': { type: 'boolean' },
+      'slot-check': { type: 'boolean' },
+      cron: { type: 'string' },
       monitor: { type: 'boolean' },
       receipts: { type: 'string' },
       history: { type: 'string' },
@@ -1029,7 +1119,12 @@ async function main(argv = process.argv.slice(2)) {
   if (values.monitor) {
     let runs = [];
     try { if (values.history) runs = JSON.parse(fs.readFileSync(values.history, 'utf8')); } catch { runs = []; }
-    console.log(JSON.stringify(socialMonitor({ taskTime: values['run-created-at'], receiptsFile: values.receipts, runs }), null, 2));
+    console.log(JSON.stringify(socialMonitor({ taskTime: values['run-created-at'], receiptsFile: values.receipts, runs, cron: values.cron }), null, 2));
+    return;
+  }
+  if (values['slot-check']) {
+    // Prints the lateness decision of a scheduled slot as JSON (tooLate true/false). Posts and reads nothing.
+    console.log(JSON.stringify(slotLateness(values.column, values.cron, values['run-created-at']), null, 2));
     return;
   }
   if (values['scheduled-day']) {
@@ -1054,7 +1149,8 @@ async function main(argv = process.argv.slice(2)) {
 module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
   productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
-  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, threadsTagRewrite, socialMonitor, SCHEDULE_CRONS, normText
+  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, threadsTagRewrite, socialMonitor, SCHEDULE_CRONS, normText,
+  slotLateness, SLOT_GRACE_MIN, TOO_LATE_SLOT
 };
 
 if (require.main === module) {

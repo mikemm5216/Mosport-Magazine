@@ -197,6 +197,17 @@ Before any live post, the job uses the Threads publishing credentials to read `G
   monitor is itself a scheduled run: if GitHub drops that slot too, nothing reports it. It runs in its own
   concurrency group, beside a posting slot that may still be running; such a slot is named in the entry
   (`slot-primary:STILL_RUNNING` / `slot-backup:STILL_RUNNING`) and the missing receipts are still reported.
+- **Late slots (2026-12-04).** On 2026-12-04 GitHub started the 06:15 and 06:40 slots at 19:01 and 19:15 Taipei and the
+  07:00 monitor at 19:29; all three looked for the Taipei 12/5 column and reported `SCHEDULE_FILE_MISSING`. A posting
+  slot started after its column's publish target plus the grace (「今日賽程」 08:00 Taipei, 「昨日賽果」 23:30 Taipei), or
+  already on the next Taipei day's column, is now skipped as `TOO_LATE_SLOT`: the job is green, the summary starts
+  with `SKIP — TOO_LATE_SLOT` and the reason, nothing is posted and no alert is opened. To post that column anyway,
+  dispatch `step=social` with the ET `date`, the `column` and `dry_run=false`. A monitor started that late checks the
+  column of its own slot (the Taipei morning it belongs to), so its entry names the right day. 「昨日賽果」 has no
+  monitor: a `TOO_LATE_SLOT` skip of both afternoon slots is visible only in those runs' summaries.
+- **A manual dry run says so (2026-12-04).** With `dry_run=true` (the default) the run is titled
+  `DRY RUN — 未發布 · step=… · date=… · column=…` and each job's summary starts with `## DRY RUN — 未發布` and the same
+  three values. A run titled `NBA daily manual run` is a real one (`dry_run=false`).
 - **Do not start a manual run of this workflow while a morning slot is running and the other is waiting.** GitHub
   keeps one waiting run per group; a third run in the posting group cancels the waiting one.
 - **Closing a pending post.** A post whose text does not match stays `readbackPending` until its text on the platform
