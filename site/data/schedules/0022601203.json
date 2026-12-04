@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-05T02:30:00Z",
+  "game": {
+    "gameId": "0022601203",
+    "away": "SAS",
+    "home": "DAL",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-05T02:30:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022601203-20261204T084353",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/sas-vs-dal-0022601203",
+    "publisher": "NBA",
+    "observedAt": "2026-12-04T08:43:53.995Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "0b6f0c74e5b84d8eda91e63b0d6e7bfe509a0aa1a21ba922520b2c2820ef81da",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

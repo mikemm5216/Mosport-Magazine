@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-05T00:00:00Z",
+  "game": {
+    "gameId": "0022601202",
+    "away": "PHI",
+    "home": "ATL",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-05T00:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022601202-20261204T084333",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/phi-vs-atl-0022601202",
+    "publisher": "NBA",
+    "observedAt": "2026-12-04T08:43:33.456Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "b4e2fd82632078d5e3981a02c030ceb4e5cb386809e7945625a60c7463d57010",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
