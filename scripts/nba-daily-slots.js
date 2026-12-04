@@ -33,20 +33,39 @@ function scheduledStep(workflow, cron) {
   return entries[cron];
 }
 
-function expectedSlots(workflow, now) {
+/** Every UTC occurrence of a daily cron ('M H[,H|H-H] * * *') on the UTC day of `now` and the day before. */
+function occurrences(cron, now) {
   const utcDay = now.slice(0, 10);
+  const [minute, hours] = cron.split(' ');
+  const expanded = hours.split(',').flatMap(part => {
+    const [start, end = start] = part.split('-').map(Number);
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  });
+  return [addEtDays(utcDay, -1), utcDay].flatMap(day => expanded.map(hour =>
+    day + 'T' + String(hour).padStart(2, '0') + ':' + minute.padStart(2, '0') + ':00Z'));
+}
+
+function expectedSlots(workflow, now) {
   const cutoff = Date.parse(now) - DAY_MS;
-  return Object.entries(slots[workflow]).flatMap(([cron, step]) => {
-    const [minute, hours] = cron.split(' ');
-    const expanded = hours.split(',').flatMap(part => {
-      const [start, end = start] = part.split('-').map(Number);
-      return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-    });
-    return [addEtDays(utcDay, -1), utcDay].flatMap(day => expanded.map(hour => {
-      const at = day + 'T' + String(hour).padStart(2, '0') + ':' + minute.padStart(2, '0') + ':00Z';
-      return { at, cron, step };
-    })).filter(({ at }) => Date.parse(at) >= cutoff && Date.parse(at) <= Date.parse(now));
-  }).sort((a, b) => a.at.localeCompare(b.at));
+  return Object.entries(slots[workflow]).flatMap(([cron, step]) =>
+    occurrences(cron, now).map(at => ({ at, cron, step }))
+      .filter(({ at }) => Date.parse(at) >= cutoff && Date.parse(at) <= Date.parse(now))
+  ).sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/**
+ * The nominal UTC time of the slot a scheduled run belongs to: the latest occurrence of its cron at or before
+ * the run's creation time. GitHub starts a scheduled run late, never early, and exposes no nominal timestamp,
+ * so this is the same attribution observedSlots uses. A run delivered more than a day late is attributed to
+ * the later occurrence of the same cron and cannot be told apart from it.
+ */
+function nominalSlot(workflow, cron, createdAt) {
+  scheduledStep(workflow, cron);
+  const t = Date.parse(createdAt);
+  if (typeof createdAt !== 'string' || !Number.isFinite(t)) throw new Error('BAD_RUN_TIME');
+  const at = occurrences(cron, new Date(t).toISOString()).filter(o => Date.parse(o) <= t).sort().at(-1);
+  if (!at) throw new Error('NO_SLOT_BEFORE_RUN');
+  return at;
 }
 
 function observedSlots(workflow, now, runs) {
@@ -124,4 +143,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { scheduledStep, expectedSlots, observedSlots, missedProducts };
+module.exports = { scheduledStep, expectedSlots, observedSlots, missedProducts, nominalSlot };
