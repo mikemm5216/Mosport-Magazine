@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600337",
+  "espnGameId": "401910086",
+  "away": "WAS",
+  "home": "MIA",
+  "awayScore": 121,
+  "homeScore": 125,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/was-vs-mia-0022600337",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-04T04:35:51.736Z",
+      "url": "https://www.nba.com/game/0022600337/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-04T04:35:51.874Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261203&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600337-R1"
+}
