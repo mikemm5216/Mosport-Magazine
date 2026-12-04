@@ -1,0 +1,87 @@
+{
+  "schema": "mosport-media/daily-social@1",
+  "lang": "en",
+  "day": "2026-12-03",
+  "dateBasis": "day = ET league day before the slate (the daily report's leagueDay when one exists); each column states its own taipeiDate",
+  "generatedAt": "2026-12-04T11:23:42.457Z",
+  "source": {
+    "kind": "daily-report",
+    "path": "data/daily/2026-12-03.json",
+    "sha256": "45188669b223837f66a6711ad5842896430bc320c34adbe046e553937a2b227e",
+    "url": "https://www.mosport.app/data/daily/2026-12-03.json"
+  },
+  "posting": "Threads, Instagram and the manual X draft use each column text byte for byte",
+  "columns": {
+    "schedule": {
+      "column": "schedule",
+      "title": "Today's Games",
+      "marker": "MOSPORT Today's Games · Taipei 2026-12-05",
+      "leagueDay": "2026-12-03",
+      "slateDay": "2026-12-04",
+      "firstTipoff": "2026-12-05T00:00:00Z",
+      "taipeiDate": "2026-12-05",
+      "publishTargetTaipei": "2026-12-05T07:00:00+08:00",
+      "text": "MOSPORT Today's Games · Taipei 2026-12-05\nET Dec 4: 2 games (Official NBA schedule)\nFirst tipoff Dec 5 08:00 Taipei time\nFull schedule on the card (Taipei time, away left, home right)\nwww.mosport.app\n#NBA #MOSPORT",
+      "link": "www.mosport.app",
+      "x_weighted_length": 213,
+      "x_weighted_length_autolink": 221,
+      "threads_length": 213,
+      "threads_code_points": 213,
+      "ig_length": 213,
+      "games": [
+        "0022601202",
+        "0022601203"
+      ],
+      "facts_sha256": "b425c64a0d777b4de318d7336f534d79a2c3939884e5e75f424935b9d643c7ed",
+      "image": {
+        "url": "https://www.mosport.app/data/social/2026-12-03-schedule.jpg",
+        "file": "data/social/2026-12-03-schedule.jpg",
+        "sha256": "f091c7d5d3c134b8cef2d1b20480c648a4f04eeac8034a4e6556f6fe04716557",
+        "width": 1080,
+        "height": 1350,
+        "format": "jpeg"
+      },
+      "generatedAt": "2026-12-04T11:23:42.457Z",
+      "source": {
+        "kind": "daily-report",
+        "path": "data/daily/2026-12-03.json",
+        "sha256": "45188669b223837f66a6711ad5842896430bc320c34adbe046e553937a2b227e"
+      }
+    },
+    "results": {
+      "column": "results",
+      "title": "Last Night's Results",
+      "marker": "MOSPORT Last Night's Results · ET 2026-12-03",
+      "leagueDay": "2026-12-03",
+      "taipeiDate": "2026-12-04",
+      "publishTargetTaipei": "2026-12-04T17:30:00+08:00",
+      "text": "MOSPORT Last Night's Results · ET 2026-12-03\nET Dec 3: 3 finals (Official NBA results, cross-checked with ESPN)\nWizards 121–125 Heat\nCavaliers 116–104 Bulls\nJazz 109–118 Trail Blazers\nwww.mosport.app\n#NBA #MOSPORT",
+      "link": "www.mosport.app",
+      "x_weighted_length": 213,
+      "x_weighted_length_autolink": 221,
+      "threads_length": 213,
+      "threads_code_points": 213,
+      "ig_length": 213,
+      "games": [
+        "0022600337",
+        "0022600338",
+        "0022600340"
+      ],
+      "facts_sha256": "03b286124f9fd1f301e75f4f469b68efbb191c2f7a3e8eead2943357eaba4eab",
+      "image": {
+        "url": "https://www.mosport.app/data/social/2026-12-03-results.jpg",
+        "file": "data/social/2026-12-03-results.jpg",
+        "sha256": "794cca43fbc8be14c66c75182b55aacbfd166bb86ee77ac153772a7341c78e68",
+        "width": 1080,
+        "height": 1350,
+        "format": "jpeg"
+      },
+      "generatedAt": "2026-12-04T11:23:42.457Z",
+      "source": {
+        "kind": "daily-report",
+        "path": "data/daily/2026-12-03.json",
+        "sha256": "45188669b223837f66a6711ad5842896430bc320c34adbe046e553937a2b227e"
+      }
+    }
+  }
+}

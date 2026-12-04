@@ -1,0 +1,76 @@
+{
+  "schema": "mosport-media/daily-report@1",
+  "leagueDay": "2026-12-03",
+  "slateDay": "2026-12-04",
+  "timezone": "America/New_York",
+  "generatedAt": "2026-12-04T11:23:39.241Z",
+  "skip": false,
+  "finals": [
+    {
+      "nbaGameId": "0022600337",
+      "away": "WAS",
+      "home": "MIA",
+      "awayScore": 121,
+      "homeScore": 125,
+      "tipoff": "2026-12-04T00:30:00Z",
+      "officialUrl": "https://www.nba.com/game/was-vs-mia-0022600337",
+      "receiptRef": "MAG-AUTO-0022600337-R1"
+    },
+    {
+      "nbaGameId": "0022600338",
+      "away": "CLE",
+      "home": "CHI",
+      "awayScore": 116,
+      "homeScore": 104,
+      "tipoff": "2026-12-04T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/cle-vs-chi-0022600338",
+      "receiptRef": "MAG-AUTO-0022600338-R1"
+    },
+    {
+      "nbaGameId": "0022600340",
+      "away": "UTA",
+      "home": "POR",
+      "awayScore": 109,
+      "homeScore": 118,
+      "tipoff": "2026-12-04T03:00:00Z",
+      "officialUrl": "https://www.nba.com/game/uta-vs-por-0022600340",
+      "receiptRef": "MAG-AUTO-0022600340-R1"
+    }
+  ],
+  "slate": [
+    {
+      "nbaGameId": "0022601202",
+      "away": "PHI",
+      "home": "ATL",
+      "tipoff": "2026-12-05T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/phi-vs-atl-0022601202",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022601203",
+      "away": "SAS",
+      "home": "DAL",
+      "tipoff": "2026-12-05T02:30:00Z",
+      "officialUrl": "https://www.nba.com/game/sas-vs-dal-0022601203",
+      "scheduleSource": "pregame"
+    }
+  ],
+  "blocked": [],
+  "copy": {
+    "threads": "MOSPORT daily report · 2026-12-03\nOfficial verified finals (Dec 3, 2026 ET): WAS 121–125 MIA; CLE 116–104 CHI; UTA 109–118 POR.\nTonight: PHI@ATL 7:00 PM; SAS@DAL 9:30 PM\nhttps://www.mosport.app/daily.html?date=2026-12-03&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-03",
+    "instagram": "MOSPORT daily report · 2026-12-03\nOfficial verified finals (Dec 3, 2026 ET):\n• WAS 121–125 MIA\n• CLE 116–104 CHI\n• UTA 109–118 POR\n\nTonight (ET):\n• PHI @ ATL · 7:00 PM\n• SAS @ DAL · 9:30 PM\n\nFacts only, from official NBA and ESPN agreement. https://www.mosport.app/daily.html?date=2026-12-03&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-03\n\n#NBA #MOSPORT",
+    "x": "MOSPORT daily report · 2026-12-03\nOfficial verified finals (Dec 3, 2026 ET): WAS 121–125 MIA; CLE 116–104 CHI; UTA 109–118 POR.\nTonight: PHI@ATL 7:00 PM; SAS@DAL 9:30 PM\nhttps://www.mosport.app/daily.html?date=2026-12-03",
+    "threadsUrl": "https://www.mosport.app/daily.html?date=2026-12-03&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-03",
+    "instagramUrl": "https://www.mosport.app/daily.html?date=2026-12-03&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-03",
+    "xUrl": "https://www.mosport.app/daily.html?date=2026-12-03&utm_source=x&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-03",
+    "xPageUrl": "https://www.mosport.app/daily.html?date=2026-12-03"
+  },
+  "card": {
+    "file": "data/daily/2026-12-03-ig.jpg",
+    "sha256": "147ca4f032ce04cd206e6b5e311b521556c0804bfa474f68832590e2706368d6",
+    "width": 1080,
+    "height": 1350,
+    "format": "jpeg"
+  },
+  "pagePath": "/daily.html?date=2026-12-03"
+}
