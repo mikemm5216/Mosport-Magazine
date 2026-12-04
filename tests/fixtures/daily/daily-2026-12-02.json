@@ -1,0 +1,164 @@
+{
+  "schema": "mosport-media/daily-report@1",
+  "leagueDay": "2026-12-02",
+  "slateDay": "2026-12-03",
+  "timezone": "America/New_York",
+  "generatedAt": "2026-12-03T10:21:32.901Z",
+  "skip": false,
+  "finals": [
+    {
+      "nbaGameId": "0022600327",
+      "away": "MEM",
+      "home": "DET",
+      "awayScore": 89,
+      "homeScore": 97,
+      "tipoff": "2026-12-03T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/mem-vs-det-0022600327",
+      "receiptRef": "MAG-AUTO-0022600327-R1"
+    },
+    {
+      "nbaGameId": "0022600328",
+      "away": "DEN",
+      "home": "PHI",
+      "awayScore": 103,
+      "homeScore": 119,
+      "tipoff": "2026-12-03T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/den-vs-phi-0022600328",
+      "receiptRef": "MAG-AUTO-0022600328-R1"
+    },
+    {
+      "nbaGameId": "0022600329",
+      "away": "CHA",
+      "home": "BOS",
+      "awayScore": 99,
+      "homeScore": 105,
+      "tipoff": "2026-12-03T00:30:00Z",
+      "officialUrl": "https://www.nba.com/game/cha-vs-bos-0022600329",
+      "receiptRef": "MAG-AUTO-0022600329-R1"
+    },
+    {
+      "nbaGameId": "0022600330",
+      "away": "ORL",
+      "home": "DAL",
+      "awayScore": 104,
+      "homeScore": 96,
+      "tipoff": "2026-12-03T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/orl-vs-dal-0022600330",
+      "receiptRef": "MAG-AUTO-0022600330-R1"
+    },
+    {
+      "nbaGameId": "0022600331",
+      "away": "NYK",
+      "home": "MIL",
+      "awayScore": 103,
+      "homeScore": 114,
+      "tipoff": "2026-12-03T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/nyk-vs-mil-0022600331",
+      "receiptRef": "MAG-AUTO-0022600331-R1"
+    },
+    {
+      "nbaGameId": "0022600332",
+      "away": "LAL",
+      "home": "NOP",
+      "awayScore": 129,
+      "homeScore": 123,
+      "tipoff": "2026-12-03T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/lal-vs-nop-0022600332",
+      "receiptRef": "MAG-AUTO-0022600332-R1"
+    },
+    {
+      "nbaGameId": "0022600333",
+      "away": "BKN",
+      "home": "OKC",
+      "awayScore": 119,
+      "homeScore": 111,
+      "tipoff": "2026-12-03T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/bkn-vs-okc-0022600333",
+      "receiptRef": "MAG-AUTO-0022600333-R1"
+    },
+    {
+      "nbaGameId": "0022600336",
+      "away": "IND",
+      "home": "ATL",
+      "awayScore": 127,
+      "homeScore": 119,
+      "tipoff": "2026-12-03T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/ind-vs-atl-0022600336",
+      "receiptRef": "MAG-AUTO-0022600336-R1"
+    },
+    {
+      "nbaGameId": "0022600339",
+      "away": "TOR",
+      "home": "SAS",
+      "awayScore": 109,
+      "homeScore": 120,
+      "tipoff": "2026-12-03T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/tor-vs-sas-0022600339",
+      "receiptRef": "MAG-AUTO-0022600339-R1"
+    },
+    {
+      "nbaGameId": "0022600334",
+      "away": "SAC",
+      "home": "PHX",
+      "awayScore": 101,
+      "homeScore": 116,
+      "tipoff": "2026-12-03T02:00:00Z",
+      "officialUrl": "https://www.nba.com/game/sac-vs-phx-0022600334",
+      "receiptRef": "MAG-AUTO-0022600334-R1"
+    },
+    {
+      "nbaGameId": "0022600335",
+      "away": "MIN",
+      "home": "LAC",
+      "awayScore": 124,
+      "homeScore": 122,
+      "tipoff": "2026-12-03T03:30:00Z",
+      "officialUrl": "https://www.nba.com/game/min-vs-lac-0022600335",
+      "receiptRef": "MAG-AUTO-0022600335-R1"
+    }
+  ],
+  "slate": [
+    {
+      "nbaGameId": "0022600337",
+      "away": "WAS",
+      "home": "MIA",
+      "tipoff": "2026-12-04T00:30:00Z",
+      "officialUrl": "https://www.nba.com/game/was-vs-mia-0022600337",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022600338",
+      "away": "CLE",
+      "home": "CHI",
+      "tipoff": "2026-12-04T01:00:00Z",
+      "officialUrl": "https://www.nba.com/game/cle-vs-chi-0022600338",
+      "scheduleSource": "pregame"
+    },
+    {
+      "nbaGameId": "0022600340",
+      "away": "UTA",
+      "home": "POR",
+      "tipoff": "2026-12-04T03:00:00Z",
+      "officialUrl": "https://www.nba.com/game/uta-vs-por-0022600340",
+      "scheduleSource": "pregame"
+    }
+  ],
+  "blocked": [],
+  "copy": {
+    "threads": "MOSPORT daily report · 2026-12-02\nOfficial verified finals (Dec 2, 2026 ET): MEM 89–97 DET; DEN 103–119 PHI; CHA 99–105 BOS; ORL 104–96 DAL; NYK 103–114 MIL; LAL 129–123 NOP; BKN 119–111 OKC; IND 127–119 ATL; TOR 109–120 SAS; SAC 101–116 PHX; MIN 124–122 LAC.\nTonight: WAS@MIA 7:30 PM; CLE@CHI 8:00 PM; UTA@POR 10:00 PM\nhttps://www.mosport.app/daily.html?date=2026-12-02&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-02",
+    "instagram": "MOSPORT daily report · 2026-12-02\nOfficial verified finals (Dec 2, 2026 ET):\n• MEM 89–97 DET\n• DEN 103–119 PHI\n• CHA 99–105 BOS\n• ORL 104–96 DAL\n• NYK 103–114 MIL\n• LAL 129–123 NOP\n• BKN 119–111 OKC\n• IND 127–119 ATL\n• TOR 109–120 SAS\n• SAC 101–116 PHX\n• MIN 124–122 LAC\n\nTonight (ET):\n• WAS @ MIA · 7:30 PM\n• CLE @ CHI · 8:00 PM\n• UTA @ POR · 10:00 PM\n\nFacts only, from official NBA and ESPN agreement. https://www.mosport.app/daily.html?date=2026-12-02&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-02\n\n#NBA #MOSPORT",
+    "x": "MOSPORT daily report · 2026-12-02\n11 official verified finals (Dec 2, 2026 ET). Tonight: 3 games.\nhttps://www.mosport.app/daily.html?date=2026-12-02",
+    "threadsUrl": "https://www.mosport.app/daily.html?date=2026-12-02&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-02",
+    "instagramUrl": "https://www.mosport.app/daily.html?date=2026-12-02&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-02",
+    "xUrl": "https://www.mosport.app/daily.html?date=2026-12-02&utm_source=x&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-02",
+    "xPageUrl": "https://www.mosport.app/daily.html?date=2026-12-02"
+  },
+  "card": {
+    "file": "data/daily/2026-12-02-ig.jpg",
+    "sha256": "b6658b81e3e99d2c3489f483564fe6d1625c5b2fdd1e4c741462f2762b5c1171",
+    "width": 1080,
+    "height": 1350,
+    "format": "jpeg"
+  },
+  "pagePath": "/daily.html?date=2026-12-02"
+}

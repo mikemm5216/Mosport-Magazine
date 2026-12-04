@@ -1,0 +1,137 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022601202",
+  "away": "PHI",
+  "home": "ATL",
+  "tipoffAt": "2026-12-05T00:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-12-04T08:43:53.488Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phi-vs-atl-0022601202",
+        "observedAt": "2026-12-04T08:43:33.456Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261204&limit=200",
+        "observedAt": "2026-12-04T08:43:33.545Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/sixers/schedule",
+        "observedAt": "2026-11-28T06:04:00.761Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600328/box-score",
+        "observedAt": "2026-12-03T09:29:46.071Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/pacers/schedule",
+        "observedAt": "2026-11-28T06:04:00.723Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600336/box-score",
+        "observedAt": "2026-12-03T09:29:48.491Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 18,
+        "losses": 5,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 13,
+        "losses": 8,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "State Farm Arena",
+        "city": "Atlanta"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "PHI",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 18,
+          "losses": 5
+        },
+        "home": {
+          "wins": 13,
+          "losses": 8
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "ATL"
+      },
+      "lockedAt": "2026-12-04T08:43:53.488Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/phi-vs-atl-0022601202",
+        "observedAt": "2026-12-04T08:43:33.456Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "PHI season record: 18 wins, 5 losses.",
+        "zh": "PHI 本季戰績為 18 勝 5 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "PHI plays 2 calendar days after its previous game.",
+        "zh": "PHI 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "ATL season record: 13 wins, 8 losses.",
+        "zh": "ATL 本季戰績為 13 勝 8 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "ATL plays 2 calendar days after its previous game.",
+        "zh": "ATL 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: State Farm Arena, Atlanta.",
+        "zh": "場館：Atlanta，State Farm Arena。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}

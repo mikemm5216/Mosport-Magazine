@@ -447,10 +447,26 @@ test('standings fallback: official base + joined eligible finals; ESPN must agre
     assert.deepEqual(r.data.conferences.West.slice(0, 2).map(x => x.team), order.slice(0, 2).map(x => x.team));
     S.checkStandingsBasis(r.data, tiedBase, at(finals), teams, now());
   }
-  // Codex #77 finding 3: a final can be "already counted" only if it tipped before the base table was observed.
-  const lateCounted = final('0022600401', '2026-11-29T21:00:00Z', 'ATL', 'BOS', { wins: 15, losses: 3 }, { wins: 14, losses: 3 }, 90, 80);
-  assert.throws(() => S.officialAfter(previous, [lateCounted], teams), /STANDINGS_BASIS_COUNTED_AFTER_BASE/);
-  assert.throws(() => S.checkStandingsBasis(ok.data, previous, at([...finals, lateCounted]), teams, now()), /STANDINGS_BASIS_COUNTED_AFTER_BASE/);
+  // After the base, box W-L equal to the running table is a pre-game record (0022600319: IND 6-14 /
+  // CLE 9-11 on a box observed 2h22m after tip-off in #112). Convert from the official score.
+  const pregameBox = final('0022600401', '2026-11-29T21:00:00Z', 'ATL', 'BOS', { wins: 15, losses: 3 }, { wins: 14, losses: 3 }, 90, 80);
+  const fromPregame = S.officialAfter(previous, [pregameBox], teams);
+  assert.deepEqual(fromPregame.used, ['0022600401']);
+  assert.deepEqual(fromPregame.state.get('ATL'), { conf: 'East', wins: 16, losses: 3, streak: { type: 'W', count: 3 } });
+  assert.deepEqual(fromPregame.state.get('BOS'), { conf: 'East', wins: 14, losses: 4, streak: { type: 'L', count: 1 } });
+  const afterPregame = { East: previous.conferences.East.map(r => ({ ...r })), West: previous.conferences.West.map(r => ({ ...r })) };
+  Object.assign(afterPregame.East.find(r => r.team === 'ATL'), { wins: 16, streak: { type: 'W', count: 3 } });
+  Object.assign(afterPregame.East.find(r => r.team === 'BOS'), { losses: 4, streak: { type: 'L', count: 1 } });
+  afterPregame.East.sort((a, b) => b.wins / (b.wins + b.losses) - a.wins / (a.wins + a.losses));
+  const okPregame = await run(espnOf(afterPregame), previous, [pregameBox, older]);
+  assert.equal(okPregame.reason, null);
+  assert.deepEqual(okPregame.data.basis, { previousObservedAt: previous.observedAt, boxes: ['0022600401'] });
+  assert.equal(okPregame.data.conferences.East[0].team, 'ATL');
+  assert.deepEqual(okPregame.data.conferences.East[0], { team: 'ATL', wins: 16, losses: 3, gamesBack: 0, streak: { type: 'W', count: 3 } });
+  S.checkStandingsBasis(okPregame.data, previous, at([pregameBox, older]), teams, now());
+  // A later box whose records sit behind the running table is still rejected.
+  const behind = final('0022600402', '2026-11-29T21:00:00Z', 'ATL', 'BOS', { wins: 14, losses: 3 }, { wins: 13, losses: 3 }, 90, 80);
+  assert.throws(() => S.officialAfter(previous, [behind], teams), /STANDINGS_BASIS_COUNTED_AFTER_BASE/);
   S.validateStandings(ok.data, teams, '2026-12-01T00:00:00.000Z'); // a fallback file can be the next base
 
   const reject = async (espn, reason, prev, list) => {
@@ -485,7 +501,10 @@ test('standings fallback: official base + joined eligible finals; ESPN must agre
   await reject(espnOf({ ...after, East: [after.East[1], after.East[0], ...after.East.slice(2)] }), 'STANDINGS_ORDER_INVALID');
   await reject(espnOf(previous.conferences), 'STANDINGS_BASIS_UNCHANGED', previous, [older]);
   await reject(espnOf(after), 'STANDINGS_BASIS_MISSING', { ...previous, conferences: null, sources: [] });
-  await reject(espnOf(after), 'STANDINGS_BASIS_COUNTED_AFTER_BASE', previous, [...finals, lateCounted]);
+  // Pre-game conversion of an extra final changes official W-L; ESPN of `after` (only 0400) disagrees.
+  await reject(espnOf(after), 'STANDINGS_RECORD_MISMATCH', previous, [...finals, pregameBox]);
+  // A box behind the running table still fail-closes the fallback.
+  await reject(espnOf(after), 'STANDINGS_BASIS_COUNTED_AFTER_BASE', previous, [behind, ...finals]);
   // Evidence observed after the ESPN read is not counted (nothing left to advance; with another
   // increment, ESPN's newer W-L would disagree instead).
   await reject(espnOf(after), 'STANDINGS_BASIS_UNCHANGED', previous, [{ ...played, availableAt: '2026-11-30T07:00:00.000Z' }, older]);

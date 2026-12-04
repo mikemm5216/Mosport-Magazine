@@ -128,5 +128,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-04T06:31:03.872Z",
+    "receiptRef": "MAG-AUTO-0022600340-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600340/box-score",
+        "observedAt": "2026-12-04T06:31:03.670Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261203&limit=200",
+        "observedAt": "2026-12-04T06:31:03.864Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 109,
+        "home": 118,
+        "winner": "POR"
+      },
+      "decisiveQuarter": {
+        "period": 2,
+        "away": 29,
+        "home": 40,
+        "team": "POR",
+        "margin": 11
+      },
+      "biggestLead": {
+        "away": 18,
+        "home": 13
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 34,
+          "home": 52,
+          "leader": "POR",
+          "diff": 18
+        },
+        {
+          "stat": "fastBreakPoints",
+          "away": 3,
+          "home": 19,
+          "leader": "POR",
+          "diff": 16
+        },
+        {
+          "stat": "steals",
+          "away": 14,
+          "home": 6,
+          "leader": "UTA",
+          "diff": 8
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "POR",
+      "winner": "POR",
+      "baseline": {
+        "pick": "POR",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: UTA 109, POR 118.",
+        "zh": "終場比分：UTA 109，POR 118。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 2: UTA 29, POR 40.",
+        "zh": "第 2 節：UTA 29，POR 40。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: UTA 18, POR 13.",
+        "zh": "最大領先：UTA 18，POR 13。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: UTA 34, POR 52.",
+        "zh": "籃板：UTA 34，POR 52。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "fast-break-points",
+        "en": "Fast-break points: UTA 3, POR 19.",
+        "zh": "快攻得分：UTA 3，POR 19。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "steals",
+        "en": "Steals: UTA 14, POR 6.",
+        "zh": "抄截：UTA 14，POR 6。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

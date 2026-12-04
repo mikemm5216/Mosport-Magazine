@@ -1,43 +1,39 @@
 {
   "schema": "mosport-b/standings@1",
-  "observedAt": "2026-11-29T06:31:47.063Z",
+  "observedAt": "2026-12-04T06:31:24.195Z",
   "sources": [
     {
-      "url": "https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular%20Season",
-      "observedAt": "2026-11-29T06:31:47.063Z"
-    },
-    {
       "url": "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027",
-      "observedAt": "2026-11-29T06:31:47.016Z"
+      "observedAt": "2026-12-04T06:31:24.194Z"
     }
   ],
   "conferences": {
     "East": [
       {
         "team": "PHI",
-        "wins": 16,
+        "wins": 18,
         "losses": 5,
         "gamesBack": 0,
         "streak": {
-          "type": "L",
-          "count": 1
+          "type": "W",
+          "count": 2
         }
       },
       {
-        "team": "ATL",
-        "wins": 12,
-        "losses": 6,
-        "gamesBack": 2.5,
+        "team": "MIA",
+        "wins": 14,
+        "losses": 7,
+        "gamesBack": 3,
         "streak": {
           "type": "W",
-          "count": 5
+          "count": 4
         }
       },
       {
         "team": "DET",
-        "wins": 12,
-        "losses": 6,
-        "gamesBack": 2.5,
+        "wins": 14,
+        "losses": 7,
+        "gamesBack": 3,
         "streak": {
           "type": "W",
           "count": 2
@@ -45,58 +41,48 @@
       },
       {
         "team": "BOS",
-        "wins": 12,
-        "losses": 7,
-        "gamesBack": 3,
-        "streak": {
-          "type": "L",
-          "count": 1
-        }
-      },
-      {
-        "team": "NYK",
-        "wins": 12,
-        "losses": 7,
-        "gamesBack": 3,
-        "streak": {
-          "type": "L",
-          "count": 1
-        }
-      },
-      {
-        "team": "MIA",
-        "wins": 11,
-        "losses": 7,
+        "wins": 14,
+        "losses": 8,
         "gamesBack": 3.5,
         "streak": {
           "type": "W",
-          "count": 1
+          "count": 2
         }
       },
       {
-        "team": "CLE",
-        "wins": 9,
-        "losses": 10,
-        "gamesBack": 6,
+        "team": "ATL",
+        "wins": 13,
+        "losses": 8,
+        "gamesBack": 4,
         "streak": {
           "type": "L",
           "count": 2
         }
       },
       {
+        "team": "NYK",
+        "wins": 12,
+        "losses": 10,
+        "gamesBack": 5.5,
+        "streak": {
+          "type": "L",
+          "count": 4
+        }
+      },
+      {
         "team": "ORL",
-        "wins": 8,
+        "wins": 10,
         "losses": 10,
         "gamesBack": 6.5,
         "streak": {
           "type": "W",
-          "count": 1
+          "count": 3
         }
       },
       {
-        "team": "TOR",
-        "wins": 7,
-        "losses": 11,
+        "team": "CLE",
+        "wins": 10,
+        "losses": 12,
         "gamesBack": 7.5,
         "streak": {
           "type": "W",
@@ -104,40 +90,50 @@
         }
       },
       {
+        "team": "TOR",
+        "wins": 8,
+        "losses": 13,
+        "gamesBack": 9,
+        "streak": {
+          "type": "L",
+          "count": 2
+        }
+      },
+      {
         "team": "CHI",
-        "wins": 7,
-        "losses": 12,
-        "gamesBack": 8,
+        "wins": 8,
+        "losses": 13,
+        "gamesBack": 9,
+        "streak": {
+          "type": "L",
+          "count": 1
+        }
+      },
+      {
+        "team": "IND",
+        "wins": 8,
+        "losses": 14,
+        "gamesBack": 9.5,
         "streak": {
           "type": "W",
-          "count": 3
+          "count": 2
         }
       },
       {
         "team": "WAS",
         "wins": 7,
-        "losses": 13,
-        "gamesBack": 8.5,
+        "losses": 15,
+        "gamesBack": 10.5,
         "streak": {
           "type": "L",
-          "count": 2
-        }
-      },
-      {
-        "team": "IND",
-        "wins": 6,
-        "losses": 14,
-        "gamesBack": 9.5,
-        "streak": {
-          "type": "L",
-          "count": 2
+          "count": 4
         }
       },
       {
         "team": "BKN",
-        "wins": 5,
-        "losses": 14,
-        "gamesBack": 10,
+        "wins": 6,
+        "losses": 15,
+        "gamesBack": 11,
         "streak": {
           "type": "W",
           "count": 1
@@ -145,30 +141,30 @@
       },
       {
         "team": "CHA",
-        "wins": 4,
-        "losses": 14,
-        "gamesBack": 10.5,
+        "wins": 5,
+        "losses": 15,
+        "gamesBack": 11.5,
         "streak": {
           "type": "L",
-          "count": 7
+          "count": 1
         }
       },
       {
         "team": "MIL",
-        "wins": 3,
+        "wins": 5,
         "losses": 18,
         "gamesBack": 13,
         "streak": {
           "type": "W",
-          "count": 1
+          "count": 3
         }
       }
     ],
     "West": [
       {
         "team": "SAS",
-        "wins": 16,
-        "losses": 4,
+        "wins": 18,
+        "losses": 5,
         "gamesBack": 0,
         "streak": {
           "type": "W",
@@ -176,80 +172,80 @@
         }
       },
       {
-        "team": "LAL",
-        "wins": 15,
-        "losses": 4,
-        "gamesBack": 0.5,
-        "streak": {
-          "type": "L",
-          "count": 1
-        }
-      },
-      {
         "team": "HOU",
-        "wins": 15,
+        "wins": 17,
         "losses": 5,
-        "gamesBack": 1,
-        "streak": {
-          "type": "W",
-          "count": 3
-        }
-      },
-      {
-        "team": "MEM",
-        "wins": 15,
-        "losses": 5,
-        "gamesBack": 1,
-        "streak": {
-          "type": "W",
-          "count": 3
-        }
-      },
-      {
-        "team": "MIN",
-        "wins": 14,
-        "losses": 6,
-        "gamesBack": 2,
-        "streak": {
-          "type": "L",
-          "count": 1
-        }
-      },
-      {
-        "team": "POR",
-        "wins": 13,
-        "losses": 6,
-        "gamesBack": 2.5,
-        "streak": {
-          "type": "W",
-          "count": 3
-        }
-      },
-      {
-        "team": "DEN",
-        "wins": 11,
-        "losses": 6,
-        "gamesBack": 3.5,
-        "streak": {
-          "type": "W",
-          "count": 1
-        }
-      },
-      {
-        "team": "DAL",
-        "wins": 12,
-        "losses": 7,
-        "gamesBack": 3.5,
+        "gamesBack": 0.5,
         "streak": {
           "type": "W",
           "count": 5
         }
       },
       {
-        "team": "GSW",
-        "wins": 10,
+        "team": "LAL",
+        "wins": 17,
+        "losses": 5,
+        "gamesBack": 0.5,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      },
+      {
+        "team": "MIN",
+        "wins": 17,
+        "losses": 6,
+        "gamesBack": 1,
+        "streak": {
+          "type": "W",
+          "count": 3
+        }
+      },
+      {
+        "team": "POR",
+        "wins": 15,
+        "losses": 7,
+        "gamesBack": 2.5,
+        "streak": {
+          "type": "W",
+          "count": 1
+        }
+      },
+      {
+        "team": "MEM",
+        "wins": 15,
+        "losses": 8,
+        "gamesBack": 3,
+        "streak": {
+          "type": "L",
+          "count": 3
+        }
+      },
+      {
+        "team": "DAL",
+        "wins": 12,
+        "losses": 9,
+        "gamesBack": 5,
+        "streak": {
+          "type": "L",
+          "count": 2
+        }
+      },
+      {
+        "team": "DEN",
+        "wins": 11,
         "losses": 9,
         "gamesBack": 5.5,
+        "streak": {
+          "type": "L",
+          "count": 3
+        }
+      },
+      {
+        "team": "GSW",
+        "wins": 11,
+        "losses": 10,
+        "gamesBack": 6,
         "streak": {
           "type": "L",
           "count": 1
@@ -257,64 +253,70 @@
       },
       {
         "team": "OKC",
-        "wins": 10,
-        "losses": 10,
-        "gamesBack": 6,
+        "wins": 11,
+        "losses": 11,
+        "gamesBack": 6.5,
         "streak": {
           "type": "L",
-          "count": 4
+          "count": 1
         }
       },
       {
         "team": "PHX",
-        "wins": 9,
-        "losses": 9,
-        "gamesBack": 6,
-        "streak": {
-          "type": "L",
-          "count": 2
-        }
-      },
-      {
-        "team": "NOP",
-        "wins": 6,
-        "losses": 14,
-        "gamesBack": 10,
+        "wins": 10,
+        "losses": 11,
+        "gamesBack": 7,
         "streak": {
           "type": "W",
           "count": 1
         }
       },
       {
-        "team": "LAC",
-        "wins": 4,
-        "losses": 14,
+        "team": "NOP",
+        "wins": 7,
+        "losses": 16,
         "gamesBack": 11,
         "streak": {
           "type": "L",
-          "count": 6
+          "count": 1
+        }
+      },
+      {
+        "team": "LAC",
+        "wins": 5,
+        "losses": 16,
+        "gamesBack": 12,
+        "streak": {
+          "type": "L",
+          "count": 1
         }
       },
       {
         "team": "UTA",
-        "wins": 3,
-        "losses": 17,
+        "wins": 5,
+        "losses": 18,
         "gamesBack": 13,
         "streak": {
           "type": "L",
-          "count": 4
+          "count": 1
         }
       },
       {
         "team": "SAC",
         "wins": 2,
-        "losses": 16,
-        "gamesBack": 13,
+        "losses": 19,
+        "gamesBack": 15,
         "streak": {
           "type": "L",
-          "count": 2
+          "count": 5
         }
       }
+    ]
+  },
+  "basis": {
+    "previousObservedAt": "2026-12-04T04:36:12.255Z",
+    "boxes": [
+      "0022600340"
     ]
   }
 }

@@ -377,6 +377,30 @@ const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
 const cpHex = ch => (ch === undefined ? null : 'U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0'));
 
 /**
+ * Threads only (Founder decision 2026-12-03 18:42 Asia/Taipei). Threads turns a hashtag into a topic tag and
+ * returns the post's text without that "#": on 2026-12-03 the text sent ending "#NBA #MOSPORT" was read back
+ * ending "NBA #MOSPORT". This is the one platform rewrite the comparison accepts, and only for Threads:
+ * the readback must equal the sent text code point for code point, except that the "#" opening a hashtag
+ * (a "#" at the start or after whitespace, directly followed by a letter, digit or underscore) may be
+ * absent. Every other difference, and any other "#", is still a mismatch.
+ * Returns null when the texts differ in any other way, otherwise the code-point indexes (in the sent text)
+ * of the "#" Threads removed ([] when the texts are identical).
+ */
+function threadsTagRewrite(expected, got) {
+  const a = Array.from(expected), b = Array.from(got), removed = [];
+  let j = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[j]) { j++; continue; }
+    const opensTag = a[i] === '#' && (i === 0 || /\s/u.test(a[i - 1])) && a[i + 1] !== undefined && /[\p{L}\p{N}_]/u.test(a[i + 1]);
+    if (!opensTag) return null;
+    removed.push(i);
+  }
+  return j === b.length ? removed : null;
+}
+/** Whether a text read from `platform` is `expected`: exact everywhere; on Threads also the hashtag rewrite. */
+const carriesText = (platform, expected, got) => expected === got || (platform === 'threads' && Boolean(threadsTagRewrite(expected, got)?.length));
+
+/**
  * Where two texts first differ, by code point, and what kind of difference it is. Evidence for a readback
  * mismatch, so nobody has to guess from two hashes:
  *   TRUNCATED  the readback is a strict prefix of the expected text
@@ -456,10 +480,14 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
     // rawReadbackSha256: the bytes the platform returned. canonicalReadbackSha256: after the only canonical
     // form this job applies (NFC, CRLF → LF, outer whitespace). readbackTextSha256 is the canonical one (kept
     // under its earlier name). No other normalisation exists: a removed, added or changed code point is a
-    // mismatch whatever the platform's reason, and the post stays pending.
+    // mismatch whatever the platform's reason, and the post stays pending. The single exception is Threads'
+    // hashtag rewrite (threadsTagRewrite): the receipt then records which "#" Threads removed, keeps the
+    // hashes of what was actually read back, and textSha256 stays the hash of the text that was sent.
     const readSha = textSha(normText(got));
     const hashes = { readbackTextSha256: readSha, rawReadbackSha256: textSha(got), canonicalReadbackSha256: readSha };
-    if (normText(got) !== normText(expectedText)) {
+    const rewrite = platform === 'threads' ? threadsTagRewrite(normText(expectedText), normText(got)) : null;
+    if (rewrite?.length) hashes.readbackRewrite = { rule: 'THREADS_HASHTAG_TO_TOPIC_TAG', removedHashAt: rewrite };
+    if (!carriesText(platform, normText(expectedText), normText(got))) {
       const diff = textDiff(normText(expectedText), normText(got));
       save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha, ...hashes, readbackDiff: diff });
       return { ...receipt, ...meta, state: 'PUBLISHED_TEXT_MISMATCH', error: 'POST_READBACK_TEXT_MISMATCH',
@@ -468,6 +496,7 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
     const confirmed = { ...receipt, ...meta, readbackPending: false, textSha256: expectedSha, ...hashes };
     delete confirmed.readbackDiff;
     delete confirmed.expectedTextSha256;
+    if (!rewrite?.length) delete confirmed.readbackRewrite;
     save(confirmed);
     return { ...confirmed, state: confirmedState };
   };
@@ -525,8 +554,8 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   }
   const latest = sameMarker[0];
   const latestText = normText(latest && (latest.text || latest.caption));
-  const isThisCorrection = Boolean(latest) && latestText === fixText;
-  const isThisPlain = Boolean(latest) && latestText === plainText;
+  const isThisCorrection = Boolean(latest) && carriesText(platform, fixText, latestText);
+  const isThisPlain = Boolean(latest) && carriesText(platform, plainText, latestText);
   if (isThisCorrection || (isThisPlain && !correction)) {
     const receipt = {
       ...identity, id: String(latest.id), ...postFields(platform, creds, latest),
@@ -1017,6 +1046,103 @@ function scheduledTaskDay(column, taskTime, opts = {}) {
  * primary (it did on 2026-12-03), and the monitor that checks afterwards that the column went out. */
 const SCHEDULE_CRONS = { primary: '15 22 * * *', backup: '40 22 * * *', monitor: '0 23 * * *' };
 
+/* How long after a column's publish target (TARGET_TAIPEI in daily-social-columns.js: 今日賽程 07:00, 昨日賽果
+ * 17:30 Asia/Taipei) a scheduled slot may still post. 今日賽程 is a pregame column: one hour, to 08:00 Taipei.
+ * 昨日賽果 stays true for the rest of its Taipei evening: six hours, to 23:30 Taipei. */
+const SLOT_GRACE_MIN = { schedule: 60, results: 360 };
+const TOO_LATE_SLOT = 'TOO_LATE_SLOT';
+const COLUMN_ZH = { schedule: '今日賽程', results: '昨日賽果' };
+
+function taipeiIso(ms) {
+  return new Date(ms + 8 * 3600e3).toISOString().slice(0, 19) + '+08:00';
+}
+
+/**
+ * Is it too late for this scheduled slot to do its task? GitHub can start a scheduled run hours after its cron
+ * time (on 2026-12-04 the 06:15 and 06:40 Taipei 今日賽程 slots started at 19:01 and 19:15 Taipei), and a run
+ * created on time can still reach its posting step late (waiting in the concurrency group, waiting for Vercel).
+ * By then the slot's own task is over, and a run created late selects the NEXT Taipei day's column, which does
+ * not exist yet: a false SCHEDULE_FILE_MISSING alert.
+ * Identity comes from the run's creation time only, exactly as for file selection and the alert key: the slot is
+ * its cron's nominal occurrence (nominalSlot: the latest one at or before the creation time) and its task is the
+ * column of the Taipei date that occurrence belongs to. The time that is judged is the later of the creation time
+ * and `opts.now`, the moment the caller is about to act (the posting step passes the runner's clock; like the
+ * publisher's first-tipoff check, lateness is about the real time). `tooLate` when
+ *   PAST_PUBLISH_WINDOW  that time is after the column's publish target + SLOT_GRACE_MIN (posting slots), or
+ *   NEXT_TAIPEI_DAY      that time is no longer on the task's Taipei date, or the run (by its creation time)
+ *                        would select another date's column.
+ * The monitor slot only checks NEXT_TAIPEI_DAY by creation time (it runs after the target by design, and a
+ * monitor that executes late still checks the receipts of its own slot).
+ * No file is read. The publish target is derived from TARGET_TAIPEI, the same constant the column's
+ * `publishTargetTaipei` is written from, so a missing social file cannot hide a late slot.
+ */
+function slotLateness(column, cron, taskTime, opts = {}) {
+  if (column !== 'schedule' && column !== 'results') throw new Error('BAD_COLUMN');
+  if (typeof taskTime !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(taskTime) || !Number.isFinite(Date.parse(taskTime)))
+    throw new Error('TASK_TIME_UNKNOWN: a scheduled slot needs its workflow run creation time; the clock never names the task');
+  const hasNow = opts.now !== undefined;
+  if (hasNow && (typeof opts.now !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(opts.now) || !Number.isFinite(Date.parse(opts.now))))
+    throw new Error('EXECUTION_TIME_UNKNOWN: the time of the check is not a usable timestamp');
+  const Report = require('./nba-daily-report.js');
+  const Slots = require('./nba-daily-slots.js');
+  const step = Slots.scheduledStep('report', cron);
+  if (step !== 'social' && step !== 'monitor') throw new Error('NOT_A_SOCIAL_SLOT: ' + cron);
+  if (step === 'monitor' && column !== 'schedule') throw new Error('BAD_COLUMN: the monitor checks 今日賽程');
+  const posting = step === 'social';
+  const created = Date.parse(taskTime);
+  // The judged time: never earlier than the creation time, and for the monitor the creation time only.
+  const at = posting && hasNow ? Math.max(created, Date.parse(opts.now)) : created;
+  const nominal = Slots.nominalSlot('report', cron, new Date(created).toISOString());
+  // Target Taipei date of the task selected at a given time; the same derivation alertKey uses without a file:
+  // 今日賽程 = the Taipei morning after the ET slate day, 昨日賽果 = the day after the ET league day.
+  const targetDate = iso => column === 'schedule' ? Report.addEtDays(Report.etDate(iso), 1) : Report.etDate(iso);
+  const target = targetDate(nominal);
+  const selects = targetDate(new Date(created).toISOString());
+  const checkedTaipeiDate = taipeiIso(at).slice(0, 10);
+  const publishTargetTaipei = target + 'T' + Social.TARGET_TAIPEI[column] + ':00+08:00';
+  const graceMinutes = SLOT_GRACE_MIN[column];
+  const deadline = Date.parse(publishTargetTaipei) + graceMinutes * 60e3;
+  const reasons = [];
+  if (posting && at > deadline) reasons.push('PAST_PUBLISH_WINDOW');
+  if (selects !== target || checkedTaipeiDate !== target) reasons.push('NEXT_TAIPEI_DAY');
+  const out = {
+    column, cron, step, taskTime: new Date(created).toISOString(), nominalSlot: nominal,
+    lateMinutes: Math.floor((created - Date.parse(nominal)) / 60e3),
+    targetTaipeiDate: target, publishTargetTaipei, graceMinutes, deadlineTaipei: taipeiIso(deadline),
+    runTaipei: taipeiIso(created), checkedAt: new Date(at).toISOString(), checkedTaipei: taipeiIso(at),
+    selectsTaipeiDate: selects, tooLate: reasons.length > 0
+  };
+  if (!out.tooLate) return out;
+  const hm = iso => iso.slice(0, 10) + ' ' + iso.slice(11, 16);
+  const due = taipeiIso(Date.parse(nominal));
+  const drift = selects !== target
+    ? 'it would now select the Taipei ' + selects + ' column instead of ' + target
+    : 'it is no longer on Taipei ' + target;
+  // Created on time (or late but inside the window) and only now past it: say when the step actually ran.
+  const executedLater = at > created;
+  out.code = TOO_LATE_SLOT;
+  out.reasons = reasons;
+  out.message = TOO_LATE_SLOT + ': ' + column + ' slot "' + cron + '" was due ' + hm(due) + ' Taipei; this run was created ' + hm(out.runTaipei) +
+    ' Taipei (' + out.lateMinutes + ' min late)' + (executedLater ? ' and reached this check at ' + hm(out.checkedTaipei) + ' Taipei' : '') + '. ' +
+    (posting ? 'Publish target ' + hm(publishTargetTaipei) + ' + ' + graceMinutes + ' min = deadline ' + hm(out.deadlineTaipei) + ' Taipei. ' : '') +
+    'Reasons: ' + reasons.join(', ') + (reasons.includes('NEXT_TAIPEI_DAY') ? ' (' + drift + ')' : '') + '. ' +
+    (posting ? 'Nothing is posted and no alert is opened for this slot.' : 'The monitor checks the Taipei ' + target + ' column, the task of its own slot.');
+  out.summary = [
+    posting ? '### SKIP — ' + TOO_LATE_SLOT + '（未發布，不開警示）' : '### 07:00 監控時段過晚啟動（' + TOO_LATE_SLOT + '）',
+    '',
+    '- 欄目：`' + column + '`（' + COLUMN_ZH[column] + '），排程 `' + cron + '`',
+    '- 這個時段應在台北 ' + hm(due) + ' 啟動；GitHub 實際建立這次 run 於台北 ' + hm(out.runTaipei) + '，晚了 ' + out.lateMinutes + ' 分鐘',
+    ...(executedLater ? ['- 實際執行到發文檢查的時間：台北 ' + hm(out.checkedTaipei) + '（排隊或等待上線之後）'] : []),
+    ...(posting ? ['- 發布目標台北 ' + hm(publishTargetTaipei) + ' ＋ 寬限 ' + graceMinutes + ' 分鐘 ＝ 截止台北 ' + hm(out.deadlineTaipei)] : []),
+    '- 原因：' + reasons.map(r => '`' + r + '`').join('、') +
+      (selects !== target ? '（現在選檔會改抓台北 ' + selects + ' 的欄目，不是這個時段的 ' + target + '）' : ''),
+    posting
+      ? '- 本次沒有發任何貼文，也沒有為這個時段開警示。要補發請手動 Run workflow（step=social，取消勾選 dry_run）。'
+      : '- 監控改查這個時段自己的台北 ' + target + ' 欄目，不查隔天的欄目。'
+  ];
+  return out;
+}
+
 /**
  * 07:00 Taipei check for 今日賽程: did this task's column reach every required platform?
  * Reads only checked-out files, the receipts file and the scheduled-run history; posts nothing.
@@ -1027,16 +1153,21 @@ const SCHEDULE_CRONS = { primary: '15 22 * * *', backup: '40 22 * * *', monitor:
  * (not readbackPending). An unreadable receipts file counts as missing: the monitor never assumes delivery.
  * `slotsInProgress` names a posting slot that had not finished when the monitor looked.
  */
-function socialMonitor({ taskTime, receiptsFile, runs = [], siteRoot, slateFor } = {}) {
+function socialMonitor({ taskTime, receiptsFile, runs = [], siteRoot, slateFor, cron } = {}) {
   if (typeof taskTime !== 'string' || !Number.isFinite(Date.parse(taskTime))) throw new Error('TASK_TIME_UNKNOWN');
-  const at = new Date(taskTime).toISOString();
+  const createdAt = new Date(taskTime).toISOString();
+  // A monitor run that GitHub started so late that it would look at the next Taipei day's column (which does
+  // not exist yet: a false SCHEDULE_FILE_MISSING) checks the task of its own slot instead. Only with `cron`.
+  const late = cron ? slotLateness('schedule', cron, createdAt) : null;
+  const at = late && late.tooLate ? new Date(late.nominalSlot).toISOString() : createdAt;
   const root = path.resolve(siteRoot || path.join(__dirname, '..', 'site'));
   const out = { schema: 'mosport-media/daily-social-monitor@1', column: 'schedule', taskTime: at, requiredPlatforms: REQUIRED_PLATFORMS, missing: [] };
+  if (late && late.tooLate) out.lateSlot = late;
   // Scheduled runs of this task's two slots, created since the primary slot time on the task's UTC day.
   const since = Date.parse(at.slice(0, 10) + 'T22:15:00Z') - (Date.parse(at) < Date.parse(at.slice(0, 10) + 'T22:15:00Z') ? 24 * 3600e3 : 0);
   out.runs = {};
   for (const [slot, cron] of [['primary', SCHEDULE_CRONS.primary], ['backup', SCHEDULE_CRONS.backup]]) {
-    const run = runs.find(r => r.displayTitle === 'NBA schedule: ' + cron && Date.parse(r.createdAt) >= since && Date.parse(r.createdAt) <= Date.parse(at));
+    const run = runs.find(r => r.displayTitle === 'NBA schedule: ' + cron && Date.parse(r.createdAt) >= since && Date.parse(r.createdAt) <= Date.parse(createdAt));
     out.runs[slot] = run ? { id: run.databaseId, createdAt: run.createdAt, ...(run.status ? { status: run.status } : {}), ...(run.conclusion ? { conclusion: run.conclusion } : {}) } : null;
   }
   // The monitor runs in its own concurrency group, so a posting slot may still be running or queued when it
@@ -1098,6 +1229,8 @@ async function main(argv = process.argv.slice(2)) {
       now: { type: 'string' },
       'run-created-at': { type: 'string' },
       'scheduled-day': { type: 'boolean' },
+      'slot-check': { type: 'boolean' },
+      cron: { type: 'string' },
       monitor: { type: 'boolean' },
       receipts: { type: 'string' },
       history: { type: 'string' },
@@ -1109,7 +1242,14 @@ async function main(argv = process.argv.slice(2)) {
   if (values.monitor) {
     let runs = [];
     try { if (values.history) runs = JSON.parse(fs.readFileSync(values.history, 'utf8')); } catch { runs = []; }
-    console.log(JSON.stringify(socialMonitor({ taskTime: values['run-created-at'], receiptsFile: values.receipts, runs }), null, 2));
+    console.log(JSON.stringify(socialMonitor({ taskTime: values['run-created-at'], receiptsFile: values.receipts, runs, cron: values.cron }), null, 2));
+    return;
+  }
+  if (values['slot-check']) {
+    // Prints the lateness decision of a scheduled slot as JSON (tooLate true/false). Posts and reads nothing.
+    // --now is required here: the caller is about to act, so the real time of the check is part of the decision.
+    if (typeof values.now !== 'string') throw new Error('EXECUTION_TIME_UNKNOWN: --slot-check needs --now');
+    console.log(JSON.stringify(slotLateness(values.column, values.cron, values['run-created-at'], { now: values.now }), null, 2));
     return;
   }
   if (values['scheduled-day']) {
@@ -1140,7 +1280,8 @@ async function main(argv = process.argv.slice(2)) {
 module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
   productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
-  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, socialMonitor, SCHEDULE_CRONS, normText, focusLive, dryRunFocus, markerIn
+  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, threadsTagRewrite, socialMonitor, SCHEDULE_CRONS, normText,
+  slotLateness, SLOT_GRACE_MIN, TOO_LATE_SLOT, focusLive, dryRunFocus, markerIn
 };
 
 if (require.main === module) {

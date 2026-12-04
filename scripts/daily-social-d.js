@@ -10,8 +10,8 @@
  *
  * Cards load the site's own components from local files (no build, no network): <mo-team-logo>,
  * <mo-character> and <mo-brand-logo> resolve every image through the asset registry. Team colours come
- * from the research board's palette(). Each result is a Design D thin SVG card (398×96, away / home
- * lanes, 5px team-colour bar on top, winner lane filled, loser lane hollow).
+ * from the research board's palette(). Each result is one row (away block, home block, score box). No colour bar on top of a
+ * row (Founder 2026-12-03 21:30) and one team-block style per card (see BLOCK_STYLES).
  *
  * Team logos: Founder 2026-12-01 approved showing the 30 NBA marks for team identification only, same
  * as the website. Rights stay UNVERIFIED. Production mode uses the public editorial-identification
@@ -247,32 +247,64 @@ function resultPages(finals) { return finals.length ? [finals] : []; }
 
 /* Results use the same one-row layout as 「今晚賽程」: away left, home right, score on the right
  * where the slate shows tipoff. The winner's team block is filled with that team's colour. */
-function teamBlock(g, pal, side, won, lang) {
+/* Team block style of a results card (Founder 2026-12-03 21:13 「輪換著用!!如果有節日可以特別」).
+ * One card uses ONE style for every team block; a mix is never drawn and the renderer refuses one.
+ *   'filled'   every block filled with its team colour (text colour by contrast, logo on a white disc)
+ *   'outline'  every block white with a team-colour outline
+ * The winner is marked in the score box (winner's score bright, the other dimmed), not by the block.
+ * The style follows the ET league day and nothing else, so a rerun of the same day draws the same card:
+ * HOLIDAY_BLOCKS[day] when that day has an entry, otherwise the two styles alternate day by day.
+ * HOLIDAY_BLOCKS is the hook for holiday specials: 'YYYY-MM-DD' (ET) -> a style listed in BLOCK_STYLES.
+ * A special look is added by registering its style here first; an unknown style is refused. Empty for now. */
+const BLOCK_STYLES = ['filled', 'outline'];
+const HOLIDAY_BLOCKS = Object.freeze({});
+function blocksFor(leagueDay, holidays = HOLIDAY_BLOCKS) {
+  if (!DAY_RE.test(leagueDay || '')) throw new Blocked('BAD_LEAGUE_DAY', String(leagueDay));
+  const special = Object.hasOwn(holidays, leagueDay) ? holidays[leagueDay] : undefined;
+  if (special !== undefined) {
+    if (!BLOCK_STYLES.includes(special)) throw new Blocked('BAD_BLOCKS', String(special));
+    return special;
+  }
+  const dayNumber = Date.UTC(Number(leagueDay.slice(0, 4)), Number(leagueDay.slice(5, 7)) - 1, Number(leagueDay.slice(8, 10))) / 864e5;
+  return BLOCK_STYLES[dayNumber % 2];
+}
+function teamBlock(g, pal, side, won, lang, blocks) {
   const color = pal[side];
-  const style = won
+  const filled = blocks === 'filled';
+  const style = filled
     ? `background:${color};color:${readableOn(color)}`
-    : `background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 2px ${color}`;
+    : `background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 3px ${color}`;
   const logo = `<mo-team-logo code="${esc(g[side])}" size="md"></mo-team-logo>`;
   const name = `<b data-fit>${esc(nick(g[side], lang))}</b><i>${esc(g[side])}</i>`;
+  // 'win': this team won (kept for the data, not drawn as a block style). Filled blocks: the small text takes the
+  // block's text colour and the logo sits on a white disc, so a mark in the team's own colour stays visible.
+  const cls = (won ? ' win' : '') + (filled ? ' fill disc' : '');
   if (side === 'home') {
-    return `<span class="tm home${won ? ' win' : ''}" style="${style}"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home, lang))}</b>${logo}</span>`;
+    return `<span class="tm home${cls}" style="${style}"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home, lang))}</b>${logo}</span>`;
   }
-  return `<span class="tm${won ? ' win' : ''}" style="${style}">${logo}${name}</span>`;
+  return `<span class="tm${cls}" style="${style}">${logo}${name}</span>`;
 }
-function resultCard(g, lang) {
+/* Row tracks of a list: a game is 2 parts; a game with a highlight note is 3 (its line 2, the note 1), so every
+ * game line has the same height whether or not a note sits under it. --n is the row count the compact layout
+ * sizes its type from (a note counts as half a row). */
+function listStyle(items) {
+  const notes = items.filter(g => g.highlight).length;
+  return `--n:${items.length + notes / 2};--rows:${items.map(g => (g.highlight ? '3fr' : '2fr')).join(' ')}`;
+}
+function resultCard(g, lang, blocks) {
+  if (!BLOCK_STYLES.includes(blocks)) throw new Blocked('BAD_BLOCKS', String(blocks));
   const pal = palette(g.away, g.home);
   const awayWon = g.awayScore > g.homeScore, homeWon = g.homeScore > g.awayScore;
   const label = scoreLineIn(g, lang);
-  return `<article class="sr rc" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
-    `<div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
-    teamBlock(g, pal, 'away', awayWon, lang) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon, lang) +
-    `<span class="t score"><b>${esc(g.awayScore + '–' + g.homeScore)}</b></span></div>` +
-    (g.highlight ? `<p class="hl">${esc(g.highlight)}</p>` : '') + '</article>';
+  return `<article class="sr rc${g.highlight ? ' noted' : ''}" data-blocks="${esc(blocks)}" data-game="${esc(g.nbaGameId)}" data-away="${esc(g.away)}" data-home="${esc(g.home)}" data-away-score="${esc(g.awayScore)}" data-home-score="${esc(g.homeScore)}" aria-label="${esc(label)}">` +
+    `<div class="sr-in">` +
+    teamBlock(g, pal, 'away', awayWon, lang, blocks) + `<span class="vs">@</span>` + teamBlock(g, pal, 'home', homeWon, lang, blocks) +
+    `<span class="t score"><b><span class="${awayWon ? 'sw' : 'sl'}">${esc(g.awayScore)}</span>–<span class="${homeWon ? 'sw' : 'sl'}">${esc(g.homeScore)}</span></b></span></div>` +
+    (g.highlight ? `<p class="hl" data-fit>${esc(g.highlight)}</p>` : '') + '</article>';
 }
 function slateRow(g, lang) {
-  const pal = palette(g.away, g.home);
   const et = langOf(lang) === 'en' ? '(ET ' + etTime(g.tipoff) + ')' : '（ET ' + etTime(g.tipoff) + '）';
-  return `<article class="sr" data-game="${esc(g.nbaGameId)}"><div class="bar" style="--a:${pal.away};--h:${pal.home}"></div><div class="sr-in">` +
+  return `<article class="sr" data-game="${esc(g.nbaGameId)}"><div class="sr-in">` +
     `<span class="tm"><mo-team-logo code="${esc(g.away)}" size="md"></mo-team-logo><b data-fit>${esc(nick(g.away, lang))}</b><i>${esc(g.away)}</i></span>` +
     `<span class="vs">@</span>` +
     `<span class="tm home"><i>${esc(g.home)}</i><b data-fit>${esc(nick(g.home, lang))}</b><mo-team-logo code="${esc(g.home)}" size="md"></mo-team-logo></span>` +
@@ -302,13 +334,13 @@ function pageBodyEn(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.leagueDay))}</small></h1>` +
-      `<section class="list">${card.items.map(g => resultCard(g, 'en')).join('')}</section>` +
+      `<section class="list" style="${listStyle(card.items)}">${card.items.map(g => resultCard(g, 'en', card.blocks || blocksFor(facts.leagueDay))).join('')}</section>` +
       host('reporter', 'ET ' + mdEn(facts.leagueDay) + ' · ' + plural(facts.finals.length, 'final', 'finals'), 'en') + foot(facts, SOURCE_EN, 'en');
   }
   if (card.kind === 'slate') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title)}<small>ET ${esc(mdEn(facts.slateDay))} · ${card.dense ? 'Taipei time' : 'Taipei time (ET in brackets)'} · Away left, home right</small></h1>` +
-      `<section class="list">${card.items.map(g => slateRow(g, 'en')).join('')}</section>` +
+      `<section class="list" style="${listStyle(card.items)}">${card.items.map(g => slateRow(g, 'en')).join('')}</section>` +
       host('fan', 'ET ' + mdEn(facts.slateDay) + ' · ' + plural(facts.slate.length, 'game', 'games'), 'en') + foot(facts, SLATE_SOURCE_EN, 'en');
   }
   throw new Blocked('EN_CARD_KIND', String(card.kind));
@@ -326,13 +358,13 @@ function pageBody(facts, card) {
   if (card.kind === 'results') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title || '昨夜終場')}<small>美東 ${esc(md(facts.leagueDay))}</small></h1>` +
-      `<section class="list">${card.items.map(g => resultCard(g)).join('')}</section>` +
+      `<section class="list" style="${listStyle(card.items)}">${card.items.map(g => resultCard(g, undefined, card.blocks || blocksFor(facts.leagueDay))).join('')}</section>` +
       host('reporter', (card.title ? '美東 ' + md(facts.leagueDay) + ' ' : '昨夜 ') + facts.finals.length + ' 場終場') + foot(facts, SOURCE_ZH);
   }
   if (card.kind === 'slate') {
     return pageHead(facts, card) +
       `<h1>${esc(card.title || '今晚賽程')}<small>美東 ${esc(md(facts.slateDay))} · ${card.dense ? '台灣時間' : '台灣時間（括號 ET）'} · 左客右主</small></h1>` +
-      `<section class="list">${card.items.map(g => slateRow(g)).join('')}</section>` +
+      `<section class="list" style="${listStyle(card.items)}">${card.items.map(g => slateRow(g)).join('')}</section>` +
       host('fan', (card.title ? '美東 ' + md(facts.slateDay) + ' ' : '今晚 ') + facts.slate.length + ' 場') + foot(facts, SLATE_SOURCE_ZH);
   }
   // closing
@@ -362,7 +394,6 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .list{display:grid;gap:calc(18px * var(--k))}
 .k-results .list{flex:1;align-content:center}
 .rc,.sr{background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
-.bar{height:5px;background:linear-gradient(90deg,var(--a) 0 50%,var(--h) 50% 100%)}
 .hl{border-top:1px solid var(--rule);padding:8px 20px;font:500 calc(24px * var(--k))/1.3 var(--f-text);color:var(--ink2)}
 .sr-in{display:grid;grid-template-columns:1fr auto 1fr calc(220px * var(--k));align-items:center;gap:12px;padding:calc(12px * var(--k)) 18px}
 .tm{display:flex;align-items:center;gap:12px;min-width:0;padding:6px 10px;border-radius:8px}
@@ -370,7 +401,8 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .tm mo-team-logo{--logo:calc(56px * var(--k))}
 .tm b{font:700 calc(34px * var(--k))/1.1 var(--f-tc);white-space:nowrap;overflow:hidden}
 .tm i{font:800 calc(24px * var(--k))/1 var(--f-cond);font-style:normal;color:var(--ink2);letter-spacing:.06em}
-.tm.win i{color:inherit;opacity:.8}
+.tm.fill i{color:inherit;opacity:.8}
+.tm.disc mo-team-logo{background:#FFFFFF;border-radius:50%;box-shadow:0 0 0 3px #FFFFFF}
 .vs{font:800 calc(28px * var(--k))/1 var(--f-cond);color:var(--ink3)}
 .t{display:grid;justify-items:end;background:var(--navy);color:var(--on);border-radius:6px;padding:8px 12px}
 .t b{font:400 calc(44px * var(--k))/1 var(--f-display)}
@@ -397,21 +429,25 @@ h1 small{display:block;margin-top:calc(10px * var(--k));font:700 calc(30px * var
 .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-top:1px solid var(--rule);padding-top:calc(16px * var(--k))}
 .url{flex:none;font:800 calc(30px * var(--k))/1 var(--f-cond);letter-spacing:.03em;white-space:nowrap;overflow:hidden}
 .src{min-width:0;font:500 calc(20px * var(--k))/1.35 var(--f-text);color:var(--ink2);text-align:right;white-space:nowrap;overflow:hidden}
-.dense .list{grid-template-columns:1fr 1fr;gap:calc(22px * var(--k)) 16px;flex:1;align-content:center}
-.dense .sr-in{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:3px;padding:calc(24px * var(--k)) 10px}
-.dense .tm{gap:5px;padding:4px 4px}
-.dense .tm i{display:none}
-.dense .tm mo-team-logo{--logo:calc(44px * var(--k))}
-.dense .tm b{font-size:calc(27px * var(--k))}
-.dense .vs{font-size:calc(18px * var(--k))}
-.dense .t{padding:8px 8px}
-.dense .t b{font-size:calc(36px * var(--k))}
+.dense .list{flex:1;grid-template-columns:1fr;grid-template-rows:var(--rows);gap:calc(8px * var(--k));align-content:stretch;--rh:calc(700px * var(--k) / var(--n))}
+.dense .rc,.dense .sr{display:grid;grid-template-rows:minmax(0,1fr);min-height:0}
+.dense .rc.noted{grid-template-rows:minmax(0,2fr) minmax(0,1fr)}
+.dense .hl{display:flex;align-items:center;min-height:0;padding:0 24px;font-size:calc(min(22px,var(--rh) * .36));white-space:nowrap;overflow:hidden}
+.dense .sr-in{min-height:0;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) calc(176px * var(--k));gap:10px;padding:0 14px}
+.dense .tm{gap:10px;padding:calc(min(6px,var(--rh) * .07)) 10px}
+.dense .tm mo-team-logo{--logo:calc(min(50px,var(--rh) - 24px))}
+.dense .tm b{font-size:calc(min(34px,var(--rh) * .5))}
+.dense .tm i{font-size:calc(min(22px,var(--rh) * .34))}
+.dense .vs{font-size:calc(min(26px,var(--rh) * .38))}
+.dense .t{justify-items:center;padding:calc(min(7px,var(--rh) * .08)) 10px}
+.dense .t b{font-size:calc(min(40px,var(--rh) * .6))}
 .dense .t small{display:none}
+.t .sl{color:var(--on2);opacity:.72}
 .en h1{font:400 calc(84px * var(--k))/1 var(--f-display);letter-spacing:.01em;text-transform:uppercase}
 .en h1 small{text-transform:none}
 .en .tm b{font:700 calc(38px * var(--k))/1.1 var(--f-cond);letter-spacing:.01em}
 .en .bubble{font:700 calc(32px * var(--k))/1.3 var(--f-cond);letter-spacing:.02em}
-.en.dense .tm b{font-size:calc(28px * var(--k))}`;
+.en.dense .tm b{font-size:calc(min(36px,var(--rh) * .54))}`;
 }
 
 /**
@@ -452,13 +488,14 @@ function attachmentFor(plan) { return plan.find(c => c.kind === 'results').id; }
 
 /** Visible text of a card (tags, style and script removed), for wording checks without a browser. */
 function cardText(htmlDoc) {
-  return htmlDoc.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ')
+  // The two halves of a score are separate spans (winner bright, the other dimmed): read as one "124–107".
+  return htmlDoc.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<span class="s[wl]">|<\/span>(?=–|<\/b>)/g, '').replace(/<[^>]+>/g, ' ')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/\s+/g, ' ').trim();
 }
 
 module.exports = {
-  factsFrom, buildCopy, xText, cardHtml, cardPlan, cardText, attachmentFor, forbiddenHits, assertCharacters, canonicalUrl, publicUrl, marker,
+  factsFrom, buildCopy, xText, cardHtml, blocksFor, BLOCK_STYLES, HOLIDAY_BLOCKS, cardPlan, cardText, attachmentFor, forbiddenHits, assertCharacters, canonicalUrl, publicUrl, marker,
   scoreLine, scoreLineIn, nick, mdEn, LANGS, CAST_EN, SOURCE_EN, SLATE_SOURCE_EN,
   resultPages, slateOneLine, firstTip, twDay, md, SLATE_SOURCE_ZH, X_LIMIT, THREADS_LIMIT, IG_LIMIT, FORBIDDEN, FORBIDDEN_TERMS, CAST, RESEARCH_PAGE_ENABLED,
   Blocked, SOURCE_ZH, W, H

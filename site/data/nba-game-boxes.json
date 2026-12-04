@@ -4107,5 +4107,242 @@
       "name": "Intuit Dome",
       "city": "Inglewood"
     }
+  },
+  "0022600337": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600337",
+    "receiptRef": "MAG-AUTO-0022600337-R1",
+    "officialUrl": "https://www.nba.com/game/0022600337/box-score",
+    "observedAt": "2026-12-04T04:35:51.736Z",
+    "away": {
+      "team": "WAS",
+      "periods": [
+        25,
+        37,
+        26,
+        33
+      ],
+      "fieldGoals": [
+        48,
+        98
+      ],
+      "threePointers": [
+        17,
+        41
+      ],
+      "freeThrows": [
+        8,
+        12
+      ],
+      "rebounds": 49,
+      "assists": 32,
+      "record": {
+        "wins": 7,
+        "losses": 15
+      },
+      "steals": 4,
+      "blocks": 4,
+      "turnovers": 13,
+      "pointsOffTurnovers": 15,
+      "pointsInPaint": 48,
+      "fastBreakPoints": 14,
+      "biggestLead": 16
+    },
+    "home": {
+      "team": "MIA",
+      "periods": [
+        28,
+        23,
+        32,
+        42
+      ],
+      "fieldGoals": [
+        45,
+        87
+      ],
+      "threePointers": [
+        16,
+        38
+      ],
+      "freeThrows": [
+        19,
+        35
+      ],
+      "rebounds": 45,
+      "assists": 34,
+      "record": {
+        "wins": 14,
+        "losses": 7
+      },
+      "steals": 9,
+      "blocks": 7,
+      "turnovers": 11,
+      "pointsOffTurnovers": 14,
+      "pointsInPaint": 54,
+      "fastBreakPoints": 17,
+      "biggestLead": 10
+    },
+    "arena": {
+      "name": "Kaseya Center",
+      "city": "Miami"
+    }
+  },
+  "0022600338": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600338",
+    "receiptRef": "MAG-AUTO-0022600338-R1",
+    "officialUrl": "https://www.nba.com/game/0022600338/box-score",
+    "observedAt": "2026-12-04T04:35:52.069Z",
+    "away": {
+      "team": "CLE",
+      "periods": [
+        26,
+        32,
+        27,
+        31
+      ],
+      "fieldGoals": [
+        40,
+        94
+      ],
+      "threePointers": [
+        12,
+        37
+      ],
+      "freeThrows": [
+        24,
+        30
+      ],
+      "rebounds": 46,
+      "assists": 24,
+      "record": {
+        "wins": 10,
+        "losses": 12
+      },
+      "steals": 10,
+      "blocks": 8,
+      "turnovers": 12,
+      "pointsOffTurnovers": 27,
+      "pointsInPaint": 54,
+      "fastBreakPoints": 8,
+      "biggestLead": 22
+    },
+    "home": {
+      "team": "CHI",
+      "periods": [
+        23,
+        31,
+        24,
+        26
+      ],
+      "fieldGoals": [
+        34,
+        85
+      ],
+      "threePointers": [
+        16,
+        43
+      ],
+      "freeThrows": [
+        20,
+        26
+      ],
+      "rebounds": 49,
+      "assists": 23,
+      "record": {
+        "wins": 8,
+        "losses": 13
+      },
+      "steals": 7,
+      "blocks": 6,
+      "turnovers": 21,
+      "pointsOffTurnovers": 16,
+      "pointsInPaint": 30,
+      "fastBreakPoints": 11,
+      "biggestLead": 7
+    },
+    "arena": {
+      "name": "United Center",
+      "city": "Chicago"
+    }
+  },
+  "0022600340": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022600340",
+    "receiptRef": "MAG-AUTO-0022600340-R1",
+    "officialUrl": "https://www.nba.com/game/0022600340/box-score",
+    "observedAt": "2026-12-04T06:31:03.670Z",
+    "away": {
+      "team": "UTA",
+      "periods": [
+        23,
+        29,
+        24,
+        33
+      ],
+      "fieldGoals": [
+        35,
+        81
+      ],
+      "threePointers": [
+        8,
+        29
+      ],
+      "freeThrows": [
+        31,
+        37
+      ],
+      "rebounds": 34,
+      "assists": 21,
+      "record": {
+        "wins": 5,
+        "losses": 18
+      },
+      "steals": 14,
+      "blocks": 9,
+      "turnovers": 17,
+      "pointsOffTurnovers": 19,
+      "pointsInPaint": 42,
+      "fastBreakPoints": 3,
+      "biggestLead": 18
+    },
+    "home": {
+      "team": "POR",
+      "periods": [
+        13,
+        40,
+        33,
+        32
+      ],
+      "fieldGoals": [
+        40,
+        90
+      ],
+      "threePointers": [
+        16,
+        42
+      ],
+      "freeThrows": [
+        22,
+        25
+      ],
+      "rebounds": 52,
+      "assists": 26,
+      "record": {
+        "wins": 15,
+        "losses": 7
+      },
+      "steals": 6,
+      "blocks": 5,
+      "turnovers": 21,
+      "pointsOffTurnovers": 19,
+      "pointsInPaint": 40,
+      "fastBreakPoints": 19,
+      "biggestLead": 13
+    },
+    "arena": {
+      "name": "Moda Center",
+      "city": "Portland"
+    }
   }
 }

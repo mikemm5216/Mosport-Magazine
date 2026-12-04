@@ -47,6 +47,12 @@ const server = http.createServer((req, res) => {
 const WIDTHS = [1024, 1280, 1440, 1920, 2560, 5120];
 const ZOOMS = [1, 1.1, 1.25, 1.5];
 const GAME = fs.readdirSync(path.join(PUB, 'data/analysis')).filter((f) => /^\d+\.json$/.test(f)).sort()[0].replace('.json', '');
+// The published Daily archive day with the most finals (latest on a tie). The newest report can be a
+// short night (3 finals on ET 2026-12-03) whose strip fits every width, so the overflow hint (#76) is
+// checked on this archived day, whose strip does not change with tonight's slate.
+const BUSY_DAY = JSON.parse(fs.readFileSync(path.join(PUB, 'data/daily/index.json'), 'utf8')).days
+  .map((day) => ({ day, finals: JSON.parse(fs.readFileSync(path.join(PUB, 'data/daily', day + '.json'), 'utf8')).finals.length }))
+  .sort((x, y) => y.finals - x.finals || (x.day < y.day ? 1 : -1))[0];
 const ROUTES = [
   ['home', ''],
   ['game', 'reader-v3.html?game=' + GAME],
@@ -261,23 +267,22 @@ let BASE = '';
     }
 
     // #76: after live resizes the strip's fade and › follow the new fit (no stale geometry).
-    // Whether the strip overflows depends on how many games it currently lists (main has a
-    // shorter live slate at 1920 than when this check was written). Geometry is required
-    // whenever it does overflow; at least one width must overflow so the hint is checked.
-    let overflowed = 0;
-    for (const [name, route] of [['home', ''], ['schedule-view', 'reader-v3.html?view=schedule'], ['daily', 'daily.html']]) {
+    // Whether a live strip overflows depends on how many games it lists today, so on the live
+    // pages the geometry is required only when the strip does overflow. The archived busy day
+    // must overflow at every width, so the hint geometry is checked on every run.
+    const busy = 'daily ' + BUSY_DAY.day + ' (' + BUSY_DAY.finals + ' finals)';
+    for (const [name, route, must] of [['home', ''], ['schedule-view', 'reader-v3.html?view=schedule'], ['daily', 'daily.html'], [busy, 'daily.html?date=' + BUSY_DAY.day, true]]) {
       const { ctx, page } = await openAt(browser, 1024, 1, route, { liveOuter: true });
       for (const w of [1920, 2560, 1024]) {
         await page.setViewportSize({ width: w, height: 900 });
         await page.waitForTimeout(80);
         const m = await measure(page, 1);
         ok(m.strip, name + ' live ' + w + ' has a score strip ' + JSON.stringify(m.strip));
-        if (m.strip.over) overflowed++;
+        if (must) ok(m.strip.over, name + ' live ' + w + ': the busiest archived day no longer overflows the strip; the hint geometry needs a strip that does ' + JSON.stringify(m.strip));
         stripOk(name + ' live resize to ' + w, m.strip);
       }
       await ctx.close();
     }
-    ok(overflowed > 0, 'live resize saw overflow on at least one page/width so hint geometry was checked');
 
     if (process.argv.includes('--table')) {
       console.log('| window px | zoom | CSS px | fit | fit×zoom | box | board | cards | body px | deck px | min px | overflow | masthead | slogan | featured score |');

@@ -128,5 +128,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-04T04:35:52.074Z",
+    "receiptRef": "MAG-AUTO-0022600338-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022600338/box-score",
+        "observedAt": "2026-12-04T04:35:52.069Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261203&limit=200",
+        "observedAt": "2026-12-04T04:35:51.874Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 116,
+        "home": 104,
+        "winner": "CLE"
+      },
+      "decisiveQuarter": {
+        "period": 4,
+        "away": 31,
+        "home": 26,
+        "team": "CLE",
+        "margin": 5
+      },
+      "biggestLead": {
+        "away": 22,
+        "home": 7
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 54,
+          "home": 30,
+          "leader": "CLE",
+          "diff": 24
+        },
+        {
+          "stat": "pointsOffTurnovers",
+          "away": 27,
+          "home": 16,
+          "leader": "CLE",
+          "diff": 11
+        },
+        {
+          "stat": "turnovers",
+          "away": 12,
+          "home": 21,
+          "leader": "CHI",
+          "diff": 9
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "CLE",
+      "winner": "CLE",
+      "baseline": {
+        "pick": "CHI",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: CLE 116, CHI 104.",
+        "zh": "終場比分：CLE 116，CHI 104。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 4: CLE 31, CHI 26.",
+        "zh": "第 4 節：CLE 31，CHI 26。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: CLE 22, CHI 7.",
+        "zh": "最大領先：CLE 22，CHI 7。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: CLE 54, CHI 30.",
+        "zh": "禁區得分：CLE 54，CHI 30。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-off-turnovers",
+        "en": "Points off turnovers: CLE 27, CHI 16.",
+        "zh": "利用失誤得分：CLE 27，CHI 16。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "turnovers",
+        "en": "Turnovers: CLE 12, CHI 21.",
+        "zh": "失誤：CLE 12，CHI 21。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

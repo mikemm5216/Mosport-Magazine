@@ -132,7 +132,7 @@ test('scores in copy and on result cards are exactly the JSON finals', () => {
   const seen = [];
   for (const c of D.cardPlan(facts).filter(p => p.kind === 'results')) {
     const doc = D.cardHtml(facts, c);
-    for (const m of doc.matchAll(/<article class="sr rc" data-game="(\d+)" data-away="([A-Z]{3})" data-home="([A-Z]{3})" data-away-score="(\d+)" data-home-score="(\d+)"[\s\S]*?<span class="t score"><b>(\d+)–(\d+)<\/b>/g)) {
+    for (const m of doc.matchAll(/<article class="sr rc" data-blocks="(?:filled|outline)" data-game="(\d+)" data-away="([A-Z]{3})" data-home="([A-Z]{3})" data-away-score="(\d+)" data-home-score="(\d+)"[\s\S]*?<span class="t score"><b><span class="s[wl]">(\d+)<\/span>–<span class="s[wl]">(\d+)<\/span><\/b>/g)) {
       seen.push([m[2], Number(m[4]), Number(m[5]), m[3]]);
       assert.deepEqual([Number(m[6]), Number(m[7])], [Number(m[4]), Number(m[5])]);
     }
@@ -140,17 +140,24 @@ test('scores in copy and on result cards are exactly the JSON finals', () => {
   assert.deepEqual(seen, r.finals.map(g => [g.away, g.awayScore, g.homeScore, g.home]));
 });
 
-test('winner team block is filled with its team colour, loser block hollow; no 上客下主 / 本頁 caption', () => {
+test('one team-block style per card; the winner is marked in the score box; no 上客下主 / 本頁 caption', () => {
   const facts = D.factsFrom(load());
-  const doc = D.cardHtml(facts, D.cardPlan(facts)[1]);
-  const was = doc.match(/data-game="0022600312"[\s\S]*?<\/article>/)[0];
-  const tms = [...was.matchAll(/<span class="tm[^"]*"[^>]*>/g)].map(x => x[0]);
-  assert.equal(tms.length, 2);
-  assert.match(tms[0], /background:#FFFFFF/); // WAS 103 lost: hollow
-  assert.match(tms[1], /class="tm home win"/);
-  assert.match(tms[1], /background:#1D1160/); // CHA 115 won: filled with CHA primary
-  assert.doesNotMatch(doc, /上客下主|勝方實心|本頁/);
-  assert.match(doc, new RegExp('昨夜 ' + facts.finals.length + ' 場終場'));
+  const game = blocks => {
+    const doc = D.cardHtml(facts, { ...D.cardPlan(facts)[1], blocks });
+    const was = doc.match(/data-game="0022600312"[\s\S]*?<\/article>/)[0];
+    return { doc, was, tms: [...was.matchAll(/<span class="tm[^"]*"[^>]*>/g)].map(x => x[0]) };
+  };
+  // WAS 103, CHA 115. Filled: both blocks carry a team colour; outline: both are white with a team-colour outline.
+  const filled = game('filled'), outline = game('outline');
+  assert.equal(filled.tms.length, 2);
+  assert.match(filled.tms[1], /class="tm home win fill disc" style="background:#1D1160;color:#FFFFFF"/);   // CHA primary
+  assert.match(filled.tms[0], /class="tm fill disc" style="background:#[0-9A-F]{6};color:#(?:FFFFFF|0B1220)"/);
+  for (const tm of outline.tms) assert.match(tm, /style="background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 3px #[0-9A-F]{6}"/);
+  assert.match(outline.tms[1], /class="tm home win"/);
+  // The winner is in the score box, the same way in both styles.
+  for (const g of [filled, outline]) assert.match(g.was, /<b><span class="sl">103<\/span>–<span class="sw">115<\/span><\/b>/);
+  assert.doesNotMatch(filled.doc, /上客下主|勝方實心|本頁/);
+  assert.match(filled.doc, new RegExp('昨夜 ' + facts.finals.length + ' 場終場'));
 });
 
 test('no highlight in the JSON means no highlight anywhere; a JSON highlight is used once per game', () => {
@@ -260,6 +267,178 @@ test('a card that asks for any non-file URL is blocked', async () => {
     await assert.rejects(renderPage(browser, doc, path.join(dir, 'c.html'), false), /EXTERNAL_REQUEST/);
   } finally {
     await browser.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/* ---------- 2026-12-03: the published results card looked crooked (Founder 「怎麼歪歪扭扭的！」) ---------- */
+// The card posted on 2026-12-03 (11 finals) used a two-column layout whose score box was as wide as its own
+// digits, so every row had other column edges, and one long name ("Timberwolves") shrank the whole card to 78%.
+// No test rendered that layout and measured it. These do, with that day's real report.
+// These live in this file, after the other render test, so the browser renders run one after another: unit files
+// run side by side on the 2-core CI runner, and two files rendering at once made a screenshot fail there (run 47092094205).
+test('column cards with more than 8 games: one aligned row per game at full scale (real 2026-12-02 report and 15 games)', async () => {
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  assert.equal(real.finals.length, 11);
+  // Two renders only: each one starts its own browser, and the unit files run side by side on the CI runner.
+  const codes = 'ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS'.split(' ');
+  const fifteen = structuredClone(real);
+  fifteen.finals = Array.from({ length: 15 }, (_, i) => ({ ...real.finals[0], nbaGameId: '00226009' + String(i).padStart(2, '0'),
+    away: codes[i * 2], home: codes[i * 2 + 1], awayScore: 101 + i * 3, homeScore: 140 - i * 2 }));
+  for (const [name, report] of [['real', real], ['fifteen', fifteen]]) {
+    const plan = Social.planColumns(report);
+    const imgs = await Social.renderImages(plan);
+    for (const k of Object.keys(imgs)) {
+      assert.equal(imgs[k].layoutScale, 1, name + ' ' + k);                 // nothing shrinks the card
+      assert.equal(imgs[k].rows, plan.columns[k].card.items.length, name + ' ' + k);   // every game is a measured row
+    }
+  }
+});
+
+test('a row whose columns follow its own content is refused by the renderer (LAYOUT_MISALIGNED)', async () => {
+  const R = require('../../scripts/render-daily-social-d.js');
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  const plan = Social.planColumns(real);
+  const c = plan.columns.results;
+  const siteRoot = R.prepareEditorialSite(path.resolve(__dirname, '../../site'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-misaligned-'));
+  const browser = await require('playwright').chromium.launch();
+  try {
+    const html = D.cardHtml(plan.facts, { ...c.card, marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense: true, logoMode: 'production', siteRoot });
+    const ok = await R.renderPage(browser, html, path.join(dir, 'ok.html'), false);
+    assert.equal(ok.rows, 11);
+    // The published layout's rule: the score column takes the width of its own digits.
+    const crooked = html.replace('</style>', '.dense .sr-in{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto}.dense .t{justify-items:end}</style>');
+    await assert.rejects(R.renderPage(browser, crooked, path.join(dir, 'crooked.html'), false), /LAYOUT_MISALIGNED/);
+    // A score that does not fit its box is refused too.
+    const narrow = html.replace('</style>', '.dense .sr-in{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 40px}</style>');
+    await assert.rejects(R.renderPage(browser, narrow, path.join(dir, 'narrow.html'), false), /LAYOUT_MISALIGNED/);
+  } finally {
+    await browser.close();
+    fs.rmSync(siteRoot, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/* Founder 2026-12-03 21:13 「輪換著用!!如果有節日可以特別」: one style per card, rotating by ET league day, with a
+ * holiday table that overrides the rotation (empty for now). */
+test('team block style: one per card, set by the ET league day (alternating), overridable by the holiday table', () => {
+  const Social = require('../../scripts/daily-social-columns.js');
+  assert.deepEqual(D.BLOCK_STYLES, ['filled', 'outline']);
+  assert.deepEqual(D.HOLIDAY_BLOCKS, {});
+  // Strict day-by-day alternation, across month and year ends too; a day always gives the same style.
+  assert.deepEqual(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-31', '2027-01-01'].map(d => D.blocksFor(d)), ['filled', 'outline', 'filled', 'filled', 'outline']);
+  let previous = null;
+  for (let t = Date.UTC(2026, 9, 1); t < Date.UTC(2028, 5, 30); t += 864e5) {   // every day, through a leap day
+    const day = new Date(t).toISOString().slice(0, 10), style = D.blocksFor(day);
+    assert.ok(D.BLOCK_STYLES.includes(style) && style !== previous, day);
+    assert.equal(D.blocksFor(day), style);
+    previous = style;
+  }
+  // Holiday table: an entry replaces the rotation for that day only; an unregistered style is refused.
+  const holidays = { '2026-12-25': 'outline', '2027-01-01': 'filled' };
+  assert.equal(D.blocksFor('2026-12-25'), 'filled');
+  assert.equal(D.blocksFor('2026-12-25', holidays), 'outline');
+  assert.equal(D.blocksFor('2027-01-01', holidays), 'filled');
+  assert.equal(D.blocksFor('2026-12-26', holidays), D.blocksFor('2026-12-26'));
+  assert.throws(() => D.blocksFor('2026-12-25', { '2026-12-25': 'snow' }), /BAD_BLOCKS/);
+  assert.throws(() => D.blocksFor('Dec 25'), /BAD_LEAGUE_DAY/);
+
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  const plan = Social.planColumns(real);
+  const c = plan.columns.results;
+  const card = blocks => D.cardHtml(plan.facts, { ...c.card, ...(blocks ? { blocks } : {}), marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense: true, logoMode: 'prototype' });
+  const count = (html, re) => (html.match(re) || []).length;
+  // The card of ET 2026-12-02 follows its day (outline); a rerun is the same card.
+  assert.equal(card(), card('outline'));
+  assert.equal(card(), card());
+  const filled = card('filled'), outline = card('outline');
+  assert.equal(count(filled, /class="tm[^"]* fill disc"/g), 22);
+  assert.equal(count(filled, /box-shadow:inset/g), 0);
+  assert.equal(count(outline, /box-shadow:inset 0 0 0 3px/g), 22);
+  assert.equal(count(outline, /class="tm[^"]* fill/g), 0);
+  for (const [style, html] of [['filled', filled], ['outline', outline]]) {
+    assert.equal(count(html, new RegExp('data-blocks="' + style + '"', 'g')), 11);
+    assert.equal(count(html, /class="sw"/g), 11);   // one bright (winner) and one dimmed score per game
+    assert.equal(count(html, /class="sl"/g), 11);
+  }
+  // The old rule (winner filled, loser outlined) is no longer a style.
+  assert.throws(() => card('winner'), /BAD_BLOCKS/);
+  assert.throws(() => card('striped'), /BAD_BLOCKS/);
+});
+
+test('the renderer refuses a card that mixes filled and outlined team blocks (BLOCK_STYLE_MIXED)', async () => {
+  const R = require('../../scripts/render-daily-social-d.js');
+  const Social = require('../../scripts/daily-social-columns.js');
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  const plan = Social.planColumns(real);
+  const c = plan.columns.results;
+  const siteRoot = R.prepareEditorialSite(path.resolve(__dirname, '../../site'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-mixed-'));
+  const browser = await require('playwright').chromium.launch();
+  try {
+    const html = blocks => D.cardHtml(plan.facts, { ...c.card, blocks, marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense: true, logoMode: 'production', siteRoot });
+    for (const style of D.BLOCK_STYLES) assert.equal((await R.renderPage(browser, html(style), path.join(dir, style + '.html'), false)).blocks, style);
+    // One block drawn the other way (what the card posted on 2026-12-03 did for every loser).
+    const oneFilled = html('outline').replace(/style="background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 3px (#[0-9A-F]{6})"/, 'style="background:$1;color:#FFFFFF"');
+    await assert.rejects(R.renderPage(browser, oneFilled, path.join(dir, 'mixed.html'), false), /BLOCK_STYLE_MIXED/);
+    const oneOutlined = html('filled').replace(/style="background:(#[0-9A-F]{6});color:#(?:FFFFFF|0B1220)"/, 'style="background:#FFFFFF;color:#0B1426;box-shadow:inset 0 0 0 3px $1"');
+    await assert.rejects(R.renderPage(browser, oneOutlined, path.join(dir, 'mixed2.html'), false), /BLOCK_STYLE_MIXED/);
+    // A card whose rows declare another style than the one drawn is refused too.
+    await assert.rejects(R.renderPage(browser, html('filled').replace(/data-blocks="filled"/g, 'data-blocks="outline"'), path.join(dir, 'label.html'), false), /BLOCK_STYLE_MIXED/);
+  } finally {
+    await browser.close();
+    fs.rmSync(siteRoot, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/* Independent QA 2026-12-03 on #134 (comment 7380225479): a valid per-game highlight made its card taller and the
+ * alignment check refused the whole results card. The check compares the game line, not the card. */
+test('a game with a highlight note: the results card still renders, on the regular and the compact layout; a crooked row is still refused', async () => {
+  const R = require('../../scripts/render-daily-social-d.js');
+  const Social = require('../../scripts/daily-social-columns.js');
+  const six = () => load();                                                    // tests/fixtures/daily/2026-11-30.json, 6 finals
+  const eleven = () => JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/daily/daily-2026-12-02.json'), 'utf8'));
+  const cases = [
+    ['six, first game noted (the QA input)', six, [0], ['延長賽後決勝負']],
+    ['six, two games noted', six, [1, 5], ['Decided in overtime', 'Decided in double overtime']],
+    ['eleven, one game noted', eleven, [3], ['Decided in overtime']],
+    ['eleven, first and last noted', eleven, [0, 10], ['Decided in overtime', 'Decided in overtime']]
+  ];
+  for (const [name, make, at, notes] of cases) {
+    const report = make();
+    at.forEach((i, k) => { report.finals[i].highlight = notes[k]; });
+    const plan = Social.planColumns(report);
+    const imgs = await Social.renderImages(plan);
+    assert.equal(imgs.results.rows, report.finals.length, name);
+    // Notes take room: the fit loop may reduce the type one step (two notes on eleven games: 0.92). Rows still fill the card.
+    assert.ok(imgs.results.layoutScale >= 0.9, name + ' ' + imgs.results.layoutScale);
+  }
+  // The geometry checks are unchanged for a card with a note: other column edges, or a score outside its box, are refused.
+  const report = six();
+  report.finals[0].highlight = '延長賽後決勝負';
+  const plan = Social.planColumns(report);
+  const c = plan.columns.results;
+  const siteRoot = R.prepareEditorialSite(path.resolve(__dirname, '../../site'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-noted-'));
+  const browser = await require('playwright').chromium.launch();
+  try {
+    const html = D.cardHtml(plan.facts, { ...c.card, marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense: false, logoMode: 'production', siteRoot });
+    assert.match(html, /<article class="sr rc noted"[^>]*data-game="0022600312"[\s\S]*?<p class="hl" data-fit>延長賽後決勝負<\/p>/);
+    assert.equal((await R.renderPage(browser, html, path.join(dir, 'ok.html'), false)).rows, 6);
+    const crooked = html.replace('</style>', '.sr-in{grid-template-columns:1fr auto 1fr auto}</style>');
+    await assert.rejects(R.renderPage(browser, crooked, path.join(dir, 'crooked.html'), false), /LAYOUT_MISALIGNED/);
+    const narrow = html.replace('</style>', '.sr-in{grid-template-columns:1fr auto 1fr 40px}</style>');
+    await assert.rejects(R.renderPage(browser, narrow, path.join(dir, 'narrow.html'), false), /LAYOUT_MISALIGNED/);
+    // One game line taller than the others (not a note under it) is still misaligned.
+    const tall = html.replace('</style>', '.rc:nth-child(2) .sr-in{padding-top:40px}</style>');
+    await assert.rejects(R.renderPage(browser, tall, path.join(dir, 'tall.html'), false), /LAYOUT_MISALIGNED/);
+  } finally {
+    await browser.close();
+    fs.rmSync(siteRoot, { recursive: true, force: true });
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

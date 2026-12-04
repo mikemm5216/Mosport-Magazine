@@ -1262,8 +1262,9 @@ test('readback: CRLF line ends and outer whitespace are the only canonical form;
   assert.equal(S.textDiff('（NBA）', '(NBA)').kind, 'CHANGED');
 });
 
-test('readback: the real Threads case of 2026-12-03 (first "#" dropped) is a MISSING code point and stays blocked', async t => {
-  // Issue #124: expected "#NBA #MOSPORT", Threads returned "NBA #MOSPORT". The hashes below are the ones the live run recorded.
+test('readback: the real Threads case of 2026-12-03 (first "#" dropped) is described as one MISSING "#" and, since the Founder decision of 18:42, accepted for Threads only', async t => {
+  // Issue #124 blocked this case. Founder decision 2026-12-03 18:42: Threads' hashtag rewrite is accepted (Threads only).
+  // Expected "#NBA #MOSPORT", Threads returned "NBA #MOSPORT". The hashes below are the ones the live run recorded.
   const real = JSON.parse(fs.readFileSync(path.join(__dirname, '../../site/data/social/2026-12-01.json'), 'utf8')).columns.schedule.text;
   const got = real.replace('#NBA #MOSPORT', 'NBA #MOSPORT');
   assert.equal(sha(Buffer.from(real, 'utf8')), 'd6733637127537f6807515c52cc8f0eee65f4191171fa04abf03368e45ab820c');
@@ -1273,39 +1274,32 @@ test('readback: the real Threads case of 2026-12-03 (first "#" dropped) is a MIS
     expectedCodePoint: 'U+0023', readbackCodePoint: 'U+004E',
     expectedRun: ['U+0023'], readbackRun: [], expectedRunLength: 1, readbackRunLength: 0
   });
-  // The same behaviour through the publisher: Threads blocked with the diff as evidence, Instagram delivered.
+  assert.deepEqual(S.threadsTagRewrite(real, got), [109]);
+  // Through the publisher: Threads is delivered, the receipt names the rewrite and keeps the hashes of what was read back.
   const file = tmpReceipts(t);
   const dropTag = text => text.replace('#NBA #MOSPORT', 'NBA #MOSPORT');
   const fake = platformFake({ readback: { threads: dropTag } });
-  await assert.rejects(runAt({ column: 'schedule', fetch: fake.fetch, env: bothEnv(file) }), err => {
-    const c = err.result.columns.schedule;
-    assert.equal(c.threads.state, 'PUBLISHED_TEXT_MISMATCH');
-    assert.equal(c.threads.readbackDiff.kind, 'MISSING');
-    assert.equal(c.threads.readbackDiff.expectedCodePoint, 'U+0023');
-    assert.equal(c.threads.readbackDiff.index, cpIndex(T_SCHEDULE, '#NBA'));
-    assert.equal(c.threads.rawReadbackSha256, sha(Buffer.from(dropTag(T_SCHEDULE), 'utf8')));
-    assert.equal(c.threads.canonicalReadbackSha256, c.threads.rawReadbackSha256);
-    assert.equal(c.instagram.state, 'PUBLISHED');
-    assert.deepEqual(c.delivered, ['instagram']);
-    return true;
-  });
+  const out = await runAt({ column: 'schedule', fetch: fake.fetch, env: bothEnv(file) });
+  const c = out.columns.schedule;
+  assert.equal(c.threads.state, 'PUBLISHED');
+  assert.deepEqual(c.threads.readbackRewrite, { rule: 'THREADS_HASHTAG_TO_TOPIC_TAG', removedHashAt: [cpIndex(T_SCHEDULE, '#NBA')] });
+  assert.equal(c.threads.readbackDiff, undefined);
+  assert.equal(c.threads.rawReadbackSha256, sha(Buffer.from(dropTag(T_SCHEDULE), 'utf8')));
+  assert.equal(c.threads.canonicalReadbackSha256, c.threads.rawReadbackSha256);
+  assert.equal(c.threads.textSha256, sha(Buffer.from(T_SCHEDULE, 'utf8')));
+  assert.equal(c.instagram.state, 'PUBLISHED');
+  assert.deepEqual(c.delivered, ['threads', 'instagram']);
   const saved = JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts;
-  assert.equal(saved['threads:1:schedule'].readbackPending, true);
-  assert.equal(saved['threads:1:schedule'].readbackDiff.kind, 'MISSING');
-  // Rerun (pending): Threads is read again and nothing is posted anywhere; Instagram is not touched at all.
+  assert.equal(saved['threads:1:schedule'].readbackPending, false);
+  // Rerun: both platforms are confirmed from their receipts; nothing is posted.
   const calls = [];
   const watch = async (url, o = {}) => { calls.push((o.method || 'GET') + ' ' + new URL(url).hostname + new URL(url).pathname); return fake.fetch(url, o); };
-  await assert.rejects(runAt({ column: 'schedule', fetch: watch, env: bothEnv(file) }), err => {
-    assert.equal(err.result.columns.schedule.threads.state, 'PUBLISHED_TEXT_MISMATCH');
-    assert.equal(err.result.columns.schedule.instagram.state, 'ALREADY_POSTED');
-    return true;
-  });
+  const again = await runAt({ column: 'schedule', fetch: watch, env: bothEnv(file) });
+  assert.equal(again.columns.schedule.threads.state, 'ALREADY_POSTED');
+  assert.equal(again.columns.schedule.instagram.state, 'ALREADY_POSTED');
   assert.equal(fake.sent.threads.length, 1);
   assert.equal(fake.sent.instagram.length, 1);
   assert.ok(!calls.some(c => c.startsWith('POST ')));
-  // Instagram: only the account identity check, no timeline read, no readback, no publish.
-  assert.deepEqual(calls.filter(c => c.includes('graph.facebook.com')), ['GET graph.facebook.com/v27.0/2']);
-  assert.ok(calls.includes('GET graph.threads.net/v1.0/tp1'));
 });
 
 test('readback: truncation, a changed link, an added emoji, a removed line break, another score or team are all blocked', async t => {
@@ -1889,7 +1883,8 @@ for (const column of ['results', 'schedule']) {
     const zh = zhDocFor(report), en = social;
     const fx = correctionFixture(t, column);
     const key = 'threads:1:' + column;
-    const stripTag = text => text.replace('#NBA', 'NBA'); // what Threads did on 2026-12-03
+    // Any unaccepted difference makes the post pending (Threads' own "#" rewrite no longer does, Founder 2026-12-03 18:42).
+    const stripTag = text => text.replace('www.mosport.app', 'ww.mosport.app');
     const receipt = () => Object.values(JSON.parse(fs.readFileSync(fx.file, 'utf8')).days).map(d => d.accounts[key]).find(Boolean);
 
     // The zh-TW column is published; the platform returns it with one character missing → pending.
@@ -1906,7 +1901,7 @@ for (const column of ['results', 'schedule']) {
     assert.equal(original.contentHash, S.columnContentHash(column, zh.columns[column]));
     assert.equal(original.expectedTextSha256, zhSha);
     assert.equal(original.readbackDiff.kind, 'MISSING');
-    assert.deepEqual(original.readbackDiff.expectedRun, ['U+0023']);
+    assert.deepEqual(original.readbackDiff.expectedRun, ['U+0077']);
     assert.equal(original.rawReadbackSha256, sha(Buffer.from(stripTag(zh.columns[column].text), 'utf8')));
 
     // The file becomes English. Every later run leaves the receipt file exactly as it was and posts nothing,
@@ -1938,7 +1933,7 @@ for (const column of ['results', 'schedule']) {
     fx.mutateReadback(stripTag);
     await assert.rejects(fx.run(), err => fx.state(err.result).state === 'PUBLISHED_TEXT_MISMATCH');
     assert.equal(receipt().expectedTextSha256, zhSha);
-    assert.deepEqual(receipt().readbackDiff.expectedRun, ['U+0023']);
+    assert.deepEqual(receipt().readbackDiff.expectedRun, ['U+0077']);
     fx.mutateReadback(null);
     assert.equal(fx.state(await fx.run()).state, 'ALREADY_POSTED');
     const confirmed = receipt();
@@ -1948,3 +1943,105 @@ for (const column of ['results', 'schedule']) {
     assert.equal(fx.postCalls(), sent);
   });
 }
+
+/* ---------- Founder decision 2026-12-03 18:42: the Threads readback accepts Threads' own hashtag rewrite ---------- */
+// The text sent on 2026-12-03 (run 47087082473, column results) and what Threads returned for it. The log holds
+// no readback body, only its hashes and the difference (index 224, one U+0023 missing, next code point U+004E);
+// the sent text with that one "#" removed hashes to the recorded rawReadbackSha256, so this is the exact readback.
+const SENT_2026_12_03 = "MOSPORT Last Night's Results · ET 2026-12-02\nET Dec 2: 11 finals (Official NBA results, cross-checked with ESPN)\n" +
+  'Grizzlies 89–97 Pistons\nNuggets 103–119 76ers\nHornets 99–105 Celtics\n8 more finals on the card\nwww.mosport.app\n#NBA #MOSPORT';
+const READBACK_2026_12_03 = SENT_2026_12_03.replace('#NBA #MOSPORT', 'NBA #MOSPORT');
+const strSha = text => sha(Buffer.from(text, 'utf8'));
+
+test("Threads hashtag rewrite: today's actual readback is this version; anything else is still a mismatch", () => {
+  assert.equal(strSha(SENT_2026_12_03), 'de08c9de26c4a7012c8a03459074b003552711b7024508e6c696b1f6a7ecb8bb');       // expectedTextSha256 of the run
+  assert.equal(strSha(READBACK_2026_12_03), '6415fe39f4c85f74b56377005a86ab5c1ef65b3e0ff96ef8ac10656fca491a7c');   // rawReadbackSha256 of the run
+  assert.deepEqual(S.textDiff(SENT_2026_12_03, READBACK_2026_12_03).index, 224);
+  const R = S.threadsTagRewrite;
+  assert.deepEqual(R(SENT_2026_12_03, READBACK_2026_12_03), [224]);
+  assert.deepEqual(R(SENT_2026_12_03, SENT_2026_12_03), []);
+  assert.deepEqual(R(SENT_2026_12_03, SENT_2026_12_03.replace('#NBA #MOSPORT', 'NBA MOSPORT')), [224, 229]);   // both tags rewritten
+  // Still a mismatch: a score, a name, a missing line, a missing link, extra text, a tag's own letters.
+  for (const other of [
+    READBACK_2026_12_03.replace('89–97', '89–98'), READBACK_2026_12_03.replace('Pistons', 'Piston'),
+    READBACK_2026_12_03.replace('8 more finals on the card\n', ''), READBACK_2026_12_03.replace('www.mosport.app\n', ''),
+    READBACK_2026_12_03 + ' ', READBACK_2026_12_03 + '\nmore', READBACK_2026_12_03.replace('NBA #', 'NB #'),
+    READBACK_2026_12_03.replace('#MOSPORT', '# MOSPORT'), SENT_2026_12_03.replace('#NBA #MOSPORT', ''), SENT_2026_12_03.replace('#NBA ', '')
+  ]) assert.equal(R(SENT_2026_12_03, other), null, JSON.stringify(other.slice(-40)));
+  // Only the "#" that opens a hashtag may be absent: not a "#" inside a word, before a space or at the end.
+  assert.equal(R('Game #1 a#b', 'Game 1 ab'), null);
+  assert.deepEqual(R('Game #1 a#b', 'Game 1 a#b'), [5]);
+  assert.equal(R('No. # 7', 'No.  7'), null);
+  assert.equal(R('end #', 'end '), null);
+  assert.deepEqual(R('#NBA', 'NBA'), [0]);
+  assert.deepEqual(R('看 #籃球', '看 籃球'), [2]);
+});
+
+test('Threads returns the post without the "#" of its first hashtag: delivered with the rewrite on the receipt; Instagram stays exact', async t => {
+  assert.match(resultsText, /\n#NBA #MOSPORT$/);
+  const rewritten = resultsText.replace('#NBA', 'NBA');
+  const file = tmpReceipts(t);
+  const fake = platformFake({ readback: { threads: text => text.replace('#NBA', 'NBA') } });
+  const out = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) });
+  const c = out.columns.results;
+  assert.equal(out.reason, 'OK');
+  assert.equal(c.threads.state, 'PUBLISHED');
+  assert.deepEqual(c.threads.readbackRewrite, { rule: 'THREADS_HASHTAG_TO_TOPIC_TAG', removedHashAt: [Array.from(resultsText).indexOf('#')] });
+  assert.equal(c.threads.textSha256, strSha(resultsText));            // the text that was sent
+  assert.equal(c.threads.readbackTextSha256, strSha(rewritten));      // what Threads returned
+  assert.equal(c.threads.readbackPending, false);
+  assert.equal(c.instagram.readbackRewrite, undefined);
+  assert.deepEqual(c.delivered, ['threads', 'instagram']);
+  assert.equal(c.version.identicalOnPlatforms, true);
+  assert.deepEqual(fake.sent.threads.map(b => b.text), [resultsText]);   // the sent text itself is unchanged
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts['threads:1:results'];
+  assert.equal(saved.readbackPending, false);
+  assert.equal(saved.readbackRewrite.rule, 'THREADS_HASHTAG_TO_TOPIC_TAG');
+  // Rerun, and a run after the receipts are lost (the live post is found by its text): no second post.
+  const again = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) });
+  assert.equal(again.columns.results.threads.state, 'ALREADY_POSTED');
+  const live = platformFake({ threads: fake.timelines.threads.map(p => ({ ...p, text: rewritten })), instagram: fake.timelines.instagram });
+  const lost = await runAt({ column: 'results', fetch: live.fetch, env: bothEnv(tmpReceipts(t)) });
+  assert.equal(lost.columns.results.threads.state, 'ALREADY_POSTED');
+  assert.equal(lost.columns.results.threads.textSha256, strSha(resultsText));
+  assert.equal(fake.sent.threads.length + live.sent.threads.length, 1);
+  assert.equal(fake.sent.instagram.length + live.sent.instagram.length, 1);
+
+  // The same rewrite on Instagram is not accepted.
+  const ig = platformFake({ readback: { instagram: caption => caption.replace('#NBA', 'NBA') } });
+  await assert.rejects(runAt({ column: 'results', fetch: ig.fetch, env: bothEnv(tmpReceipts(t)) }), err => {
+    assert.equal(err.result.columns.results.instagram.error, 'POST_READBACK_TEXT_MISMATCH');
+    assert.deepEqual(err.result.errors, ['results:instagram:POST_READBACK_TEXT_MISMATCH']);
+    return true;
+  });
+  // The rewrite together with any other change is a Threads mismatch, and no rewrite is recorded as accepted.
+  const both = platformFake({ readback: { threads: text => text.replace('#NBA', 'NBA').replace('112', '110') } });
+  await assert.rejects(runAt({ column: 'results', fetch: both.fetch, env: bothEnv(tmpReceipts(t)) }), err => {
+    assert.equal(err.result.columns.results.threads.state, 'PUBLISHED_TEXT_MISMATCH');
+    assert.equal(err.result.columns.results.threads.readbackRewrite, undefined);
+    assert.equal(err.result.columns.results.threads.textSha256, undefined);
+    return true;
+  });
+});
+
+test("today's case: a Threads post left pending by the old exact comparison is confirmed on the next run, without posting again", async t => {
+  const file = tmpReceipts(t);
+  const opts = { readback: { threads: text => text.replace('#NBA', 'NBA').replace('112', '110') } };
+  const fake = platformFake(opts);
+  await assert.rejects(runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) }));
+  const pending = JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-11-29'].accounts['threads:1:results'];
+  assert.equal(pending.readbackPending, true);
+  assert.ok(pending.readbackDiff);
+  // The post on Threads is this version with only the "#" removed (what the 2026-12-03 receipt recorded).
+  opts.readback.threads = text => text.replace('#NBA', 'NBA');
+  const out = await runAt({ column: 'results', fetch: fake.fetch, env: bothEnv(file) });
+  const th = out.columns.results.threads;
+  assert.equal(out.reason, 'OK');
+  assert.equal(th.state, 'ALREADY_POSTED');
+  assert.equal(th.id, pending.id);
+  assert.equal(th.readbackPending, false);
+  assert.equal(th.readbackDiff, undefined);
+  assert.equal(th.readbackRewrite.rule, 'THREADS_HASHTAG_TO_TOPIC_TAG');
+  assert.equal(fake.sent.threads.length, 1);
+  assert.equal(fake.sent.instagram.length, 1);
+});

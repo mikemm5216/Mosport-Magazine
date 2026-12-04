@@ -73,6 +73,21 @@ So on Taipei 12/3 the 07:00 「今日賽程」 post comes from `2026-12-01.json`
 comes from `2026-12-02.json` (ET 12/2 finals). `publishTargetTaipei` is documentation; only the workflow
 slot decides when anything runs (「今日賽程」 has a primary cron `15 22 * * *` UTC = 06:15 Taipei and a backup `40 22 * * *` = 06:40, before the 07:00 target; `0 23 * * *` = 07:00 is the monitor), and the publisher refuses 「今日賽程」 once its first game has started.
 
+**Late slots (`TOO_LATE_SLOT`, 2026-12-04).** GitHub can start a scheduled run hours after its cron time, and a run
+created on time can still reach its posting step late (waiting in the concurrency group, waiting for Vercel). A
+scheduled social slot is named by its cron's nominal occurrence (the latest one at or before the run's creation
+time), and its task is the column of the Taipei date that occurrence belongs to: identity, file selection and the
+alert key keep using the creation time only. What is judged is the later of the creation time and the runner's
+clock at the moment of the check. The slot is skipped, with `TOO_LATE_SLOT` in the log and the job summary, when
+that time is after the column's publish target plus the grace (`SLOT_GRACE_MIN` in `scripts/nba-daily-social.js`:
+「今日賽程」 07:00 + 60 min = 08:00 Taipei, 「昨日賽果」 17:30 + 360 min = 23:30 Taipei) or no longer on that Taipei
+date, or when the run would select another date's column (`NEXT_TAIPEI_DAY`). The check runs before any file is
+selected and again after the wait for Vercel, before the publisher. A skipped slot posts nothing and opens no
+alert. The target is derived from the same `TARGET_TAIPEI` constant as `publishTargetTaipei`, not read from the
+file. A manual run is not a slot and is not affected; re-running a scheduled run after its window is skipped the
+same way. A run delivered more than a day late cannot be told apart from the next day's slot. The 07:00 monitor
+is judged by its creation time only: it always checks the receipts of its own slot's column.
+
 ## Document
 
 ```json
@@ -144,7 +159,25 @@ Design D (`daily-social-d.js` `cardHtml`) rendered offline by `render-daily-soci
 title (`Today's Games` / `Last Night's Results`), English team names beside the team code, tipoffs in Taipei time
 (ET in brackets on the one-column layout), `Source: …` footer, and the characters' English handles as the
 research board already names them (`@BallSecurity`, `@RecordNerd`). More than 8 rows switch to the compact
-two-column layout. Threads and Instagram attach the column card; X attaches it manually.
+layout: still one row per game, with row height and type sized to the number of games so the rows fill the card
+(2026-12-03; the earlier two-column layout had row-dependent column edges). The renderer refuses a card whose rows
+do not share the same column edges and height (`LAYOUT_MISALIGNED`). Threads and Instagram attach the column card;
+X attaches it manually.
+
+**Team blocks on the results card** (Founder decision 2026-12-03 21:13 Asia/Taipei: 「輪換著用!!如果有節日可以特別」).
+
+- One card, one style. Every team block of a results card is drawn the same way: `filled` (the block carries the
+  team colour; text colour by contrast; the logo on a white disc) or `outline` (white block, team-colour outline).
+  A mix is not a style. The renderer refuses a card whose blocks differ, or whose rows declare another style than
+  the one drawn (`BLOCK_STYLE_MIXED`).
+- The winner is marked in the score box: the winner's score bright, the other dimmed. The block does not carry it.
+- The style follows the ET league day only (`blocksFor(leagueDay)` in `scripts/daily-social-d.js`): the two styles
+  alternate day by day (2026-12-01 `filled`, 2026-12-02 `outline`, …), so a rerun of a day draws the same card.
+- Holiday specials: `HOLIDAY_BLOCKS` maps an ET date to a style and overrides the rotation for that day. It is empty.
+  A special look is added by registering its style in `BLOCK_STYLES` first; an unregistered style is refused.
+- The schedule card has no filled or outlined team blocks; this rule does not change it.
+- No colour bar on top of a game row, on either column card (Founder 2026-12-03 21:30). Team colour appears in the
+  team blocks only.
 
 ## Producers and consumers
 
@@ -183,6 +216,8 @@ putting the day's focus games into 「今日賽程」 / 「昨日賽果」 remai
 - The 06:15 and 06:40 slots pick their file with `daily-social-columns.js scheduled-schedule-day`: the file whose schedule column
   covers today's ET slate. It does not read the daily report index. No game that ET day → skip (normal). Games on the
   schedule but no such file → `SCHEDULE_FILE_MISSING`, the job fails and the alert opens.
+  A slot that is `TOO_LATE_SLOT` (above) is skipped before this selection, so a run GitHub starts on the following
+  afternoon does not look for the next Taipei day's column and does not report it missing.
 
 ## Versions, corrections and what counts as delivered
 
@@ -201,6 +236,12 @@ putting the day's focus games into 「今日賽程」 / 「昨日賽果」 remai
   `expectedTextSha256` and `readbackTextSha256`); no text in the readback → `PUBLISHED_TEXT_UNCONFIRMED`
   (`POST_READBACK_TEXT_MISSING`). In both cases the post id is kept (receipt stays `readbackPending`), the platform is
   not delivered, the run fails, and a rerun reads again and never posts again.
+- **Threads hashtag rewrite (Founder decision 2026-12-03).** Threads turns a hashtag into a topic tag and returns
+  the text without that `#` (sent `#NBA #MOSPORT`, read back `NBA #MOSPORT`). For Threads only, a readback that
+  equals the sent text except for the missing `#` of one or more hashtags is this version: delivered, with
+  `readbackRewrite: { rule: "THREADS_HASHTAG_TO_TOPIC_TAG", removedHashAt: [...] }` on the receipt, `textSha256` =
+  the sent text and `readbackTextSha256` = what Threads returned. Any other difference is still a mismatch.
+  Instagram and X are compared exactly.
 - Evidence: `columns.<column>.version.sentSha256` lists the sha256 of the text each platform actually carries for
   this version (confirmed by readback, or the matched live post), and `identicalOnPlatforms` says they are one value equal
   to the X draft's sha256. Platforms that already carry different texts for one version are reported as
@@ -223,9 +264,10 @@ putting the day's focus games into 「今日賽程」 / 「昨日賽果」 remai
 - On a mismatch it also carries `readbackDiff`: `kind` (`TRUNCATED`, `MISSING`, `EXTRA`, `CHANGED`), the code point
   `index`, `line` / `column`, both lengths and the code points involved. This is evidence only. Every kind is a
   mismatch; the post stays `readbackPending`, is never reposted, and the other platform's delivery is untouched.
-- No platform-specific rewriting is accepted. Known case: Threads returned the 2026-12-03 「今日賽程」 text with the
-  first hashtag's `#` removed (`#NBA #MOSPORT` → `NBA #MOSPORT`, one `MISSING` U+0023 at code point 109). That is a
-  mismatch by this contract; whether the shared text should carry a single hashtag is an open product decision.
+- One platform-specific rewrite is accepted, for Threads only (Founder decision 2026-12-03 18:42 Asia/Taipei,
+  superseding the earlier "no rewriting" rule for this case): Threads returned the 2026-12-03 「今日賽程」 and
+  「昨日賽果」 texts with the first hashtag's `#` removed (`#NBA #MOSPORT` → `NBA #MOSPORT`, one `MISSING` U+0023).
+  See "Threads hashtag rewrite" above. No other platform rewriting is accepted, on any platform.
 
 ## Slots and the 07:00 monitor
 

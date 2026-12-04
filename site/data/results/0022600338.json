@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022600338",
+  "espnGameId": "401910087",
+  "away": "CLE",
+  "home": "CHI",
+  "awayScore": 116,
+  "homeScore": 104,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/cle-vs-chi-0022600338",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-04T04:35:52.069Z",
+      "url": "https://www.nba.com/game/0022600338/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-04T04:35:51.874Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261203&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022600338-R1"
+}
