@@ -6,6 +6,9 @@
  *     day's 今日賽程 and failed with SCHEDULE_FILE_MISSING; the 19:29 monitor run 47325616507 did the same.
  *  2. DRY RUN label: a manual run with dry_run=true says 「DRY RUN — 未發布」 in its run name and on the first
  *     line of its job summary, with step / date / column. Counter-example: run 47317602632 (18:37 Taipei).
+ *     QA of ebf8f23 (PR #143): a run created on time that reaches the posting step after the window (queued in
+ *     the concurrency group, or after the wait for Vercel) must be skipped too: the guard also judges the real
+ *     time of the check, before any file is selected and again before the publisher.
  * The workflow steps are executed here with bash from the YAML text, so the test follows the file itself. */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -50,34 +53,42 @@ function runScript(stepText) {
   }
   return body.join('\n');
 }
-/** Run a step's script the way the runner does (bash -e), in the repository, with only the given env. */
-function runStep(t, script, env) {
+/**
+ * Run a step's script the way the runner does (bash -e), in the repository, with only the given env.
+ * Nothing real can happen: `date` and `sleep` are a fake clock (`now`; sleep N moves it N seconds forward), `curl`
+ * always fails (the page is never "live", so the wait for Vercel runs its full 6 x 150 s on the fake clock), the
+ * day selection answers `day` ('' = nothing to post) and the publisher is only recorded. Every other node call,
+ * the guard included, is the real one.
+ */
+function runStep(t, script, env, { now, day = '' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-step-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin);
-  // Any network call or wait would be a posting attempt: record it and fail.
-  for (const tool of ['curl', 'sleep']) {
-    fs.writeFileSync(path.join(bin, tool), '#!/bin/sh\necho "' + tool + ' $*" >> "' + path.join(dir, 'network-calls') + '"\nexit 1\n', { mode: 0o755 });
-  }
-  // The day selection is recorded and answers "nothing to post", so a run that passes the guard stops there:
-  // the publisher is never started from a test. Every other node call (the guard itself) is the real one.
-  fs.writeFileSync(path.join(bin, 'node'), '#!/bin/sh\ncase " $* " in *" --scheduled-day "*) echo "$*" >> "' + path.join(dir, 'day-selections') +
-    '"; exit 0 ;; esac\nexec "' + process.execPath + '" "$@"\n', { mode: 0o755 });
-  const file = path.join(dir, 'step.sh');
-  fs.writeFileSync(file, script);
-  const output = path.join(dir, 'output'), summary = path.join(dir, 'summary');
-  fs.writeFileSync(output, '');
-  fs.writeFileSync(summary, '');
-  const r = spawnSync('bash', ['-e', file], {
+  const file = name => path.join(dir, name);
+  const sh = (name, body) => fs.writeFileSync(path.join(bin, name), '#!/bin/sh\n' + body + '\n', { mode: 0o755 });
+  const node = process.execPath;
+  if (now) fs.writeFileSync(file('clock'), now);
+  sh('date', 'cat "' + file('clock') + '"');
+  sh('sleep', 'echo "$1" >> "' + file('sleeps') + '"\n"' + node + '" -e \'const fs = require("fs"); const [f, s] = process.argv.slice(1); ' +
+    'fs.writeFileSync(f, new Date(Date.parse(fs.readFileSync(f, "utf8")) + Number(s) * 1000).toISOString().replace(".000Z", "Z"))\' "' + file('clock') + '" "$1"');
+  sh('curl', 'echo "$*" >> "' + file('network-calls') + '"\nexit 1');
+  sh('node', 'case " $* " in\n' +
+    '  *" --scheduled-day "*) echo "$*" >> "' + file('day-selections') + '"; printf "%s" "' + day + '"; exit 0 ;;\n' +
+    '  *" --social-sha "*) echo "$*" >> "' + file('publisher-calls') + '"; echo "{}"; exit 0 ;;\n' +
+    'esac\nexec "' + node + '" "$@"');
+  fs.writeFileSync(file('step.sh'), script);
+  fs.writeFileSync(file('output'), '');
+  fs.writeFileSync(file('summary'), '');
+  const r = spawnSync('bash', ['-e', file('step.sh')], {
     cwd: ROOT, encoding: 'utf8',
-    env: { PATH: bin + ':' + process.env.PATH, HOME: dir, RUNNER_TEMP: dir, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, ...env }
+    env: { PATH: bin + ':' + process.env.PATH, HOME: dir, RUNNER_TEMP: dir, GITHUB_OUTPUT: file('output'), GITHUB_STEP_SUMMARY: file('summary'), ...env }
   });
+  const read = name => (fs.existsSync(file(name)) ? fs.readFileSync(file(name), 'utf8') : '');
   return {
-    status: r.status, stdout: r.stdout, stderr: r.stderr,
-    output: fs.readFileSync(output, 'utf8'), summary: fs.readFileSync(summary, 'utf8'),
-    networkCalls: fs.existsSync(path.join(dir, 'network-calls')) ? fs.readFileSync(path.join(dir, 'network-calls'), 'utf8') : '',
-    daySelections: fs.existsSync(path.join(dir, 'day-selections')) ? fs.readFileSync(path.join(dir, 'day-selections'), 'utf8') : ''
+    status: r.status, stdout: r.stdout, stderr: r.stderr, output: read('output'), summary: read('summary'),
+    networkCalls: read('network-calls'), daySelections: read('day-selections'), publisherCalls: read('publisher-calls'),
+    sleeps: read('sleeps').trim().split('\n').filter(Boolean), clock: read('clock')
   };
 }
 
@@ -147,8 +158,47 @@ test('late slot: on-time and normally delayed slots still post; the window ends 
   assert.equal(r.selectsTaipeiDate, '2026-12-02');
 });
 
-test('late slot: the decision depends only on the cron and the run creation time; bad input fails instead of posting', () => {
-  // Same run re-run later: same inputs, same answer (no clock, no file).
+test('late slot: created on time but executed after the window is TOO_LATE_SLOT too; identity still comes from the creation time', () => {
+  const late = (column, cron, createdAt, now) => S.slotLateness(column, cron, createdAt, { now });
+  // 今日賽程 12/5: created 06:15:30 Taipei, reaches the posting step 08:01 Taipei (QA replay of ebf8f23).
+  let r = late('schedule', '15 22 * * *', '2026-12-04T22:15:30Z', '2026-12-05T00:01:00Z');
+  assert.equal(r.tooLate, true);
+  assert.deepEqual(r.reasons, ['PAST_PUBLISH_WINDOW']);
+  // The slot, its task and what it would select are still named by the creation time.
+  assert.equal(r.nominalSlot, '2026-12-04T22:15:00Z');
+  assert.equal(r.lateMinutes, 0);
+  assert.equal(r.taskTime, '2026-12-04T22:15:30.000Z');
+  assert.equal(r.targetTaipeiDate, '2026-12-05');
+  assert.equal(r.selectsTaipeiDate, '2026-12-05');
+  assert.equal(r.checkedTaipei, '2026-12-05T08:01:00+08:00');
+  assert.match(r.message, /created 2026-12-05 06:15 Taipei \(0 min late\) and reached this check at 2026-12-05 08:01 Taipei/);
+  assert.ok(r.summary.includes('- 實際執行到發文檢查的時間：台北 2026-12-05 08:01（排隊或等待上線之後）'));
+  // Exactly at the deadline is still inside; the backup slot behaves the same.
+  assert.equal(late('schedule', '15 22 * * *', '2026-12-04T22:15:30Z', '2026-12-05T00:00:00Z').tooLate, false);
+  assert.equal(late('schedule', '40 22 * * *', '2026-12-04T22:40:30Z', '2026-12-04T23:10:00Z').tooLate, false);
+  assert.deepEqual(late('schedule', '40 22 * * *', '2026-12-04T22:40:30Z', '2026-12-05T00:00:01Z').reasons, ['PAST_PUBLISH_WINDOW']);
+  // 昨日賽果 12/5: created 17:30 Taipei, queued until 23:31 Taipei; and until after Taipei midnight.
+  r = late('results', '30 9 * * *', '2026-12-05T09:30:20Z', '2026-12-05T15:31:00Z');
+  assert.deepEqual(r.reasons, ['PAST_PUBLISH_WINDOW']);
+  assert.equal(r.deadlineTaipei, '2026-12-05T23:30:00+08:00');
+  assert.equal(late('results', '30 9 * * *', '2026-12-05T09:30:20Z', '2026-12-05T15:30:00Z').tooLate, false);
+  r = late('results', '52 9 * * *', '2026-12-05T09:52:20Z', '2026-12-05T16:05:00Z');
+  assert.deepEqual(r.reasons, ['PAST_PUBLISH_WINDOW', 'NEXT_TAIPEI_DAY']);
+  assert.equal(r.selectsTaipeiDate, '2026-12-05');
+  assert.match(r.message, /it is no longer on Taipei 2026-12-05/);
+  // A run created late stays late whatever the check time says; a clock behind the creation time changes nothing.
+  assert.deepEqual(late('schedule', '15 22 * * *', '2026-12-04T11:01:51Z', '2026-12-04T11:02:02Z').reasons, ['PAST_PUBLISH_WINDOW', 'NEXT_TAIPEI_DAY']);
+  assert.deepEqual(late('schedule', '15 22 * * *', '2026-12-04T11:01:51Z', '2026-12-03T22:16:00Z').reasons, ['PAST_PUBLISH_WINDOW', 'NEXT_TAIPEI_DAY']);
+  assert.equal(late('schedule', '15 22 * * *', '2026-12-04T22:15:30Z', '2026-12-04T22:00:00Z').checkedAt, '2026-12-04T22:15:30.000Z');
+  // The monitor keeps watching the receipts of its own slot however late it executes: only its creation time counts.
+  const monitor = S.slotLateness('schedule', '0 23 * * *', '2026-12-04T23:00:20Z', { now: '2026-12-05T09:00:00Z' });
+  assert.equal(monitor.tooLate, false);
+  assert.deepEqual(monitor, S.slotLateness('schedule', '0 23 * * *', '2026-12-04T23:00:20Z'));
+  // An unusable check time fails; it is never read as "on time".
+  for (const now of ['', 'soon', 5, null]) assert.throws(() => S.slotLateness('schedule', '15 22 * * *', '2026-12-04T22:15:30Z', { now }), /EXECUTION_TIME_UNKNOWN/);
+});
+
+test('late slot: the same inputs give the same answer and no file is read; bad input fails instead of posting', () => {
   assert.deepEqual(S.slotLateness('schedule', '15 22 * * *', '2026-12-04T11:01:51Z'), S.slotLateness('schedule', '15 22 * * *', '2026-12-04T11:01:51Z'));
   assert.throws(() => S.slotLateness('schedule', '30 8 * * *', '2026-12-04T08:31:00Z'), /NOT_A_SOCIAL_SLOT/);
   assert.throws(() => S.slotLateness('schedule', '30 22 * * *', '2026-12-04T22:31:00Z'), /UNKNOWN_DAILY_CRON/);
@@ -184,14 +234,27 @@ test('late slot: the publish target is the one written into the social files, an
   assert.equal(Social.TARGET_TAIPEI.results, '17:30');
 });
 
-test('workflow: a late scheduled slot is skipped before any file is selected; it posts nothing and the job succeeds', t => {
+const plus = (iso, seconds) => new Date(Date.parse(iso) + seconds * 1000).toISOString().replace('.000Z', 'Z');
+const tooLateSkip = (r, label) => {
+  assert.equal(r.status, 0, label + ': ' + r.stdout + r.stderr);
+  assert.match(r.stdout, /^TOO_LATE_SLOT: /m, label);
+  assert.match(r.summary, /^### SKIP — TOO_LATE_SLOT（未發布，不開警示）\n/, label);
+  assert.doesNotMatch(r.stdout + r.stderr + r.summary + r.output, /SCHEDULE_FILE_MISSING|SOCIAL_FILE_MISSING|failed=true/, label);
+  assert.equal(r.publisherCalls, '', label);
+};
+
+test('workflow: a scheduled slot created too late is skipped before any file is selected; it posts nothing and the job succeeds', t => {
   const post = step('social', 'Post or skip');
-  // The guard runs before the day selection, and the slot's cron reaches the step.
+  // The slot's cron reaches the step; the guard takes the creation time and the runner's time of the check.
   assert.ok(post.includes('          SCHEDULE: ${{ github.event.schedule }}\n'));
-  const guard = post.indexOf('--slot-check --column "$column" --cron "$SCHEDULE" --run-created-at "$TASK_TIME"');
+  assert.ok(post.includes('--slot-check --column "$column" --cron "$SCHEDULE" --run-created-at "$TASK_TIME" --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)"'));
+  // It is called before the day selection, and again between the wait for Vercel and the publisher.
+  const calls = [...post.matchAll(/^ +(?:if \[ "\$EVENT_NAME" = schedule \]; then )?late_slot_guard(?:; fi)?$/gm)].map(m => m.index);
+  assert.equal(calls.length, 2);
   const select = post.indexOf('--scheduled-day --column "$column" --run-created-at "$TASK_TIME"');
-  assert.ok(guard > 0 && select > guard);
-  assert.ok(post.indexOf('if [ "$EVENT_NAME" = schedule ]; then') < guard);
+  const wait = post.indexOf('sleep 150'), publisher = post.indexOf('nba-daily-social.js "${args[@]}"');
+  assert.ok(post.indexOf('if [ "$EVENT_NAME" = schedule ]; then\n') < calls[0] && calls[0] < select);
+  assert.ok(select < wait && wait < calls[1] && calls[1] < publisher);
   const script = runScript(post);
   const base = { EVENT_NAME: 'schedule', CORRECTION: 'false', DATE: '' };
   for (const [cron, createdAt, column] of [
@@ -199,39 +262,88 @@ test('workflow: a late scheduled slot is skipped before any file is selected; it
     ['40 22 * * *', '2026-12-04T11:15:28Z', 'schedule'], // run 47323559005
     ['30 9 * * *', '2026-12-02T07:10:30Z', 'results']
   ]) {
-    const r = runStep(t, script, { ...base, SCHEDULE: cron, TASK_TIME: createdAt, COLUMN: column });
-    assert.equal(r.status, 0, cron + ': ' + r.stdout + r.stderr);
+    const r = runStep(t, script, { ...base, SCHEDULE: cron, TASK_TIME: createdAt, COLUMN: column }, { now: plus(createdAt, 11), day: '2026-12-03' });
+    tooLateSkip(r, cron);
     assert.deepEqual(r.output.trim().split('\n'), ['skipped=true', 'skip_reason=TOO_LATE_SLOT']);
-    assert.match(r.stdout, /^TOO_LATE_SLOT: /m);
-    assert.doesNotMatch(r.stdout + r.stderr + r.summary, /SCHEDULE_FILE_MISSING|SOCIAL_FILE_MISSING/);
-    assert.match(r.summary, /^### SKIP — TOO_LATE_SLOT（未發布，不開警示）\n/);
     assert.ok(r.summary.includes('排程 `' + cron + '`'));
     assert.equal(r.daySelections, '');
     assert.equal(r.networkCalls, '');
   }
   // The social job's result decides the alert: social_alert needs a failed social job (or the monitor).
   assert.match(job('social_alert'), /needs\.social\.result == 'failure' \|\| needs\.slot_check\.outputs\.social_missing != ''/);
-  // The check cannot run (a cron that is not a social slot, no cron at all): the slot fails. It never posts.
-  for (const cron of ['30 8 * * *', '']) {
-    const r = runStep(t, script, { ...base, SCHEDULE: cron, TASK_TIME: '2026-12-03T22:15:30Z', COLUMN: 'schedule' });
-    assert.equal(r.status, 1);
+  // The check cannot run (a cron that is not a social slot, no cron, no usable clock): the slot fails. It never posts.
+  for (const [cron, now] of [['30 8 * * *', '2026-12-03T22:15:40Z'], ['', '2026-12-03T22:15:40Z'], ['15 22 * * *', 'not a time'], ['15 22 * * *', undefined]]) {
+    const r = runStep(t, script, { ...base, SCHEDULE: cron, TASK_TIME: '2026-12-03T22:15:30Z', COLUMN: 'schedule' }, { now, day: '2026-12-03' });
+    assert.equal(r.status, 1, cron + ' / ' + now);
     assert.match(r.stdout, /SLOT_CHECK_FAILED/);
     assert.deepEqual(r.output.trim().split('\n'), ['failed=true']);
-    assert.equal(r.daySelections, '');
-    assert.equal(r.networkCalls, '');
+    assert.equal(r.daySelections + r.networkCalls + r.publisherCalls, '');
   }
   // On-time slots, and the 昨日賽果 slots GitHub started two hours late on 2026-12-03, pass the guard and go on
-  // to the day selection exactly as before (the harness answers "nothing to post" there).
+  // to the day selection exactly as before (here it answers "nothing to post").
   for (const [cron, createdAt, column] of [
     ['15 22 * * *', '2026-12-03T22:15:30Z', 'schedule'], ['40 22 * * *', '2026-12-03T22:40:30Z', 'schedule'],
     ['30 9 * * *', '2026-12-04T09:30:20Z', 'results'], ['30 9 * * *', '2026-12-03T11:57:31Z', 'results']
   ]) {
-    const r = runStep(t, script, { ...base, SCHEDULE: cron, TASK_TIME: createdAt, COLUMN: column });
+    const r = runStep(t, script, { ...base, SCHEDULE: cron, TASK_TIME: createdAt, COLUMN: column }, { now: plus(createdAt, 11) });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.doesNotMatch(r.stdout + r.summary, /TOO_LATE_SLOT|SLOT_CHECK_FAILED/);
     assert.deepEqual(r.output.trim().split('\n'), ['skipped=true']);
     assert.equal(r.daySelections, 'scripts/nba-daily-social.js --scheduled-day --column ' + column + ' --run-created-at ' + createdAt + '\n');
-    assert.equal(r.networkCalls, '');
+    assert.equal(r.networkCalls + r.publisherCalls, '');
+  }
+});
+
+test('workflow: a slot created on time but executed after its window selects no file, starts no publisher and raises no alert', t => {
+  const script = runScript(step('social', 'Post or skip'));
+  const base = { EVENT_NAME: 'schedule', CORRECTION: 'false', DATE: '' };
+  // The ET day file both columns would post from (it exists in the repository, so nothing else stops the step).
+  const day = '2026-12-03';
+  assert.ok(fs.existsSync(path.join(ROOT, 'site/data/social', day + '.json')));
+  const run = (cron, column, createdAt, now) => runStep(t, script, { ...base, SCHEDULE: cron, TASK_TIME: createdAt, COLUMN: column }, { now, day });
+
+  // 1) Queued behind another run of the posting group: the step starts after the deadline.
+  //    今日賽程 12/5 created 06:15:30 Taipei, executed 08:01; 昨日賽果 12/5 created 17:30:20 Taipei, executed 23:31.
+  for (const [cron, column, createdAt, now] of [
+    ['15 22 * * *', 'schedule', '2026-12-04T22:15:30Z', '2026-12-05T00:01:00Z'],
+    ['40 22 * * *', 'schedule', '2026-12-04T22:40:30Z', '2026-12-05T00:01:00Z'],
+    ['30 9 * * *', 'results', '2026-12-05T09:30:20Z', '2026-12-05T15:31:00Z'],
+    ['52 9 * * *', 'results', '2026-12-05T09:52:20Z', '2026-12-05T16:05:00Z']
+  ]) {
+    const r = run(cron, column, createdAt, now);
+    tooLateSkip(r, cron + ' queued');
+    assert.deepEqual(r.output.trim().split('\n'), ['skipped=true', 'skip_reason=TOO_LATE_SLOT']);
+    assert.equal(r.daySelections, '', cron);
+    assert.equal(r.networkCalls, '', cron);
+    assert.match(r.summary, /實際執行到發文檢查的時間/);
+  }
+
+  // 2) Inside the window when the step starts, past it after the 15-minute wait for Vercel: the file was
+  //    selected, but the second check stops the run before the publisher.
+  for (const [cron, column, createdAt, now, after] of [
+    ['40 22 * * *', 'schedule', '2026-12-04T22:40:30Z', '2026-12-04T23:50:00Z', '2026-12-05T00:05:00Z'],
+    ['52 9 * * *', 'results', '2026-12-05T09:52:20Z', '2026-12-05T15:20:00Z', '2026-12-05T15:35:00Z']
+  ]) {
+    const r = run(cron, column, createdAt, now);
+    tooLateSkip(r, cron + ' after the wait');
+    assert.equal(r.daySelections.trim().split('\n').length, 1);
+    assert.deepEqual(r.sleeps, ['150', '150', '150', '150', '150', '150']);
+    assert.equal(r.clock, after);
+    assert.deepEqual(r.output.trim().split('\n').filter(l => !l.startsWith('alert_key=')), ['skipped=true', 'skip_reason=TOO_LATE_SLOT']);
+  }
+
+  // 3) Control: the same slots with time to spare pass both checks and start the publisher exactly once.
+  for (const [cron, column, createdAt, now] of [
+    ['15 22 * * *', 'schedule', '2026-12-04T22:15:30Z', '2026-12-04T22:15:41Z'],
+    ['30 9 * * *', 'results', '2026-12-05T09:30:20Z', '2026-12-05T09:30:31Z']
+  ]) {
+    const r = run(cron, column, createdAt, now);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.doesNotMatch(r.stdout + r.summary + r.output, /TOO_LATE_SLOT|SLOT_CHECK_FAILED/);
+    const calls = r.publisherCalls.trim().split('\n');
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], new RegExp('^scripts/nba-daily-social\\.js --date ' + day + ' --social-sha [0-9a-f]{64} --column ' + column + ' '));
+    assert.deepEqual(r.output.trim().split('\n').filter(l => !l.startsWith('alert_key=')), ['skipped=false']);
   }
 });
 

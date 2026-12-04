@@ -73,15 +73,20 @@ So on Taipei 12/3 the 07:00 「今日賽程」 post comes from `2026-12-01.json`
 comes from `2026-12-02.json` (ET 12/2 finals). `publishTargetTaipei` is documentation; only the workflow
 slot decides when anything runs (「今日賽程」 has a primary cron `15 22 * * *` UTC = 06:15 Taipei and a backup `40 22 * * *` = 06:40, before the 07:00 target; `0 23 * * *` = 07:00 is the monitor), and the publisher refuses 「今日賽程」 once its first game has started.
 
-**Late slots (`TOO_LATE_SLOT`, 2026-12-04).** GitHub can start a scheduled run hours after its cron time. A scheduled
-social slot is named by its cron's nominal occurrence (the latest one at or before the run's creation time), and
-its task is the column of the Taipei date that occurrence belongs to. The slot is skipped, with `TOO_LATE_SLOT` in
-the log and the job summary, when the run was created after that column's publish target plus the grace
-(`SLOT_GRACE_MIN` in `scripts/nba-daily-social.js`: 「今日賽程」 07:00 + 60 min = 08:00 Taipei, 「昨日賽果」 17:30 +
-360 min = 23:30 Taipei), or when the run is no longer on that Taipei date or would select another date's column
-(`NEXT_TAIPEI_DAY`). A skipped slot selects no file, posts nothing and opens no alert. The target is derived from
-the same `TARGET_TAIPEI` constant as `publishTargetTaipei`, not read from the file. A manual run is not a slot and
-is not affected. A run delivered more than a day late cannot be told apart from the next day's slot.
+**Late slots (`TOO_LATE_SLOT`, 2026-12-04).** GitHub can start a scheduled run hours after its cron time, and a run
+created on time can still reach its posting step late (waiting in the concurrency group, waiting for Vercel). A
+scheduled social slot is named by its cron's nominal occurrence (the latest one at or before the run's creation
+time), and its task is the column of the Taipei date that occurrence belongs to: identity, file selection and the
+alert key keep using the creation time only. What is judged is the later of the creation time and the runner's
+clock at the moment of the check. The slot is skipped, with `TOO_LATE_SLOT` in the log and the job summary, when
+that time is after the column's publish target plus the grace (`SLOT_GRACE_MIN` in `scripts/nba-daily-social.js`:
+「今日賽程」 07:00 + 60 min = 08:00 Taipei, 「昨日賽果」 17:30 + 360 min = 23:30 Taipei) or no longer on that Taipei
+date, or when the run would select another date's column (`NEXT_TAIPEI_DAY`). The check runs before any file is
+selected and again after the wait for Vercel, before the publisher. A skipped slot posts nothing and opens no
+alert. The target is derived from the same `TARGET_TAIPEI` constant as `publishTargetTaipei`, not read from the
+file. A manual run is not a slot and is not affected; re-running a scheduled run after its window is skipped the
+same way. A run delivered more than a day late cannot be told apart from the next day's slot. The 07:00 monitor
+is judged by its creation time only: it always checks the receipts of its own slot's column.
 
 ## Document
 

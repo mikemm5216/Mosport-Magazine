@@ -951,47 +951,59 @@ function taipeiIso(ms) {
 }
 
 /**
- * Was this scheduled slot delivered too late to do its task? GitHub can start a scheduled run hours after its
- * cron time (on 2026-12-04 the 06:15 and 06:40 Taipei 今日賽程 slots started at 19:01 and 19:15 Taipei). By then
- * the slot's own task is over, and selecting a file from the late time picks the NEXT Taipei day's column, which
- * does not exist yet: a false SCHEDULE_FILE_MISSING alert.
- * The slot is named by its cron's nominal occurrence (nominalSlot: the latest one at or before the run's
- * creation time). Its task is the column of the Taipei date that occurrence belongs to. `tooLate` when
- *   PAST_PUBLISH_WINDOW  the run was created after that column's publish target + SLOT_GRACE_MIN (posting slots), or
- *   NEXT_TAIPEI_DAY      the run is no longer on that Taipei date, or would select another date's column.
- * The monitor slot only checks NEXT_TAIPEI_DAY (it runs after the target by design).
- * Inputs are the cron and the run's creation time only: no clock, no file. Re-running the same run gives the
- * same answer. The publish target is derived from TARGET_TAIPEI, the same constant the column's
+ * Is it too late for this scheduled slot to do its task? GitHub can start a scheduled run hours after its cron
+ * time (on 2026-12-04 the 06:15 and 06:40 Taipei 今日賽程 slots started at 19:01 and 19:15 Taipei), and a run
+ * created on time can still reach its posting step late (waiting in the concurrency group, waiting for Vercel).
+ * By then the slot's own task is over, and a run created late selects the NEXT Taipei day's column, which does
+ * not exist yet: a false SCHEDULE_FILE_MISSING alert.
+ * Identity comes from the run's creation time only, exactly as for file selection and the alert key: the slot is
+ * its cron's nominal occurrence (nominalSlot: the latest one at or before the creation time) and its task is the
+ * column of the Taipei date that occurrence belongs to. The time that is judged is the later of the creation time
+ * and `opts.now`, the moment the caller is about to act (the posting step passes the runner's clock; like the
+ * publisher's first-tipoff check, lateness is about the real time). `tooLate` when
+ *   PAST_PUBLISH_WINDOW  that time is after the column's publish target + SLOT_GRACE_MIN (posting slots), or
+ *   NEXT_TAIPEI_DAY      that time is no longer on the task's Taipei date, or the run (by its creation time)
+ *                        would select another date's column.
+ * The monitor slot only checks NEXT_TAIPEI_DAY by creation time (it runs after the target by design, and a
+ * monitor that executes late still checks the receipts of its own slot).
+ * No file is read. The publish target is derived from TARGET_TAIPEI, the same constant the column's
  * `publishTargetTaipei` is written from, so a missing social file cannot hide a late slot.
  */
-function slotLateness(column, cron, taskTime) {
+function slotLateness(column, cron, taskTime, opts = {}) {
   if (column !== 'schedule' && column !== 'results') throw new Error('BAD_COLUMN');
   if (typeof taskTime !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(taskTime) || !Number.isFinite(Date.parse(taskTime)))
-    throw new Error('TASK_TIME_UNKNOWN: a scheduled slot needs its workflow run creation time; the clock is never used');
+    throw new Error('TASK_TIME_UNKNOWN: a scheduled slot needs its workflow run creation time; the clock never names the task');
+  const hasNow = opts.now !== undefined;
+  if (hasNow && (typeof opts.now !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(opts.now) || !Number.isFinite(Date.parse(opts.now))))
+    throw new Error('EXECUTION_TIME_UNKNOWN: the time of the check is not a usable timestamp');
   const Report = require('./nba-daily-report.js');
   const Slots = require('./nba-daily-slots.js');
   const step = Slots.scheduledStep('report', cron);
   if (step !== 'social' && step !== 'monitor') throw new Error('NOT_A_SOCIAL_SLOT: ' + cron);
   if (step === 'monitor' && column !== 'schedule') throw new Error('BAD_COLUMN: the monitor checks 今日賽程');
-  const at = Date.parse(taskTime);
-  const nominal = Slots.nominalSlot('report', cron, new Date(at).toISOString());
+  const posting = step === 'social';
+  const created = Date.parse(taskTime);
+  // The judged time: never earlier than the creation time, and for the monitor the creation time only.
+  const at = posting && hasNow ? Math.max(created, Date.parse(opts.now)) : created;
+  const nominal = Slots.nominalSlot('report', cron, new Date(created).toISOString());
   // Target Taipei date of the task selected at a given time; the same derivation alertKey uses without a file:
   // 今日賽程 = the Taipei morning after the ET slate day, 昨日賽果 = the day after the ET league day.
   const targetDate = iso => column === 'schedule' ? Report.addEtDays(Report.etDate(iso), 1) : Report.etDate(iso);
   const target = targetDate(nominal);
-  const selects = targetDate(new Date(at).toISOString());
-  const runTaipeiDate = taipeiIso(at).slice(0, 10);
+  const selects = targetDate(new Date(created).toISOString());
+  const checkedTaipeiDate = taipeiIso(at).slice(0, 10);
   const publishTargetTaipei = target + 'T' + Social.TARGET_TAIPEI[column] + ':00+08:00';
   const graceMinutes = SLOT_GRACE_MIN[column];
   const deadline = Date.parse(publishTargetTaipei) + graceMinutes * 60e3;
   const reasons = [];
-  if (step === 'social' && at > deadline) reasons.push('PAST_PUBLISH_WINDOW');
-  if (selects !== target || runTaipeiDate !== target) reasons.push('NEXT_TAIPEI_DAY');
+  if (posting && at > deadline) reasons.push('PAST_PUBLISH_WINDOW');
+  if (selects !== target || checkedTaipeiDate !== target) reasons.push('NEXT_TAIPEI_DAY');
   const out = {
-    column, cron, step, taskTime: new Date(at).toISOString(), nominalSlot: nominal,
-    lateMinutes: Math.floor((at - Date.parse(nominal)) / 60e3),
+    column, cron, step, taskTime: new Date(created).toISOString(), nominalSlot: nominal,
+    lateMinutes: Math.floor((created - Date.parse(nominal)) / 60e3),
     targetTaipeiDate: target, publishTargetTaipei, graceMinutes, deadlineTaipei: taipeiIso(deadline),
-    runTaipei: taipeiIso(at), selectsTaipeiDate: selects, tooLate: reasons.length > 0
+    runTaipei: taipeiIso(created), checkedAt: new Date(at).toISOString(), checkedTaipei: taipeiIso(at),
+    selectsTaipeiDate: selects, tooLate: reasons.length > 0
   };
   if (!out.tooLate) return out;
   const hm = iso => iso.slice(0, 10) + ' ' + iso.slice(11, 16);
@@ -999,11 +1011,12 @@ function slotLateness(column, cron, taskTime) {
   const drift = selects !== target
     ? 'it would now select the Taipei ' + selects + ' column instead of ' + target
     : 'it is no longer on Taipei ' + target;
-  const posting = step === 'social';
+  // Created on time (or late but inside the window) and only now past it: say when the step actually ran.
+  const executedLater = at > created;
   out.code = TOO_LATE_SLOT;
   out.reasons = reasons;
-  out.message = TOO_LATE_SLOT + ': ' + column + ' slot "' + cron + '" was due ' + hm(due) + ' Taipei but this run was created ' + hm(out.runTaipei) +
-    ' Taipei (' + out.lateMinutes + ' min late). ' +
+  out.message = TOO_LATE_SLOT + ': ' + column + ' slot "' + cron + '" was due ' + hm(due) + ' Taipei; this run was created ' + hm(out.runTaipei) +
+    ' Taipei (' + out.lateMinutes + ' min late)' + (executedLater ? ' and reached this check at ' + hm(out.checkedTaipei) + ' Taipei' : '') + '. ' +
     (posting ? 'Publish target ' + hm(publishTargetTaipei) + ' + ' + graceMinutes + ' min = deadline ' + hm(out.deadlineTaipei) + ' Taipei. ' : '') +
     'Reasons: ' + reasons.join(', ') + (reasons.includes('NEXT_TAIPEI_DAY') ? ' (' + drift + ')' : '') + '. ' +
     (posting ? 'Nothing is posted and no alert is opened for this slot.' : 'The monitor checks the Taipei ' + target + ' column, the task of its own slot.');
@@ -1011,7 +1024,8 @@ function slotLateness(column, cron, taskTime) {
     posting ? '### SKIP — ' + TOO_LATE_SLOT + '（未發布，不開警示）' : '### 07:00 監控時段過晚啟動（' + TOO_LATE_SLOT + '）',
     '',
     '- 欄目：`' + column + '`（' + COLUMN_ZH[column] + '），排程 `' + cron + '`',
-    '- 這個時段應在台北 ' + hm(due) + ' 啟動；GitHub 實際啟動於台北 ' + hm(out.runTaipei) + '，晚了 ' + out.lateMinutes + ' 分鐘',
+    '- 這個時段應在台北 ' + hm(due) + ' 啟動；GitHub 實際建立這次 run 於台北 ' + hm(out.runTaipei) + '，晚了 ' + out.lateMinutes + ' 分鐘',
+    ...(executedLater ? ['- 實際執行到發文檢查的時間：台北 ' + hm(out.checkedTaipei) + '（排隊或等待上線之後）'] : []),
     ...(posting ? ['- 發布目標台北 ' + hm(publishTargetTaipei) + ' ＋ 寬限 ' + graceMinutes + ' 分鐘 ＝ 截止台北 ' + hm(out.deadlineTaipei)] : []),
     '- 原因：' + reasons.map(r => '`' + r + '`').join('、') +
       (selects !== target ? '（現在選檔會改抓台北 ' + selects + ' 的欄目，不是這個時段的 ' + target + '）' : ''),
@@ -1124,7 +1138,9 @@ async function main(argv = process.argv.slice(2)) {
   }
   if (values['slot-check']) {
     // Prints the lateness decision of a scheduled slot as JSON (tooLate true/false). Posts and reads nothing.
-    console.log(JSON.stringify(slotLateness(values.column, values.cron, values['run-created-at']), null, 2));
+    // --now is required here: the caller is about to act, so the real time of the check is part of the decision.
+    if (typeof values.now !== 'string') throw new Error('EXECUTION_TIME_UNKNOWN: --slot-check needs --now');
+    console.log(JSON.stringify(slotLateness(values.column, values.cron, values['run-created-at'], { now: values.now }), null, 2));
     return;
   }
   if (values['scheduled-day']) {

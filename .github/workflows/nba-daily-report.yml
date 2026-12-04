@@ -27,9 +27,10 @@ run-name: >-
 #         Instagram and updates the alert when it does not (skipped on a day without games).
 #         Scheduled posting runs only when MOSPORT_DAILY_REPORT_ENABLED is 'all' AND MOSPORT_SOCIAL_ENABLED is 'on';
 #         the daily report is controlled separately by MOSPORT_DAILY_REPORT_ENABLED.
-#         A scheduled social slot that GitHub starts too late is skipped with TOO_LATE_SLOT (scripts/nba-daily-social.js
-#         slotLateness): past the column's publish target + grace (今日賽程 07:00 + 60 min, 昨日賽果 17:30 + 360 min,
-#         Asia/Taipei), or already selecting the next Taipei day's column. It posts nothing and opens no alert.
+#         A scheduled social slot that is created or reaches its posting step too late is skipped with TOO_LATE_SLOT
+#         (scripts/nba-daily-social.js slotLateness): past the column's publish target + grace (今日賽程 07:00 + 60 min,
+#         昨日賽果 17:30 + 360 min, Asia/Taipei), no longer on its Taipei day, or already selecting the next Taipei
+#         day's column. Checked before a file is selected and again before the publisher. It posts nothing and opens no alert.
 #         A manual dry run is labelled 「DRY RUN — 未發布」 in the run name and on the first line of the job summary.
 # This workflow never posts during a dry run and never writes repo secrets.
 
@@ -678,6 +679,26 @@ jobs:
         run: |
           set +e
           column="$COLUMN"
+          # TOO_LATE_SLOT guard of a scheduled slot. GitHub can start a scheduled run hours after its cron time,
+          # and a run created on time can still get here late (waiting in the concurrency group, waiting for
+          # Vercel). By then this slot's task is over, and a run created late would select the next Taipei day's
+          # column (SCHEDULE_FILE_MISSING for a file that is not due yet). The slot and its task are named by the
+          # cron and the run's creation time, as everywhere else; what is judged against the column's publish
+          # target + grace and its Taipei day is the later of that time and this runner's clock right now.
+          # Too late: TOO_LATE_SLOT in the log and the summary, nothing is posted and, because the job succeeds,
+          # no alert is opened. If the check itself cannot run, the slot fails; it does not post.
+          # Called twice: before any file is selected, and again after the wait for Vercel, before the publisher.
+          late_slot_guard() {
+            slot="$RUNNER_TEMP/slot.json"
+            node scripts/nba-daily-social.js --slot-check --column "$column" --cron "$SCHEDULE" --run-created-at "$TASK_TIME" --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$slot" || { echo "SLOT_CHECK_FAILED"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
+            too_late=$(node -e 'const r = require(process.argv[1]); if (typeof r.tooLate !== "boolean") process.exit(1); process.stdout.write(String(r.tooLate))' "$slot") || { echo "SLOT_CHECK_FAILED"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
+            if [ "$too_late" = true ]; then
+              node -e 'const r = require(process.argv[1]); console.log(r.message); require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, r.summary.join("\n") + "\n")' "$slot"
+              echo "skipped=true" >> "$GITHUB_OUTPUT"
+              echo "skip_reason=TOO_LATE_SLOT" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          }
           # No pre-check for secrets here: a required platform without credentials is a missed post and the
           # script fails for it (so the alert opens). X stays manual: no X secret reaches this step.
           date="${DATE}"
@@ -693,20 +714,8 @@ jobs:
               echo "failed=true" >> "$GITHUB_OUTPUT"
               exit 1
             fi
-            # Late slot guard, before any file is selected. GitHub can start a scheduled run hours after its cron
-            # time; by then this slot's task is over and the late time would select the next Taipei day's column
-            # (SCHEDULE_FILE_MISSING for a file that is not due yet). Such a run is skipped as TOO_LATE_SLOT: it
-            # posts nothing and, because the job succeeds, opens no alert. The decision uses the cron and the
-            # run's creation time only. If the check itself cannot run, the slot fails; it does not post.
-            slot="$RUNNER_TEMP/slot.json"
-            node scripts/nba-daily-social.js --slot-check --column "$column" --cron "$SCHEDULE" --run-created-at "$TASK_TIME" > "$slot" || { echo "SLOT_CHECK_FAILED"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
-            too_late=$(node -e 'const r = require(process.argv[1]); if (typeof r.tooLate !== "boolean") process.exit(1); process.stdout.write(String(r.tooLate))' "$slot") || { echo "SLOT_CHECK_FAILED"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
-            if [ "$too_late" = true ]; then
-              node -e 'const r = require(process.argv[1]); console.log(r.message); require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, r.summary.join("\n") + "\n")' "$slot"
-              echo "skipped=true" >> "$GITHUB_OUTPUT"
-              echo "skip_reason=TOO_LATE_SLOT" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            # Late slot guard, before any file is selected (late_slot_guard above).
+            late_slot_guard
             date=$(node scripts/nba-daily-social.js --scheduled-day --column "$column" --run-created-at "$TASK_TIME") || { echo "failed=true" >> "$GITHUB_OUTPUT"; exit 1; }
             if [ -z "$date" ]; then
               echo "skipped=true" >> "$GITHUB_OUTPUT"
@@ -754,6 +763,8 @@ jobs:
             fi
             sleep 150
           done
+          # The wait above can take 15 minutes: check the slot's window again before the publisher starts.
+          if [ "$EVENT_NAME" = schedule ]; then late_slot_guard; fi
           node scripts/nba-daily-social.js "${args[@]}" > "$RUNNER_TEMP/social.json"
           rc=$?
           set -e
