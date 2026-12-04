@@ -1,10 +1,10 @@
 {
   "schema": "mosport-b/standings@1",
-  "observedAt": "2026-12-04T04:36:12.255Z",
+  "observedAt": "2026-12-04T06:31:24.195Z",
   "sources": [
     {
       "url": "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027",
-      "observedAt": "2026-12-04T04:36:12.255Z"
+      "observedAt": "2026-12-04T06:31:24.194Z"
     }
   ],
   "conferences": {
@@ -203,11 +203,11 @@
       },
       {
         "team": "POR",
-        "wins": 14,
+        "wins": 15,
         "losses": 7,
-        "gamesBack": 3,
+        "gamesBack": 2.5,
         "streak": {
-          "type": "L",
+          "type": "W",
           "count": 1
         }
       },
@@ -294,11 +294,11 @@
       {
         "team": "UTA",
         "wins": 5,
-        "losses": 17,
-        "gamesBack": 12.5,
+        "losses": 18,
+        "gamesBack": 13,
         "streak": {
-          "type": "W",
-          "count": 2
+          "type": "L",
+          "count": 1
         }
       },
       {
@@ -314,10 +314,9 @@
     ]
   },
   "basis": {
-    "previousObservedAt": "2026-12-03T22:47:26.967Z",
+    "previousObservedAt": "2026-12-04T04:36:12.255Z",
     "boxes": [
-      "0022600337",
-      "0022600338"
+      "0022600340"
     ]
   }
 }
