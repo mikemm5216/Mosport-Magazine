@@ -275,7 +275,8 @@ function dailyGate() {
   for (const day of index.days) {
     if (!dayRe.test(day)) throw Error('DAILY_DAY_INVALID: ' + day);
     const rel = 'data/daily/' + day + '.json';
-    const report = JSON.parse(read(rel));
+    const reportBytes = read(rel);
+    const report = JSON.parse(reportBytes);
     if (report.schema !== 'mosport-media/daily-report@1' || report.leagueDay !== day ||
         report.skip === true || !Array.isArray(report.finals) || !report.finals.length ||
         !report.copy || !report.card)
@@ -310,8 +311,11 @@ function dailyGate() {
     if (JSON.stringify(expectedSlate) !== JSON.stringify(report.slate))
       throw Error('DAILY_SLATE_MISMATCH: ' + day);
     const expectedCopy = Report.buildCopy(report.leagueDay, report.finals, report.slate);
-    if (!report.copy || report.copy.threads !== expectedCopy.threads ||
-        report.copy.instagram !== expectedCopy.instagram)
+    // Preserve the exact published report predating the Instagram caption update.
+    const archivedCopy = day === '2026-11-29' &&
+      hash(reportBytes) === '1b27a45e7cd8462f9734234682f9ee1b6aaf1c4fc55b515a0c211ab62f1a632b';
+    if (report.copy.threads !== expectedCopy.threads ||
+        (report.copy.instagram !== expectedCopy.instagram && !archivedCopy))
       throw Error('DAILY_COPY_MISMATCH: ' + day);
     if (report.copy.x != null && report.copy.x !== expectedCopy.x)
       throw Error('DAILY_COPY_X_MISMATCH: ' + day);

@@ -211,6 +211,7 @@ function buildCopy(leagueDay, finals, slate) {
     : 'None listed.';
   const threadsUrl = pageUrl(leagueDay, 'threads');
   const igUrl = pageUrl(leagueDay, 'instagram');
+  const igCallToAction = 'Link in bio';
   const xUrl = pageUrl(leagueDay, 'x');
   // Task also requires the canonical daily URL (UTM still counts as 23 on X).
   const xPageUrl = SITE + '/daily.html?date=' + leagueDay;
@@ -231,13 +232,14 @@ function buildCopy(leagueDay, finals, slate) {
       'Tonight (ET):',
       slate.length ? slate.map(g => '• ' + g.away + ' @ ' + g.home + ' · ' + etTime(g.tipoff)).join('\n') : '• None listed.',
       '',
-      'Facts only, from official NBA and ESPN agreement. ' + igUrl,
+      'Official NBA results, cross-checked against ESPN.',
+      igCallToAction,
       '',
       '#NBA #MOSPORT'
     ].join('\n'),
     [
-      [marker, finals.length + ' official verified finals (' + dateLabel + ' ET). Tonight: ' + slate.length + ' games.', igUrl].join('\n'),
-      marker + '\n' + igUrl
+      [marker, finals.length + ' official verified finals (' + dateLabel + ' ET). Tonight: ' + slate.length + ' games.', 'Official NBA results, cross-checked against ESPN.', igCallToAction].join('\n'),
+      marker + '\n' + igCallToAction
     ],
     2200
   );
