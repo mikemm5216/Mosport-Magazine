@@ -496,18 +496,28 @@ test('emoji series: ET 12/2 keeps every game on all platforms and observes platf
   assert.equal(scores(results.threadsSingle).length, 11);
 });
 
-test('emoji series: highlights quote pinned public analysis; unverified evidence is omitted', () => {
+test('emoji series: notes quote published facts; no pick, HIT/MISS or picks total without an official engine pick', () => {
   const { previewReport } = require('../../scripts/preview-daily-social-copy.js');
   const reportPath = path.join(__dirname, '../../site/data/daily/2026-12-03.json');
   const { results, schedule } = previewReport(reportPath);
-  assert.match(results.instagram, /✅ Heat 125–121 Wizards\n📝 Quarter 4: WAS 33, MIA 42\./);
-  assert.match(results.instagram, /🔥 Mosport picks 3\/3/);
+  assert.match(results.instagram, /\n\nHeat 125–121 Wizards\n📝 Quarter 4: WAS 33, MIA 42\./);
+  assert.match(results.instagram, /Trail Blazers 118–109 Jazz\n📝 Quarter 2: UTA 29, POR 40\.\n\n📲 mosport\.app\n\n#NBA/);
+  // The published analysis of these three games carries Magazine's own researchPrediction with a pick and a HIT
+  // check. That is not an official pick of the MOSPORT engine (Founder 2026-12-05: engine picks only), and the
+  // engine issues none today, so no platform's copy shows a pick, a hit/miss mark or a picks total.
+  const index = require('../../scripts/preview-daily-social-copy.js').buildCaptionEvidence().index;
+  for (const game of require(reportPath).finals)
+    assert.deepEqual([typeof index[game.nbaGameId].pick, index[game.nbaGameId].checkStatus], ['string', 'HIT']);
+  for (const text of [results.instagram, results.instagramComment, results.threadsSingle, ...results.threads, ...results.x,
+    schedule.instagram, schedule.threadsSingle, ...schedule.threads, ...schedule.x])
+    assert.doesNotMatch(text, /🎯|✅|❌|🔥|[Pp]ick|HIT|MISS/);
   // A short slate keeps the full form on Threads: notes and the teams' accounts.
   assert.equal(results.threadsSingle, results.threads[0]);
   assert.match(results.threadsSingle, /📝 Quarter 4: WAS 33, MIA 42\.[\s\S]*#NBA @washwizards/);
-  assert.match(schedule.instagram, /76ers \(18-5\) @ Hawks \(13-8\)\n🎯 Mosport pick: 76ers\n📝 PHI plays 2 calendar days after its previous game\./);
+  assert.match(schedule.instagram, /76ers \(18-5\) @ Hawks \(13-8\)\n📝 PHI plays 2 calendar days after its previous game\./);
   const withoutEvidence = Social.previewPlatformCopy(require(reportPath));
   assert.doesNotMatch(withoutEvidence.results.instagram, /✅|❌|picks|📝/);
+  assert.match(withoutEvidence.results.instagram, /Heat 125–121 Wizards\nCavaliers 116–104 Bulls/);
   assert.doesNotMatch(withoutEvidence.schedule.instagram, /🎯|📝|\(18-5\)/);
 });
 

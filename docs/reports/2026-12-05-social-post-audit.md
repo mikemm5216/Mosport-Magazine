@@ -1,5 +1,9 @@
 # MOSPORT 每日貼文唯讀盤點
 
+> **2026-12-05 13:52 台北 Founder 決定（補記）：** 選邊只能來自 MOSPORT 引擎的官方選邊。引擎目前未發出（`NOT_ISSUED`），
+> 所以發文程式不輸出 🎯 Mosport pick、✅／❌ 與「🔥 Mosport picks N/M」。本報告下方的建議文案範例仍含這些標記，
+> 那是盤點當時的草稿，不是現行輸出；現行規則見 `docs/contracts/DAILY_SOCIAL_V1.md`。
+
 台北 2026-12-02 起至 12-05 上午。確認 5 組每日欄目、10 篇貼文。依 GitHub 發布收據取平台 ID 和時間，再由貼文公開頁 metadata 讀回當前文字。Threads 讀回的 NBA topic 沒有 #，以下照原樣列。台北 12/2 未找到有發文收據的每日欄目。獨立人工貼文若未出現在工作流收據中，仍未核實。
 
 IG 由 Founder 在手機編輯。Threads 各篇均已逾 15 分鐘，列為「需刪除重發，待 Founder 決定」。本次全部唯讀。

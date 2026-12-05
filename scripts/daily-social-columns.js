@@ -490,44 +490,42 @@ function previewPlatformCopy(report, published = {}) {
     if (!edition || edition.away !== game.away || edition.home !== game.home || edition.tipoff !== game.tipoff) return {};
     const flags = published.index?.[game.nbaGameId];
     if (flags?.pregame !== true || flags.allowAnalysis === false) return {};
-    const pin = published.pregame?.get(game.nbaGameId);
-    const pick = pin && [game.away, game.home].includes(flags.pick) && flags.pick === pin.pick ? flags.pick : null;
+    // No pick, HIT/MISS or picks total is read here. Those marks belong to an official pick issued by the MOSPORT
+    // engine (World, Mosport-NBA) with its official settlement (Founder 2026-12-05). The engine issues none today
+    // (NOT_ISSUED) and the public release carries none; Magazine's own researchPrediction is not a substitute.
+    // Putting them back needs an A contract field for the official pick and its settlement first (L1).
+    const records = published.records?.get(game.nbaGameId);
     const box = published.boxes?.[game.nbaGameId];
     const matchesFinal = final && box?.away?.team === game.away && box?.home?.team === game.home &&
       box.away.periods.reduce((sum, points) => sum + points, 0) === game.awayScore &&
       box.home.periods.reduce((sum, points) => sum + points, 0) === game.homeScore;
-    const check = (matchesFinal && pick && flags.postgame && ['HIT', 'MISS'].includes(flags.checkStatus)) ? flags.checkStatus : null;
     const line = final
       ? (matchesFinal && flags.postgame ? flags.postgameLines?.find(s => s.id !== 'final')?.en : null)
       : flags.pregameLines?.find(s => !s.id.endsWith('-record'))?.en;
-    return { pick, records: pin?.inputs, check, line };
+    return { records, line };
   };
   const row = (game, plain, compact, line) => ({ game, plain, compact, full: line ? plain + '\n📝 ' + line : plain });
   if (facts.finals.length) {
-    const checks = [];
     const rows = facts.finals.map(game => {
-      const { check, line } = evidence(game, true);
-      if (check) checks.push(check);
+      const { line } = evidence(game, true);
       const awayWon = game.awayScore > game.homeScore;
       const winner = awayWon ? game.away : game.home;
       const loser = awayWon ? game.home : game.away;
       const [high, low] = awayWon ? [game.awayScore, game.homeScore] : [game.homeScore, game.awayScore];
-      const sign = check === 'HIT' ? '✅ ' : check === 'MISS' ? '❌ ' : '';
       const score = ' ' + high + '–' + low + ' ';
-      return row(game, sign + nick(winner) + score + nick(loser), sign + winner + score + loser, line);
+      return row(game, nick(winner) + score + nick(loser), winner + score + loser, line);
     });
-    const footer = [...(checks.length ? ['🔥 Mosport picks ' + checks.filter(check => check === 'HIT').length + '/' + checks.length] : []), '📲 mosport.app'].join('\n');
-    copies.results = format('results', emojiHeading('results', facts.leagueDay), rows, footer);
+    copies.results = format('results', emojiHeading('results', facts.leagueDay), rows, '📲 mosport.app');
   }
   if (facts.slate.length) {
     const rows = facts.slate.map(game => {
-      const { pick, records, line } = evidence(game, false);
+      const { records, line } = evidence(game, false);
       const label = side => {
         const rec = records?.[side];
         return nick(game[side]) + (rec ? ' (' + rec.wins + '-' + rec.losses + ')' : '');
       };
       const time = '⏰ ' + D.firstTip({ slate: [game] }).time + ' ';
-      const plain = time + label('away') + ' @ ' + label('home') + (pick ? '\n🎯 Mosport pick: ' + nick(pick) : '');
+      const plain = time + label('away') + ' @ ' + label('home');
       return row(game, plain, time + game.away + ' @ ' + game.home, line);
     });
     copies.schedule = format('schedule', emojiHeading('schedule', D.firstTip(facts).day), rows, '📲 Full breakdown 👉 mosport.app');

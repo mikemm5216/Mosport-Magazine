@@ -13,15 +13,17 @@ function readPublishedEvidence(site) {
   vm.runInNewContext(fs.readFileSync(path.join(site, 'js/production-config.js'), 'utf8'), sandbox);
   const config = sandbox.window.MOSPORT_CONFIG;
   const index = config.publicAnalysis;
-  const pregame = new Map();
+  // Only the frozen season records travel from the pregame analysis. Its researchPrediction pick does not: the
+  // copy shows a pick or a HIT/MISS only for an official engine pick, and the public release carries none.
+  const records = new Map();
   for (const [id, flags] of Object.entries(index)) {
     if (!flags.pregame) continue;
     const doc = JSON.parse(fs.readFileSync(path.join(site, 'data', 'analysis', id + '.json'), 'utf8'));
-    const prediction = doc.pregame?.researchPrediction;
-    if (prediction) pregame.set(id, prediction);
+    const inputs = doc.pregame?.researchPrediction?.inputs;
+    if (inputs) records.set(id, inputs);
   }
   return { editions: new Map([...config.editions, ...config.seasonEditions].map(edition => [edition.id, edition])),
-    index, pregame, boxes: config.gameBoxes };
+    index, records, boxes: config.gameBoxes };
 }
 
 function buildCaptionEvidence() {

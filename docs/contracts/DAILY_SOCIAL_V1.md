@@ -92,7 +92,11 @@ is judged by its creation time only: it always checks the receipts of its own sl
 posted in the single-post form built by `previewPlatformCopy`; the legacy wording is not used for these days. Instagram
 carries its tags in the caption itself (at most 5 hashtags, then the teams' accounts from
 `scripts/nba-team-social-sources.json`); Threads is one post with one topic tag (on a long slate the accounts, then the
-note lines, then the nicknames give way; games and scores never do); X stays a manual draft. Before this copy is posted
+note lines, then the nicknames give way; games and scores never do); X stays a manual draft. The copy carries no pick,
+no ✅／❌ and no picks total: those belong to an official pick issued by the MOSPORT engine with its official settlement
+(Founder 2026-12-05), the engine issues none today (`NOT_ISSUED`), and Magazine's own `researchPrediction` is not used in
+its place; adding them back needs an A contract field first. The 📝 lines are published box and schedule facts only.
+Before this copy is posted
 the publisher reads `public-release-manifest.json` from the live site and requires its `sourceCommit` to equal the
 checked-out commit (a short bounded wait, then refusal). Refusals fail the slot and open the usual alert; nothing is
 posted in the old wording instead: `EMOJI_RESULTS_SOURCE_COMMIT_MISMATCH`, `EMOJI_RESULTS_LIVE_MANIFEST_HTTP_<n>`,
