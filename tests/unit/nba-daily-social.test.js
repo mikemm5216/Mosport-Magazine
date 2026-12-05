@@ -2045,3 +2045,36 @@ test("today's case: a Threads post left pending by the old exact comparison is c
   assert.equal(fake.sent.threads.length, 1);
   assert.equal(fake.sent.instagram.length, 1);
 });
+
+test('ET 12/4 cutover publishes per-platform root copy, exports X, and dedupes on timeline', async t => {
+  // Mock finals exercise the real cutover dates/IDs. No platform calls or claims about actual scores.
+  const archive = require('../../site/data/daily/2026-12-03.json');
+  const daily = { ...archive, leagueDay: '2026-12-04', slate: [],
+    finals: archive.slate.map(game => ({ ...game, awayScore: 112, homeScore: 108 })) };
+  const doc = socialFor(daily);
+  const serve = url => {
+    const name = new URL(url).pathname;
+    if (name === '/data/daily/2026-12-04.json') return bufRes(Buffer.from(JSON.stringify(daily)));
+    if (name === '/data/social/2026-12-04.json') return bufRes(Buffer.from(JSON.stringify(doc)));
+    if (name === '/data/social/2026-12-04-results.jpg') return bufRes(jpegBuf);
+    return null;
+  };
+  const fake = platformFake({ site: serve, readback: { threads: text => text.replace('#NBA', 'NBA') } });
+  const run = env => S.run({ leagueDay: '2026-12-04', column: 'results',
+    now: '2026-12-05T09:30:00Z', env, fetch: fake.fetch });
+  const out = (await run(bothEnv(tmpReceipts(t)))).columns.results;
+  assert.equal(out.instagram.state, 'PUBLISHED');
+  assert.equal(out.threads.state, 'PUBLISHED');
+  assert.match(fake.sent.instagram[0].caption, /^🏁 MOSPORT Last Night's Results｜ET 12\/4/);
+  assert.match(fake.sent.threads[0].text, /#NBA/);
+  assert.notEqual(fake.sent.instagram[0].caption, fake.sent.threads[0].text);
+  assert.equal(out.instagram.textSha256, sha(Buffer.from(fake.sent.instagram[0].caption)));
+  assert.equal(out.threads.textSha256, sha(Buffer.from(fake.sent.threads[0].text)));
+  assert.ok(out.x.parts.every(part => Social.xAutolinkLength(part.replace(/\bmosport\.app/g, 'www.mosport.app')) <= 280));
+  assert.equal(fake.sent.x.length, 0);
+  const again = (await run(bothEnv(tmpReceipts(t)))).columns.results;
+  assert.equal(again.instagram.state, 'ALREADY_POSTED');
+  assert.equal(again.threads.state, 'ALREADY_POSTED');
+  assert.equal(fake.sent.instagram.length, 1);
+  assert.equal(fake.sent.threads.length, 1);
+});

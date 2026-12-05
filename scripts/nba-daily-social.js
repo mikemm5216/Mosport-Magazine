@@ -371,6 +371,33 @@ const REQUIRED_PLATFORMS = ['threads', 'instagram'];
 const textSha = t => createHash('sha256').update(String(t), 'utf8').digest('hex');
 const normText = t => String(t || '').normalize('NFC').replace(/\r\n/g, '\n').trim();
 const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
+
+// The Founder-approved ET 12/4 single-post rollout. Keep the existing schedule,
+// workflow and receipt shape, and never silently use the legacy copy for this slot.
+const EMOJI_RESULTS_DAY = '2026-12-04';
+const EMOJI_RESULTS_GAMES = ['0022601202', '0022601203'];
+
+function resultsCutover(column, report, entry) {
+  if (column !== 'results' || report.leagueDay !== EMOJI_RESULTS_DAY) return null;
+  const ids = report.finals.map(game => String(game.nbaGameId)).sort();
+  if (JSON.stringify(ids) !== JSON.stringify(EMOJI_RESULTS_GAMES) ||
+      JSON.stringify([...entry.games].sort()) !== JSON.stringify(ids))
+    throw new Error('EMOJI_RESULTS_NEED_BOTH_CONFIRMED_FINALS');
+  const { buildCaptionEvidence } = require('./preview-daily-social-copy.js');
+  const copy = Social.previewPlatformCopy({ ...report, slate: [] }, buildCaptionEvidence()).results;
+  if (!copy?.instagram || copy.threads.length !== 1 || !copy.x.length)
+    throw new Error('EMOJI_RESULTS_SINGLE_POST_LIMIT');
+  return { instagram: copy.instagram, threads: copy.threads[0], x: copy.x };
+}
+
+const publishedCopy = (col, platform) => col.platformCopy?.[platform] ?? col.entry.text;
+
+function platformCorrection(col, platform) {
+  const text = publishedCopy(col, platform);
+  const tag = correctionTag(col.contentHash);
+  return col.platformCopy ? tag + text : correctionText(text, col.entry.marker, tag, col.entry.link);
+}
+
 const cpHex = ch => (ch === undefined ? null : 'U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0'));
 
 /**
@@ -439,7 +466,7 @@ function textDiff(expected, got) {
  * automatic correction).
  */
 async function inspectPlatform({ fetchImpl, platform, creds, col, correction, file, cache, day }) {
-  const text = col.entry.text;
+  const text = publishedCopy(col, platform);
   if (!text) throw new Error(platform.toUpperCase() + '_COPY_MISSING');
   const key = platform + ':' + creds.userId + ':' + col.column;
   let prior = cache.days[day]?.accounts?.[key];
@@ -453,7 +480,7 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   // Whole-text comparison only: a post is this version if it is exactly this version's plain text or exactly
   // this version's correction text. A matching marker or correction prefix alone proves nothing.
   const plainText = normText(text);
-  const fixRaw = correctionText(text, col.entry.marker, tag, col.entry.link);
+  const fixRaw = platformCorrection(col, platform);
   const fixText = normText(fixRaw);
   /**
    * Read the post back and compare its whole text with `expectedText`. Only a match makes it delivered and
@@ -539,8 +566,16 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   const want = Social.parseMarker(col.entry.marker);
   if (!want || want.column !== col.column) throw new Error('COLUMN_MARKER_UNUSABLE: ' + col.column);
   const sameMarker = posts.filter(post => {
-    const m = post.id ? Social.parseMarker(post.text || post.caption) : null;
-    return Boolean(m) && m.column === want.column && m.day === want.day;
+    if (!post.id) return false;
+    const raw = post.text || post.caption || '';
+    const m = Social.parseMarker(raw);
+    if (m) return m.column === want.column && m.day === want.day;
+    if (!col.platformCopy) return false;
+    const newHeader = text.split('\n')[0];
+    const actualHeader = raw.split('\n')[0].replace(/^Correction \[[a-f0-9]+\] · /, '');
+    const at = Date.parse(post.timestamp);
+    return actualHeader === newHeader && (!Number.isFinite(at) || Math.abs(at - Date.parse(want.day)) < 3 * 86400000);
+
   });
   const latest = sameMarker[0];
   const latestText = normText(latest && (latest.text || latest.caption));
@@ -710,6 +745,16 @@ function dryRunLocal(opts, out) {
     const img = fs.readFileSync(imgPath);
     if (img[0] !== 0xFF || img[1] !== 0xD8) fail('SOCIAL_IMAGE_NOT_JPEG', column);
     if (shaOf(img) !== entry.image.sha256) fail('SOCIAL_IMAGE_SHA_MISMATCH', column);
+    const copy = resultsCutover(column, report, entry);
+    if (copy) {
+      const item = text => ({ text, chars: text.length, sha256: textSha(text), attach: entry.image.url });
+      const draft = copy.x.join('\n\n');
+      out.wouldPost[column] = { marker: entry.marker, taipeiDate: entry.taipeiDate, imageUrl: entry.image.url,
+        imageSha256: entry.image.sha256, threads: item(copy.threads), instagram: item(copy.instagram),
+        x: { ...item(draft), parts: copy.x, mode: 'MANUAL_DRAFT' }, identicalAcrossPlatforms: false,
+        ifCorrection: { threads: null, instagram: null, x: null, identicalAcrossPlatforms: false } };
+      continue;
+    }
     const p = platformTexts(entry.text);
     const corrected = correctionText(entry.text, entry.marker, correctionTag(columnContentHash(column, entry)), entry.link);
     const pc = platformTexts(corrected);
@@ -759,6 +804,18 @@ async function run(opts) {
     out.reason = live.reason;
     if (live.detail) out.detail = live.detail;
     throw Object.assign(new Error(live.reason), { result: out });
+  }
+  try {
+    for (const col of Object.values(live.columns)) {
+      const copy = resultsCutover(col.column, live.report, col.entry);
+      if (!copy) continue;
+      if (opts.correction) throw new Error('EMOJI_RESULTS_CORRECTION_REQUIRES_REVIEW');
+      col.platformCopy = copy;
+      col.contentHash = shaOf(JSON.stringify([col.contentHash, copy.instagram, copy.threads]));
+    }
+  } catch (error) {
+    out.reason = redact(error.message);
+    throw Object.assign(new Error(out.reason), { result: out });
   }
   out.socialUrl = live.socialUrl;
   for (const name of live.absent) out.columns[name] = { state: 'SKIPPED_NO_DATA', reason: 'SOCIAL_COLUMN_ABSENT' };
@@ -826,7 +883,7 @@ async function run(opts) {
     const plain = col.entry.text;
     const fix = correctionText(col.entry.text, col.entry.marker, correctionTag(col.contentHash), col.entry.link);
     const formSha = { plain: textSha(plain), correction: textSha(fix) };
-    const deliveredForm = p => (p.done.textSha256 === formSha.correction || (!p.done.textSha256 && p.done.correction === true) ? 'correction' : 'plain');
+    const deliveredForm = p => (p.done.textSha256 === textSha(platformCorrection(col, p.platform)) || (!p.done.textSha256 && p.done.correction === true) ? 'correction' : 'plain');
     const have = plans.filter(p => p.done && p.done.state === 'ALREADY_POSTED' && !p.done.error && p.done.contentHash === col.contentHash);
     const haveForms = [...new Set(have.map(deliveredForm))];
     let toSend = plans.filter(p => p.publish);
@@ -846,14 +903,15 @@ async function run(opts) {
     // 3) Post where this version is missing. A failure on one platform never holds back the other.
     for (const plan of toSend) {
       try {
-        const id = await plan.send(text, col);
+        const platformText = isCorrection ? platformCorrection(col, plan.platform) : publishedCopy(col, plan.platform);
+        const id = await plan.send(platformText, col);
         // textSha256 is only written once the readback shows this exact text on the platform.
         const receipt = {
-          ...plan.identity, id, contentHash: plan.hash, correction: isCorrection, expectedTextSha256: sha256, via: 'publish',
+          ...plan.identity, id, contentHash: plan.hash, correction: isCorrection, expectedTextSha256: textSha(platformText), via: 'publish',
           permalink: null, publishedAt: null, readbackPending: true
         };
         plan.save(receipt);
-        result[plan.platform] = await plan.confirm(receipt, isCorrection ? 'CORRECTION_PUBLISHED' : 'PUBLISHED', text);
+        result[plan.platform] = await plan.confirm(receipt, isCorrection ? 'CORRECTION_PUBLISHED' : 'PUBLISHED', platformText);
         if (result[plan.platform].error) out.errors.push(col.column + ':' + plan.platform + ':' + result[plan.platform].error);
       } catch (err) {
         fail(plan.platform, redact(err.message));
@@ -864,14 +922,23 @@ async function run(opts) {
     for (const [platform] of platforms) {
       const r = result[platform];
       if (!r || r.error || !['PUBLISHED', 'CORRECTION_PUBLISHED', 'ALREADY_POSTED'].includes(r.state)) continue;
-      sentSha[platform] = r.textSha256 || (r.correction ? formSha.correction : formSha.plain);
+      sentSha[platform] = r.textSha256 || textSha(r.correction ? platformCorrection(col, platform) : publishedCopy(col, platform));
     }
     const distinct = [...new Set(Object.values(sentSha))];
-    if (distinct.length > 1 && !conflict) out.errors.push(col.column + ':PLATFORM_TEXT_DIVERGED');
+    const mismatch = Object.entries(sentSha).some(([platform, hash]) =>
+      hash !== textSha(isCorrection ? platformCorrection(col, platform) : publishedCopy(col, platform)));
+    if (mismatch && !conflict) out.errors.push(col.column + ':PLATFORM_TEXT_DIVERGED');
     result.version = { correction: isCorrection, text, sha256, contentHash: col.contentHash, sentSha256: sentSha,
       identicalOnPlatforms: distinct.length <= 1 && (!distinct.length || distinct[0] === sha256), ...(conflict ? { conflict } : {}) };
     // X: manual. The draft is the very text of this run (plain or correction) plus the column card URL.
-    result.x = { state: 'MANUAL_DRAFT', text, sha256, attach: col.imageUrl };
+    if (col.platformCopy) {
+      result.version.text = col.platformCopy.instagram;
+      result.version.sha256 = textSha(col.platformCopy.instagram);
+      result.version.texts = { instagram: col.platformCopy.instagram, threads: col.platformCopy.threads };
+    }
+    const xText = col.platformCopy ? col.platformCopy.x.join('\n\n') : text;
+    result.x = { state: 'MANUAL_DRAFT', text: xText, sha256: textSha(xText), attach: col.imageUrl,
+      ...(col.platformCopy ? { parts: col.platformCopy.x } : {}) };
     const delivered = new Set(['PUBLISHED', 'CORRECTION_PUBLISHED', 'ALREADY_POSTED']);
     result.delivered = required.filter(p => result[p] && delivered.has(result[p].state) && !result[p].error);
     result.notDelivered = required.filter(p => !result.delivered.includes(p));
