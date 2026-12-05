@@ -515,6 +515,14 @@ test('emoji series: notes quote published facts; no pick, HIT/MISS or picks tota
   assert.equal(results.threadsSingle, results.threads[0]);
   assert.match(results.threadsSingle, /📝 Quarter 4: WAS 33, MIA 42\.[\s\S]*#NBA @washwizards/);
   assert.match(schedule.instagram, /76ers \(18-5\) @ Hawks \(13-8\)\n📝 PHI plays 2 calendar days after its previous game\./);
+  // The results note is the quarter-score sentence only: any other published postgame sentence is never quoted.
+  const evidence = require('../../scripts/preview-daily-social-copy.js').buildCaptionEvidence();
+  const other = structuredClone(evidence.index);
+  for (const flags of Object.values(other)) flags.postgameLines = (flags.postgameLines || []).filter(s => s.id !== 'decisive-quarter');
+  assert.doesNotMatch(Social.previewPlatformCopy(require(reportPath), { ...evidence, index: other }).results.instagram, /📝/);
+  // Old evidence shapes that still carry a researchPrediction pick change nothing: the builder does not read one.
+  const legacy = new Map(Object.keys(evidence.index).map(id => [id, { pick: evidence.index[id].pick, inputs: evidence.records.get(id) }]));
+  assert.deepEqual(Social.previewPlatformCopy(require(reportPath), { ...evidence, pregame: legacy }).results, results);
   const withoutEvidence = Social.previewPlatformCopy(require(reportPath));
   assert.doesNotMatch(withoutEvidence.results.instagram, /✅|❌|picks|📝/);
   assert.match(withoutEvidence.results.instagram, /Heat 125–121 Wizards\nCavaliers 116–104 Bulls/);

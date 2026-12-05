@@ -95,7 +95,8 @@ carries its tags in the caption itself (at most 5 hashtags, then the teams' acco
 note lines, then the nicknames give way; games and scores never do); X stays a manual draft. The copy carries no pick,
 no ✅／❌ and no picks total: those belong to an official pick issued by the MOSPORT engine with its official settlement
 (Founder 2026-12-05), the engine issues none today (`NOT_ISSUED`), and Magazine's own `researchPrediction` is not used in
-its place; adding them back needs an A contract field first. The 📝 lines are published box and schedule facts only.
+its place; adding them back needs an A contract field first. The 📝 line of a result is the published quarter-score
+sentence only, printed when the published box adds up to the official final.
 Before this copy is posted
 the publisher reads `public-release-manifest.json` from the live site and requires its `sourceCommit` to equal the
 checked-out commit (a short bounded wait, then refusal). Refusals fail the slot and open the usual alert; nothing is

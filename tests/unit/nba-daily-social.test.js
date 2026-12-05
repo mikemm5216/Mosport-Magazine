@@ -2075,6 +2075,9 @@ test('ET 12/4 cutover publishes per-platform root copy, exports X, and dedupes o
   assert.equal(out.threads.state, 'PUBLISHED');
   assert.match(fake.sent.instagram[0].caption, /^🏁 MOSPORT Last Night's Results｜ET 12\/4/);
   assert.match(fake.sent.threads[0].text, /#NBA/);
+  // The engine has issued no official pick (NOT_ISSUED): what is actually sent carries no pick, hit/miss or picks total.
+  for (const text of [fake.sent.instagram[0].caption, fake.sent.threads[0].text])
+    assert.doesNotMatch(text, /🎯|✅|❌|🔥|[Pp]ick|HIT|MISS/);
   // Instagram carries its tags in the caption itself: at most 5 hashtags and the teams' accounts.
   const igTags = fake.sent.instagram[0].caption.split('\n').at(-1).split(' ');
   assert.deepEqual(igTags.filter(tag => tag.startsWith('#')).slice(0, 3), ['#NBA', '#MOSPORT', '#NBAResults']);

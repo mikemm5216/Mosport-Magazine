@@ -500,7 +500,8 @@ function previewPlatformCopy(report, published = {}) {
       box.away.periods.reduce((sum, points) => sum + points, 0) === game.awayScore &&
       box.home.periods.reduce((sum, points) => sum + points, 0) === game.homeScore;
     const line = final
-      ? (matchesFinal && flags.postgame ? flags.postgameLines?.find(s => s.id !== 'final')?.en : null)
+      // Results note: only the quarter-score sentence, and only when the published box adds up to the official final.
+      ? (matchesFinal && flags.postgame ? flags.postgameLines?.find(s => s.id === 'decisive-quarter')?.en : null)
       : flags.pregameLines?.find(s => !s.id.endsWith('-record'))?.en;
     return { records, line };
   };
