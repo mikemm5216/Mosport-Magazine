@@ -5,9 +5,13 @@
  * displayPrecision, pick, displayEligible, reason and sources. This file only checks and re-emits; it never
  * computes, adjusts or back-fills a pick or a value (AGENTS.md rule 1). A file with any other key is refused whole.
  *
- *  - A shown desk (displayEligible true) is a WIN_LOSS_RECORD with { wins, losses } on each side, precision 0,
- *    a HOME / AWAY pick, reason null and at least one source. No other display unit has been published by A, so
- *    any other unit is refused rather than guessed.
+ *  - A shown desk (displayEligible true) carries one of the three display units A has published, a HOME / AWAY
+ *    pick, reason null and at least one source:
+ *      WIN_LOSS_RECORD             SEASON_WIN_RATIO only; { wins, losses } on each side, precision 0
+ *      PER_GAME_SEASON_AVERAGE     a chart.* count; a number per side, precision 1 (season per-game mean)
+ *      SEASON_MADE_OVER_ATTEMPTED  a chart.* percentage; a fraction 0..1 per side, precision 3 (season makes / attempts)
+ *    (Mosport-NBA #199 / #209, docs/operations/NBA-RESEARCH-PICK.md "Private Magazine display preview".) The two
+ *    sides of a shown desk always differ: A never selects equal values. Any other unit is refused, not guessed.
  *  - A withheld desk (displayEligible false) carries A's reason and no value or pick: both values null, pick
  *    null. It is never drawn and its reason never reaches the page.
  *  - publicationEligibility PUBLIC is the only state the public build accepts. PREVIEW_ONLY is accepted only by
@@ -24,6 +28,8 @@
   var FILING_MARGIN_MS = 15 * 60 * 1000; // A's research filing cutoff: T-15
   var GAME_ID = /^00[246]\d{7}$/, TEAM = /^[A-Z]{3}$/, FEATURE = /^(SEASON_WIN_RATIO|chart\.[a-z][A-Za-z0-9]{0,63})$/;
   var RECORD_UNIT = 'WIN_LOSS_RECORD';
+  /* Numeric units: display precision and the largest value a side may carry. */
+  var NUMBER_UNITS = { PER_GAME_SEASON_AVERAGE: { precision: 1, max: 400 }, SEASON_MADE_OVER_ATTEMPTED: { precision: 3, max: 1 } };
   var REASON = /^[A-Z][A-Z0-9_]{1,63}$/;
   var DESK_KEYS = ['seat', 'featureId', 'formulaVersion', 'direction', 'awayValue', 'homeValue', 'unit', 'displayPrecision', 'pick', 'displayEligible', 'reason', 'sources'];
   var TOP_KEYS = ['schema', 'nbaGameId', 'away', 'home', 'tipoffAt', 'lockedAt', 'filedAt', 'analysisState', 'publicationEligibility', 'desks'];
@@ -56,9 +62,15 @@
     });
   }
   function record(r) { return exact(r, ['wins', 'losses']) && count(r.wins) && count(r.losses); }
+  function amount(v, unit) { return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= unit.max; }
+  function values(d) {
+    if (d.unit === RECORD_UNIT) return d.featureId === 'SEASON_WIN_RATIO' && d.displayPrecision === 0 && record(d.awayValue) && record(d.homeValue);
+    var unit = own(NUMBER_UNITS, d.unit) ? NUMBER_UNITS[d.unit] : null;
+    return !!unit && d.featureId !== 'SEASON_WIN_RATIO' && d.displayPrecision === unit.precision &&
+      amount(d.awayValue, unit) && amount(d.homeValue, unit) && d.awayValue !== d.homeValue;
+  }
   function shown(d, id, lockedAt) {
-    return d.unit === RECORD_UNIT && d.displayPrecision === 0 && record(d.awayValue) && record(d.homeValue) &&
-      (d.pick === 'HOME' || d.pick === 'AWAY') && d.reason === null && sources(d.sources, id, lockedAt, false);
+    return values(d) && (d.pick === 'HOME' || d.pick === 'AWAY') && d.reason === null && sources(d.sources, id, lockedAt, false);
   }
   function withheld(d, id, lockedAt) {
     return d.awayValue === null && d.homeValue === null && d.pick === null && typeof d.reason === 'string' && REASON.test(d.reason) &&
@@ -103,7 +115,7 @@
   }
 
   function emitSources(list) { return list.map(function (s) { return { kind: s.kind, url: s.url, observedAt: s.observedAt }; }); }
-  function emitValue(v) { return v === null ? null : { wins: v.wins, losses: v.losses }; }
+  function emitValue(v) { return v === null || typeof v === 'number' ? v : { wins: v.wins, losses: v.losses }; }
   /** Whitelisted re-emit of a valid file. The gate ships this object only when it is canonically identical to the input. */
   function rebuild(raw) {
     return { schema: SCHEMA, nbaGameId: raw.nbaGameId, away: raw.away, home: raw.home, tipoffAt: raw.tipoffAt, lockedAt: raw.lockedAt, filedAt: raw.filedAt,
@@ -131,7 +143,7 @@
     return { nbaGameId: raw.nbaGameId, away: raw.away, home: raw.home, rows: rows, mosport: null, preview: raw.publicationEligibility === 'PREVIEW_ONLY' };
   }
 
-  var api = { SCHEMA: SCHEMA, RECORD_UNIT: RECORD_UNIT, FILING_MARGIN_MS: FILING_MARGIN_MS, validate: validate, rebuild: rebuild, digest: digest, view: view };
+  var api = { SCHEMA: SCHEMA, RECORD_UNIT: RECORD_UNIT, NUMBER_UNITS: NUMBER_UNITS, FILING_MARGIN_MS: FILING_MARGIN_MS, validate: validate, rebuild: rebuild, digest: digest, view: view };
   if (node) module.exports = api;
   else root.MOSPORT_RESEARCH_DISPLAY = api;
 })(typeof window !== 'undefined' ? window : globalThis);

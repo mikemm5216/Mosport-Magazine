@@ -40,7 +40,7 @@ Founder's 2026-12-03 11:08 remark that the media posts were going out in Chinese
 - Hashtags are unchanged (`#NBA #MOSPORT`). The Threads single-tag behaviour described under Readback is
   still open with the Founder.
 - Scope: the two columns only. The Design D carousel preview (`render-daily-social-d.js`) keeps its zh-TW
-  wording; an analysis column is a separate task (NBA #201).
+  wording; the single-game focus posts are specified in `FOCUS_SOCIAL_V1.md`.
 
 ## Public location
 
@@ -188,16 +188,17 @@ X attaches it manually.
 - Public build: `build-public-release.js socialGate` ships a daily-report file only if its day is in the daily index and
   `checkAgainstSource()` passes against the exact daily bytes; a schedule-only file only if its day is **not** in the
   daily index and `checkAgainstSchedule()` passes against the repository's official schedule. In both cases it checks (schema, hash, texts the generator would
-  produce), and each JPEG's hash and size match. Any other file in `site/data/social` stops the build.
+  produce), and each JPEG's hash and size match. Any other file in `site/data/social` stops the build (the `focus/` directory is checked by `focusSocialGate`, see `FOCUS_SOCIAL_V1.md`).
 - Publisher: `nba-daily-social.js --column schedule|results|all` (see `docs/ops/META-SOCIAL-SETUP.md`).
 - Manual X: the CONTROL routine 「Mosport daily X post draft」 (see `docs/ops/X-SOCIAL-SETUP.md`).
 
-## Later entry for MOSPORT-A focus content (not wired)
+## MOSPORT-A focus content is not in these columns
 
-Focus games, analysis and postgame review come only from MOSPORT-A (Mosport-NBA #200 / #201) and only
-after a separate decision. They would be a new column key with its own validator; `RESEARCH_PAGE_ENABLED`
-in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any column key other than
-`schedule` and `results` until then.
+Focus games, analysis and postgame review come only from MOSPORT-A (Mosport-NBA #200 / #201). The single-game
+posts have their own files, validator and contract: `FOCUS_SOCIAL_V1.md` (`scripts/focus-social.js`,
+`site/data/social/focus/`). The two daily columns do not carry them: `validateDocument()` here still refuses any
+column key other than `schedule` and `results`, `RESEARCH_PAGE_ENABLED` in `daily-social-d.js` stays `false`, and
+putting the day's focus games into 「今日賽程」 / 「昨日賽果」 remains a separate decision.
 
 ## Sources: 「今日賽程」 does not depend on last night's results
 

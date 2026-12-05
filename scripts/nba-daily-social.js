@@ -19,6 +19,7 @@ const path = require('node:path');
 const { authorizationHeader } = require('./x-oauth1.js');
 const { weightedLength, fitsX } = require('./x-text.js');
 const Social = require('./daily-social-columns.js');
+const Focus = require('./focus-social.js');
 
 const THREADS_BASE = 'https://graph.threads.net/v1.0';
 // Instagram API with Facebook Login (Unified login): the Mosport Daily app issues a
@@ -368,6 +369,8 @@ const X_AUTOMATION = false;
  * older post is reported as not delivered and fails the run (so the alert opens); the other platform still
  * posts and keeps its receipt, and a rerun only fills in what is missing. */
 const REQUIRED_PLATFORMS = ['threads', 'instagram'];
+/** The canonical marker a post's text carries: a daily column marker or a single-game marker, else undefined. */
+const markerIn = text => (Social.parseMarker(text) || Focus.parseMarker(text))?.marker;
 const textSha = t => createHash('sha256').update(String(t), 'utf8').digest('hex');
 const normText = t => String(t || '').normalize('NFC').replace(/\r\n/g, '\n').trim();
 const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
@@ -536,12 +539,19 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   // column + marker day, not by the marker's wording, so a post made in the other language (the zh-TW posts
   // from before 2026-12-03, or an English one seen from a zh-TW file) is still this column's earlier post.
   // Whether it is this version is decided below by the whole text, which is language-specific and strict.
-  const want = Social.parseMarker(col.entry.marker);
-  if (!want || want.column !== col.column) throw new Error('COLUMN_MARKER_UNUSABLE: ' + col.column);
-  const sameMarker = posts.filter(post => {
-    const m = post.id ? Social.parseMarker(post.text || post.caption) : null;
-    return Boolean(m) && m.column === want.column && m.day === want.day;
-  });
+  // A single-game post (focus-social.js) exists in one language and its marker names the game, kind and ET
+  // day, so its earlier post is the one that carries exactly that marker.
+  let sameMarker;
+  if (Focus.parseMarker(col.entry.marker)) {
+    sameMarker = posts.filter(post => post.id && markerIn(post.text || post.caption) === col.entry.marker);
+  } else {
+    const want = Social.parseMarker(col.entry.marker);
+    if (!want || want.column !== col.column) throw new Error('COLUMN_MARKER_UNUSABLE: ' + col.column);
+    sameMarker = posts.filter(post => {
+      const m = post.id ? Social.parseMarker(post.text || post.caption) : null;
+      return Boolean(m) && m.column === want.column && m.day === want.day;
+    });
+  }
   const latest = sameMarker[0];
   const latestText = normText(latest && (latest.text || latest.caption));
   const isThisCorrection = Boolean(latest) && carriesText(platform, fixText, latestText);
@@ -645,6 +655,93 @@ async function productionLive(fetchImpl, leagueDay, expected, columns = COLUMN_C
   return { ...base, live: true, report, social, sha, scheduleOnly, columns: cols, absent, landingUrl: LANDING_URL };
 }
 
+/**
+ * The single-game post file is live on www.mosport.app with exactly the bytes of the checked-out revision
+ * (`expectedSha` is required: the public build checked those bytes against A's file and the approval entry,
+ * which are not public) and its card is a live JPEG with the recorded sha. Same result shape as productionLive.
+ */
+async function focusLive(fetchImpl, focus, expectedSha) {
+  const rel = Focus.socialRel(focus.game, focus.kind);
+  const socialUrl = SITE + '/' + rel;
+  const base = { socialUrl };
+  if (!/^[0-9a-f]{64}$/.test(expectedSha || '')) return { ...base, live: false, reason: 'FOCUS_SHA_REQUIRED' };
+  const res = await fetchBytes(fetchImpl, socialUrl);
+  if (res.status !== 200) return { ...base, live: false, reason: 'SOCIAL_COLUMN_MISSING', detail: 'SOCIAL_HTTP_' + res.status };
+  if (shaOf(res.buf) !== expectedSha) return { ...base, live: false, reason: 'PAGE_SHA_MISMATCH', detail: 'social' };
+  let doc;
+  try { doc = JSON.parse(res.buf.toString('utf8')); } catch {
+    return { ...base, live: false, reason: 'SOCIAL_COLUMN_INVALID', detail: 'NOT_JSON' };
+  }
+  const errors = Focus.validateDocument(doc);
+  if (!errors.length && (doc.kind !== focus.kind || doc.nbaGameId !== focus.game)) errors.push('GAME_MISMATCH');
+  if (errors.length) return { ...base, live: false, reason: 'SOCIAL_COLUMN_INVALID', detail: errors.join(',') };
+  const entry = doc.post;
+  const img = await fetchBytes(fetchImpl, entry.image.url);
+  if (img.status !== 200) return { ...base, live: false, reason: 'SOCIAL_IMAGE_HTTP_' + img.status, detail: entry.column };
+  if (img.buf[0] !== 0xFF || img.buf[1] !== 0xD8) return { ...base, live: false, reason: 'SOCIAL_IMAGE_NOT_JPEG', detail: entry.column };
+  if (shaOf(img.buf) !== entry.image.sha256) return { ...base, live: false, reason: 'SOCIAL_IMAGE_SHA_MISMATCH', detail: entry.column };
+  // The version covers the text and the facts it states, and the facts include A's file digest: a new A
+  // edition is a new version, an unchanged one is the same post.
+  const cols = { [entry.column]: { column: entry.column, entry, contentHash: columnContentHash(entry.column, entry), imageUrl: entry.image.url } };
+  return { ...base, live: true, social: { day: doc.leagueDate }, columns: cols, absent: [], landingUrl: LANDING_URL };
+}
+
+/**
+ * Dry run of a single-game post: reads only the checkout (the post file, A's file, the approval entry, the
+ * official schedule and, for a review, the verified result). No secret, no network, nothing posted.
+ */
+function dryRunFocus(opts, out) {
+  const root = path.resolve(opts.root || path.join(__dirname, '..'));
+  const siteRoot = path.resolve(opts.siteRoot || path.join(root, 'site'));
+  const { kind, game } = { kind: opts.focus, game: opts.game };
+  const fail = (reason, detail) => {
+    out.reason = reason;
+    if (detail) out.detail = detail;
+    throw Object.assign(new Error(reason), { result: out });
+  };
+  const rel = Focus.socialRel(game, kind);
+  const file = path.join(siteRoot, rel);
+  if (!fs.existsSync(file)) fail('SOCIAL_COLUMN_MISSING', rel);
+  const bytes = fs.readFileSync(file);
+  if (opts.expectedSocialSha && shaOf(bytes) !== opts.expectedSocialSha) fail('PAGE_SHA_MISMATCH', 'social');
+  let doc;
+  try { doc = JSON.parse(bytes.toString('utf8')); } catch { fail('SOCIAL_COLUMN_INVALID', 'NOT_JSON'); }
+  let errors;
+  try {
+    errors = Focus.checkAgainstSources(doc, Focus.loadInput(kind, game, { root, siteRoot, gameFor: opts.gameFor, finalFor: opts.finalFor }).input);
+  } catch (err) { errors = ['SOURCE_UNUSABLE:' + (err.code || err.message)]; }
+  if (errors.length) fail('SOCIAL_COLUMN_INVALID', errors.join(','));
+  const entry = doc.post;
+  const imgPath = path.join(siteRoot, entry.image.file);
+  if (!fs.existsSync(imgPath)) fail('SOCIAL_IMAGE_MISSING', entry.column);
+  const img = fs.readFileSync(imgPath);
+  if (img[0] !== 0xFF || img[1] !== 0xD8) fail('SOCIAL_IMAGE_NOT_JPEG', entry.column);
+  if (shaOf(img) !== entry.image.sha256) fail('SOCIAL_IMAGE_SHA_MISMATCH', entry.column);
+  const now = Date.parse(opts.now || new Date().toISOString());
+  const p = platformTexts(entry.text);
+  const corrected = correctionText(entry.text, entry.marker, correctionTag(columnContentHash(entry.column, entry)), entry.link);
+  const pc = platformTexts(corrected);
+  out.dryRun = true;
+  out.secretsRead = false;
+  out.network = false;
+  out.requiredPlatforms = REQUIRED_PLATFORMS;
+  out.source = { kind: doc.source.kind, aFile: doc.source.path, aSha256: doc.source.sha256, social: rel, socialSha256: shaOf(bytes) };
+  out.wouldPost = { [entry.column]: {
+    marker: entry.marker, taipeiDate: entry.taipeiDate, text: entry.text,
+    imageUrl: entry.image.url, imageSha256: entry.image.sha256,
+    threads: { attach: entry.image.url, chars: entry.text.length, sha256: p.sha256.threads },
+    instagram: { attach: entry.image.url, chars: entry.text.length, sha256: p.sha256.instagram },
+    x: { mode: 'MANUAL_DRAFT', weighted: weightedLength(entry.text), weightedAutolink: Social.xAutolinkLength(entry.text), sha256: p.sha256.x_draft },
+    identicalAcrossPlatforms: p.identical,
+    ifCorrection: { text: corrected, threads: pc.sha256.threads, instagram: pc.sha256.instagram, x: pc.sha256.x_draft,
+      xWeighted: weightedLength(corrected), identicalAcrossPlatforms: pc.identical },
+    ...(entry.postBefore && now >= Date.parse(entry.postBefore) ? { liveWouldSkip: 'GAME_ALREADY_STARTED' } : {})
+  } };
+  if (!p.identical || !pc.identical) fail('PLATFORM_TEXT_DIVERGED', entry.column);
+  out.reason = 'DRY_RUN';
+  return out;
+}
+
 /** What each platform would send for one column: the one shared text, with per-platform sha256 as evidence. */
 function platformTexts(text) {
   const texts = { threads: text, instagram: text, x_draft: text };
@@ -733,14 +830,16 @@ function dryRunLocal(opts, out) {
 async function run(opts) {
   const fetchImpl = opts.fetch || globalThis.fetch;
   const env = opts.env || process.env;
-  const column = opts.column || 'all';
+  // A single-game post (focus-social.js) goes through this same run: one post, keyed by game and kind.
+  const focus = opts.focus ? { kind: opts.focus, game: opts.game } : null;
+  const column = focus ? 'focus' : (opts.column || 'all');
   const out = { schema: 'mosport-media/daily-social-run@3', skipped: false, column, columns: {}, errors: [] };
-  if (!COLUMN_CHOICES[column]) {
-    out.reason = 'BAD_COLUMN';
+  if (focus ? (!Focus.KINDS.includes(focus.kind) || !/^00[2456]\d{7}$/.test(focus.game || '')) : !COLUMN_CHOICES[column]) {
+    out.reason = focus ? 'BAD_FOCUS_POST' : 'BAD_COLUMN';
     throw Object.assign(new Error(out.reason), { result: out });
   }
   // Dry run never reads secrets or the network (checked before secretsFrom is called).
-  if (opts.dryRun) return dryRunLocal(opts, out);
+  if (opts.dryRun) return focus ? dryRunFocus(opts, out) : dryRunLocal(opts, out);
   const sec = secretsFrom(env);
   if (!X_AUTOMATION) sec.xReady = false;
   const ready = { threads: sec.threadsReady, instagram: sec.igReady };
@@ -754,7 +853,9 @@ async function run(opts) {
     out.errors = missing.map(p => p + ':REQUIRED_PLATFORM_NOT_CONFIGURED');
     throw Object.assign(new Error(out.reason), { result: out });
   }
-  const live = await productionLive(fetchImpl, opts.leagueDay, { daily: opts.expectedSha, social: opts.expectedSocialSha }, COLUMN_CHOICES[column]);
+  const live = focus
+    ? await focusLive(fetchImpl, focus, opts.expectedSocialSha)
+    : await productionLive(fetchImpl, opts.leagueDay, { daily: opts.expectedSha, social: opts.expectedSocialSha }, COLUMN_CHOICES[column]);
   if (!live.live) {
     out.reason = live.reason;
     if (live.detail) out.detail = live.detail;
@@ -769,6 +870,12 @@ async function run(opts) {
     delete live.columns[c.column];
     out.columns[c.column] = { state: 'SKIPPED_STALE', reason: 'SCHEDULE_ALREADY_STARTED' };
     out.errors.push(c.column + ':SCHEDULE_ALREADY_STARTED');
+  }
+  // A single-game pregame post states its own deadline (tipoff): a first publication must precede tipoff.
+  for (const c of Object.values(live.columns).filter(c => c.entry.postBefore && now >= Date.parse(c.entry.postBefore))) {
+    delete live.columns[c.column];
+    out.columns[c.column] = { state: 'SKIPPED_STALE', reason: 'GAME_ALREADY_STARTED' };
+    out.errors.push(c.column + ':GAME_ALREADY_STARTED');
   }
   const file = env.SOCIAL_POST_RECEIPTS_FILE || env.X_POST_RECEIPTS_FILE;
   let cache;
@@ -1127,7 +1234,9 @@ async function main(argv = process.argv.slice(2)) {
       monitor: { type: 'boolean' },
       receipts: { type: 'string' },
       history: { type: 'string' },
-      column: { type: 'string', default: 'all' }
+      column: { type: 'string', default: 'all' },
+      focus: { type: 'string' },
+      game: { type: 'string' }
     }
   });
   if (values.monitor) {
@@ -1155,6 +1264,12 @@ async function main(argv = process.argv.slice(2)) {
     console.log(expirySummary(process.env));
     return;
   }
+  if (values.focus) {
+    // Single-game post: --focus pregame|review --game <nbaGameId> [--social-sha <sha256 of the checked-out file>]
+    const result = await run({ focus: values.focus, game: values.game, dryRun: values['dry-run'], correction: values.correction, expectedSocialSha: values['social-sha'], now: values.now });
+    console.log(JSON.stringify(result, null, 2));
+    return result;
+  }
   if (!values.date) throw new Error('DATE_REQUIRED');
   if (!COLUMN_CHOICES[values.column]) throw new Error('BAD_COLUMN: expected schedule, results or all');
   const result = await run({ leagueDay: values.date, column: values.column, dryRun: values['dry-run'], correction: values.correction, expectedSha: values.sha, expectedSocialSha: values['social-sha'] });
@@ -1166,7 +1281,7 @@ module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
   productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
   COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, threadsTagRewrite, socialMonitor, SCHEDULE_CRONS, normText,
-  slotLateness, SLOT_GRACE_MIN, TOO_LATE_SLOT
+  slotLateness, SLOT_GRACE_MIN, TOO_LATE_SLOT, focusLive, dryRunFocus, markerIn
 };
 
 if (require.main === module) {

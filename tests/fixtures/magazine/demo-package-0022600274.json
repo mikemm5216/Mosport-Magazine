@@ -1,0 +1,86 @@
+{
+  "mode": "DEMO",
+  "note": "DEMO. Synthetic values for layout and flow checks only (0274 pilot game, MIL @ PHI). Not a MOSPORT delivery, never published. The world pick, the desk values and the settlement below are invented for the demo; MOSPORT's producer cannot issue an official pick today.",
+  "schema": "mosport-media/game-package@1",
+  "leagueDate": "2026-11-21",
+  "nbaGameId": "0022600274",
+  "away": "MIL",
+  "home": "PHI",
+  "tipoffAt": "2026-11-21T18:00:00.000Z",
+  "pregame": {
+    "dataSha256": "DEMO",
+    "producedAt": "2026-11-21T07:01:00.000Z"
+  },
+  "world": {
+    "producerVersion": "DEMO",
+    "packageId": "DEMO",
+    "dataVersion": "DEMO",
+    "fingerprint": "DEMO",
+    "state": "ISSUED",
+    "pick": "PHI"
+  },
+  "research": {
+    "digest": "DEMO",
+    "publicationEligibility": "PREVIEW_ONLY"
+  },
+  "preview": true,
+  "desks": [
+    {
+      "seat": 1,
+      "featureId": "SEASON_WIN_RATIO",
+      "state": "ELIGIBLE",
+      "unit": "WIN_LOSS_RECORD",
+      "displayPrecision": 0,
+      "awayValue": {
+        "wins": 8,
+        "losses": 7
+      },
+      "homeValue": {
+        "wins": 10,
+        "losses": 5
+      },
+      "pick": "PHI",
+      "sources": []
+    },
+    {
+      "seat": 2,
+      "featureId": "chart.turnovers",
+      "state": "ELIGIBLE",
+      "unit": "PER_GAME_SEASON_AVERAGE",
+      "displayPrecision": 1,
+      "awayValue": 13.2,
+      "homeValue": 14.8,
+      "pick": "MIL",
+      "sources": []
+    },
+    {
+      "seat": 3,
+      "featureId": "chart.pointsSecondChance",
+      "state": "WITHHELD",
+      "reason": "TIED"
+    }
+  ],
+  "result": {
+    "awayScore": 101,
+    "homeScore": 112,
+    "receiptSha256": "DEMO"
+  },
+  "settlement": {
+    "dataSha256": "DEMO",
+    "overall": "HIT",
+    "desks": {
+      "1": "HIT",
+      "2": "MISS"
+    }
+  },
+  "missing": [
+    {
+      "item": "analysis.desk-3",
+      "reason": "TIED"
+    },
+    {
+      "item": "settlement.desk-3",
+      "reason": "TIED"
+    }
+  ]
+}
