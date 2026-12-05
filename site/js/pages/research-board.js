@@ -23,6 +23,11 @@
     var a = colors(away), h = colors(home);
     return { home: h[0], away: near(a[0], h[0]) ? a[1] : a[0] };
   }
+  /* Jersey and trim for a character standing with a side: the side's board colour and the team's other colour. */
+  function kit(code, color) {
+    var k = colors(code), trim = k[0] === color ? k[1] : k[0];
+    return { jersey: color, trim: near(trim, color) ? '#FFFFFF' : trim };
+  }
   function fixed(v, precision) { return v.toFixed(precision); }
   function recordText(c, r) { return tr(c, r.wins + '–' + r.losses, r.wins + ' 勝 ' + r.losses + ' 敗'); }
   /* A's WIN_LOSS_RECORD rows carry { wins, losses } per side. A has published no other display unit yet; a numeric
@@ -75,8 +80,8 @@
     record: { name: ['@RecordNerd', '@戰績控'], icon: 'mic', character: 'reporter' },
     ball: { name: ['@BallSecurity', '@護球魔人'], icon: 'megaphone', character: 'fan' },
     glass: { name: ['@SecondChance', '@二波獵人'], icon: 'cap', character: 'streetballer' },
-    offense: { name: ['@BucketNotes', '@進攻筆記'], icon: 'megaphone', character: null },
-    defense: { name: ['@LockdownLog', '@鐵壁日記'], icon: 'cap', character: null },
+    offense: { name: ['@BucketNotes', '@進攻筆記'], icon: 'megaphone', character: 'offense' },
+    defense: { name: ['@LockdownLog', '@鐵壁日記'], icon: 'cap', character: 'defense' },
     official: { name: ['Mosport', 'Mosport'], icon: 'headset', character: 'anchor' }
   };
   /* Feature id -> icon, card, label and channel. A feature absent here has no approved artwork, so its row is not
@@ -114,13 +119,16 @@
   function pickCode(g, x) { return x.pick === 'HOME' ? g.home : g.away; }
   function chip(c, text, color) { return '<span class="rb-chip" style="--team:' + color + '">' + text + '</span>'; }
   function channelOf(x, official) { return CHANNELS[official ? 'official' : feature(x.featureId).channel]; }
-  function character(ch) { return ch.character ? '<mo-character name="' + ch.character + '"></mo-character>' : icons().svg(ch.icon, 28); }
+  /* Founder 2026-12-01: a character wears the colours of the team it picks (no name, no number on the shirt). */
+  function character(ch, k) {
+    return ch.character ? '<mo-character name="' + ch.character + '"' + (k ? ' jersey="' + k.jersey + '" trim="' + k.trim + '"' : '') + '></mo-character>' : icons().svg(ch.icon, 28);
+  }
   function rowHtml(c, x, g, pal, official) {
     var f = feature(x.featureId), side = x.pick === 'HOME' ? 'home' : 'away', ch = channelOf(x, official), label = tr(c, f.label[0], f.label[1]);
     return '<article class="rb-row' + (official ? ' rb-official' : '') + '" data-feature="' + c.esc(x.featureId) + '">' + f.card(c, x, g, pal, label) +
       '<h3>' + icons().svg(f.icon, 24) + c.esc(label) + '</h3>' +
       '<p class="rb-values"><span>' + nick(c, g.away) + ' ' + c.esc(valueText(c, x, 'away')) + '</span><span>' + nick(c, g.home) + ' ' + c.esc(valueText(c, x, 'home')) + '</span></p>' +
-      '<p class="rb-by"><span class="rb-channel">' + character(ch) + c.esc(tr(c, ch.name[0], ch.name[1])) + '</span><span class="rb-pick">' + tr(c, 'Picks ', '選 ') +
+      '<p class="rb-by"><span class="rb-channel">' + character(ch, kit(pickCode(g, x), pal[side])) + c.esc(tr(c, ch.name[0], ch.name[1])) + '</span><span class="rb-pick">' + tr(c, 'Picks ', '選 ') +
       chip(c, nick(c, pickCode(g, x)), pal[side]) + '</span></p></article>';
   }
   function sourceLinks(c, list) {
@@ -149,7 +157,7 @@
       });
       return '<div class="rb-side" style="--team:' + pal[side] + '">' + logo(c, g[side], 44) + '<strong>' + nick(c, g[side]) + '</strong><span class="rb-stand">' +
         who.map(function (ch) {
-          return '<b class="rb-who' + (ch === CHANNELS.official ? ' rb-who-official' : '') + '">' + character(ch) + '<i>' + c.esc(tr(c, ch.name[0], ch.name[1])) + '</i></b>';
+          return '<b class="rb-who' + (ch === CHANNELS.official ? ' rb-who-official' : '') + '">' + character(ch, kit(g[side], pal[side])) + '<i>' + c.esc(tr(c, ch.name[0], ch.name[1])) + '</i></b>';
         }).join('') + '</span></div>';
     };
     var all = [].concat.apply(p.mosport ? p.mosport.sources.slice() : [], p.rows.map(function (r) { return r.sources; }));
@@ -164,7 +172,7 @@
       '<p class="rb-sources">' + tr(c, 'Sources: ', '資料來源：') + sourceLinks(c, all) + '</p></section>';
   }
 
-  var api = { render: render, plan: plan, palette: palette, FEATURES: FEATURES, CHANNELS: CHANNELS };
+  var api = { render: render, plan: plan, palette: palette, kit: kit, FEATURES: FEATURES, CHANNELS: CHANNELS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.MOSPORT_RESEARCH_BOARD = api;
 })(typeof window !== 'undefined' ? window : globalThis);

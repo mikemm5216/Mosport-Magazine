@@ -202,7 +202,17 @@ The public build keeps a person-bearing version only when all of the above hold
 through `<mo-character name="…">`, which renders nothing when the registry does not
 resolve it.
 
-Current set (v3, sports edition): `reporter`, `fan`, `streetballer`, `anchor`.
+Current set (v5, 2026-12-01, drawn by `scripts/draw-characters.py` on a 48 × 64 grid in an 11 : 10 box, files under
+`site/assets/characters/v5/`; the four v3 files stay at `site/assets/characters/<name>.svg` as `pixel-v3`, so switching
+`activeVersion` back is a rollback):
+`reporter`, `fan`, `streetballer`, `anchor`, `offense`, `defense`, and the generic `player` avatar.
+`js/pages/mosport-characters.js` holds the same pixels with jersey and trim left symbolic, so
+`<mo-character jersey trim>` redraws an approved character in a team's colours (no team name, no number).
+
+Player avatar exception (Founder/CEO decision, 2026-12-01 22:34): `<mo-character name="player" number>` prints a
+real jersey number on the shirt, and only on `player`. `player-id` picks one of 4 poses (stand, dribble, shoot,
+celebrate), 5 hairstyles, 4 hair colours and 4 skin tones by a hash of the ID (Founder decision 2026-12-01 22:53), so a
+player always gets the same look, never one chosen to resemble them. The number must come from MOSPORT-A data.
 
 ## Research icons
 
