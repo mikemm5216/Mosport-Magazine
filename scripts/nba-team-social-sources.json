@@ -172,7 +172,10 @@
   },
   "HOU": {
     "hashtag": null,
-    "instagram": null,
+    "instagram": {
+      "value": "@HoustonRockets",
+      "source": "https://linktr.ee/HoustonRockets"
+    },
     "threads": {
       "value": "@houstonrockets",
       "source": "https://www.threads.com/@houstonrockets"

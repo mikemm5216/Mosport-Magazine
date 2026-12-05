@@ -467,27 +467,36 @@ test('language contract: new files say lang "en"; a zh-TW file written before th
   assert.throws(() => Social.planColumns(load(), 'fr'), /BAD_LANG/);
 });
 
-test('emoji platform preview preserves official results and uses only sourced tags', () => {
-  const report = require('../../site/data/daily/2026-12-03.json');
-  const { results, schedule } = Social.previewPlatformCopy(report);
-  assert.match(results.body, /Heat 125–121 Wizards\nCavaliers 116–104 Bulls\nTrail Blazers 118–109 Jazz/);
-  assert.doesNotMatch(results.body, /✅|❌|picks/);
-  assert.match(schedule.body, /Taipei 12\/5 \(Sat\)\n\n⏰ 08:00 76ers @ Hawks\n⏰ 10:30 Spurs @ Mavericks/);
-  assert.doesNotMatch(schedule.body, /🎯|\(18-5\)/);
-  for (const result of [results, schedule]) {
-    for (const key of ['instagram', 'threads', 'x']) assert.ok(result[key].startsWith(result.body + '\n\n'));
-    assert.equal((result.threads.match(/#/g) || []).length, 1);
-    assert.notEqual(result.instagram, result.threads);
-    assert.notEqual(result.instagram, result.x);
-  }
+test('emoji series: ET 12/2 keeps every game on all platforms and observes platform budgets', () => {
+  const { previewReport } = require('../../scripts/preview-daily-social-copy.js');
+  const { results } = previewReport(path.join(__dirname, '../../site/data/daily/2026-12-02.json'));
+  const lines = value => value.split('\n').filter(line => /\d+–\d+/.test(line) && !line.startsWith('📝'));
+  assert.equal(lines(results.instagram).length, 11);
+  assert.ok(results.threads.length > 1);
+  assert.ok(results.x.length > 1);
+  assert.deepEqual(lines(results.threads.join('\n')), lines(results.instagram));
+  assert.deepEqual(lines(results.x.join('\n')), lines(results.instagram));
+  assert.ok(results.threads.every(s => s.length <= 500));
+  assert.equal((results.threads[0].match(/#/g) || []).length, 1);
+  assert.ok(results.threads.slice(1).every(s => !s.includes('#')));
+  assert.ok(results.x.every((s, i) => s.startsWith((i + 1) + '/' + results.x.length + '\n') &&
+    Social.xAutolinkLength(s.replace(/\bmosport\.app/g, 'www.mosport.app')) <= 280));
+  assert.ok(results.x.slice(0, -1).every(s => !s.includes('#')));
+  assert.doesNotMatch(results.instagram, /(?:^|\s)[#@]\w/);
+  assert.equal((results.instagramComment.match(/#/g) || []).length, 5);
+  assert.ok((results.instagramComment.match(/@/g) || []).length <= 20);
 });
 
-test('emoji preview preserves all scores when the X body is too long even without tags', () => {
-  const report = require('../../site/data/daily/2026-12-02.json');
-  const { results } = Social.previewPlatformCopy(report);
-  assert.ok(results.xBodyWeight > 280);
-  assert.equal(results.x, null);
-  assert.equal(results.body.split('\n').filter(line => /\d+–\d+/.test(line)).length, report.finals.length);
+test('emoji series: highlights quote pinned public analysis; unverified evidence is omitted', () => {
+  const { previewReport } = require('../../scripts/preview-daily-social-copy.js');
+  const reportPath = path.join(__dirname, '../../site/data/daily/2026-12-03.json');
+  const { results, schedule } = previewReport(reportPath);
+  assert.match(results.instagram, /✅ Heat 125–121 Wizards\n📝 Quarter 4: WAS 33, MIA 42\./);
+  assert.match(results.instagram, /🔥 Mosport picks 3\/3/);
+  assert.match(schedule.instagram, /76ers \(18-5\) @ Hawks \(13-8\)\n🎯 Mosport pick: 76ers\n📝 PHI plays 2 calendar days after its previous game\./);
+  const withoutEvidence = Social.previewPlatformCopy(require(reportPath));
+  assert.doesNotMatch(withoutEvidence.results.instagram, /✅|❌|picks|📝/);
+  assert.doesNotMatch(withoutEvidence.schedule.instagram, /🎯|📝|\(18-5\)/);
 });
 
 test('NBA tag table has 30 teams and every enabled tag has a source URL', () => {
@@ -497,22 +506,7 @@ test('NBA tag table has 30 teams and every enabled tag has a source URL', () => 
     for (const [platform, record] of Object.entries(team)) {
       if (record === null) continue;
       assert.match(record.value, platform === 'hashtag' ? /^#[a-z0-9]+$/i : /^@[a-z0-9_.]+$/i);
-      assert.ok(['www.nba.com', 'cdn.nba.com', 'www.threads.com', 'www.instagram.com'].includes(new URL(record.source).hostname));
+      assert.ok(['www.nba.com', 'cdn.nba.com', 'www.threads.com', 'www.instagram.com', 'linktr.ee'].includes(new URL(record.source).hostname));
     }
-  }
-});
-
-test('emoji previews use the pinned public evidence for both archived columns', () => {
-  const { previewReport } = require('../../scripts/preview-daily-social-copy.js');
-  const input = path.join(__dirname, '../../site/data/daily/2026-12-03.json');
-  const { results, schedule } = previewReport(input);
-  assert.match(results.body, /✅ Heat 125–121 Wizards\n✅ Cavaliers 116–104 Bulls\n✅ Trail Blazers 118–109 Jazz/);
-  assert.match(results.body, /🔥 Mosport picks 3\/3/);
-  assert.match(schedule.body, /76ers \(18-5\) @ Hawks \(13-8\)\n🎯 Mosport pick: 76ers/);
-  assert.match(schedule.body, /Spurs \(18-5\) @ Mavericks \(12-9\)\n🎯 Mosport pick: Spurs/);
-  for (const copy of [results, schedule]) {
-    assert.equal((copy.instagram.match(/#/g) || []).length, 5);
-    assert.equal((copy.threads.match(/#/g) || []).length, 1);
-    assert.ok(Social.xAutolinkLength(copy.x.replace('mosport.app', 'www.mosport.app')) <= 280);
   }
 });

@@ -393,79 +393,127 @@ function scheduledScheduleDay(nowIso, opts = {}) {
   throw new Blocked('SCHEDULE_FILE_MISSING', 'ET ' + slateDay + ' has ' + slate.length + ' games but ' + socialRel(day) + ' has no 今日賽程 column');
 }
 
-/* Preview the replacement copy against archived reports while the current
- * publisher still uses the legacy byte-identical manifest and receipt rules. */
+function emojiHeading(column, day) {
+  if (column === 'results') return "🏁 MOSPORT Last Night's Results｜ET " + D.md(day);
+  const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' })
+    .format(new Date(day + 'T12:00:00Z'));
+  return "🏀 MOSPORT Today's Games｜Taipei " + D.md(day) + ' (' + weekday + ')';
+}
+
 function previewPlatformCopy(report, published = {}) {
   const tags = require('./nba-team-social-sources.json');
   const facts = columnFacts(report);
   const nick = code => D.nick(code, 'en');
   const copies = {};
-  const format = (column, body, games) => {
-    const codes = [...new Set(games.flatMap(game => [game.away, game.home]))];
-    const sourceValues = field => codes.map(code => tags[code]?.[field]?.value).filter(Boolean);
-    const hashtags = ['#NBA', '#MOSPORT', column === 'schedule' ? '#NBASchedule' : '#NBAResults', ...sourceValues('hashtag')];
-    const append = parts => parts.length ? body + '\n\n' + parts.join(' ') : body;
-    const fit = (parts, length, limit) => {
-      if (length(body) > limit) return null;
-      const kept = [...new Set(parts)];
-      while (length(append(kept)) > limit) kept.pop();
-      return append(kept);
-    };
-    const xLength = text => weightedLength(text.replace(/(^|\s)mosport\.app(?=\s|$)/g, '$1https://mosport.app'));
+  const format = (column, heading, rows, footer) => {
+    const body = [heading, rows.map(row => row.full).join('\n'), footer].join('\n\n');
+    const codesFor = chosen => [...new Set(chosen.flatMap(row => [row.game.away, row.game.home]))];
+    const sourceValues = (field, chosen = rows) => codesFor(chosen).map(code => tags[code]?.[field]?.value).filter(Boolean);
+    const hashtags = ['#NBA', '#MOSPORT', column === 'schedule' ? '#NBASchedule' : '#NBAResults'];
     const chars = text => text.length;
+    const xLength = text => weightedLength(text.replace(/(^|\s)mosport\.app(?=\s|$)/g, '$1https://mosport.app'));
+    const compose = (content, suffix) => suffix.length ? content + '\n\n' + suffix.join(' ') : content;
+    const turn = (measure, limit, rootSuffix, tagsFor, numbered) => {
+      const whole = compose(body, [...rootSuffix, ...tagsFor(rows)]);
+      if (measure(whole) <= limit) return [whole];
+      const groups = [];
+      const room = limit - (numbered ? 10 : 0);
+      const formatGroup = (games, first) => {
+        const text = games.map(row => row.full).join('\n');
+        return first ? compose([heading, text, footer].filter(Boolean).join('\n\n'), rootSuffix) : text;
+      };
+      let group = [];
+      for (const row of rows) {
+        const next = [...group, row];
+        if (measure(formatGroup(next, groups.length === 0)) <= room) {
+          group = next;
+          continue;
+        }
+        if (group.length) {
+          groups.push(group);
+          group = [row];
+        } else {
+          // The first game may require a reply of its own. Keep the root heading/link.
+          if (groups.length) throw new Blocked('SOCIAL_GAME_EXCEEDS_PLATFORM_LIMIT', row.game.nbaGameId);
+          groups.push([]);
+          group = [row];
+        }
+        if (measure(formatGroup(group, false)) > room)
+          throw new Blocked('SOCIAL_GAME_EXCEEDS_PLATFORM_LIMIT', row.game.nbaGameId);
+      }
+      if (group.length) groups.push(group);
+      const posts = groups.map((games, i) => formatGroup(games, i === 0));
+      const suffix = numbered ? tagsFor(rows) : [];
+      if (numbered) {
+        let last = posts.length - 1;
+        if (suffix.length && measure(compose(posts[last], suffix)) > room && measure(suffix.join(' ')) <= room)
+          posts.push(suffix.join(' '));
+        else {
+          while (suffix.length && measure(compose(posts[last], suffix)) > room) suffix.pop();
+          posts[last] = compose(posts[last], suffix);
+        }
+      } else for (const [i, games] of groups.entries()) {
+        const mentions = tagsFor(games);
+        while (mentions.length && measure(compose(posts[i], mentions)) > room) mentions.pop();
+        posts[i] = compose(posts[i], mentions);
+      }
+      return numbered && posts.length > 1 ? posts.map((post, i) => (i + 1) + '/' + posts.length + '\n' + post) : posts;
+    };
     return {
       body,
-      instagram: fit([...hashtags.slice(0, 5), ...sourceValues('instagram').slice(0, 20)], chars, IG_LIMIT),
-      threads: fit(['#NBA', ...sourceValues('threads')], chars, THREADS_LIMIT),
-      x: fit([...hashtags.slice(0, 2), ...sourceValues('x'), ...hashtags.slice(2)], xLength, X_LIMIT),
-      xBodyWeight: xLength(body)
+      instagram: chars(body) <= IG_LIMIT ? body : null,
+      instagramComment: [...new Set([...hashtags, ...sourceValues('hashtag')])].slice(0, 5)
+        .concat([...new Set(sourceValues('instagram'))].slice(0, 20)).join(' '),
+      threads: turn(chars, THREADS_LIMIT, ['#NBA'], games => sourceValues('threads', games), false),
+      x: turn(xLength, X_LIMIT, [], games => [...new Set([...hashtags, ...sourceValues('x', games), ...sourceValues('hashtag', games)])], true)
     };
   };
   const evidence = (game, final) => {
     const edition = published.editions?.get(game.nbaGameId);
     if (!edition || edition.away !== game.away || edition.home !== game.home || edition.tipoff !== game.tipoff) return {};
     const flags = published.index?.[game.nbaGameId];
+    if (flags?.pregame !== true || flags.allowAnalysis === false) return {};
     const pin = published.pregame?.get(game.nbaGameId);
-    if (flags?.pregame !== true || flags.allowAnalysis === false || !pin) return {};
-    const pick = [game.away, game.home].includes(flags.pick) && flags.pick === pin.pick ? flags.pick : null;
+    const pick = pin && [game.away, game.home].includes(flags.pick) && flags.pick === pin.pick ? flags.pick : null;
     const box = published.boxes?.[game.nbaGameId];
     const matchesFinal = final && box?.away?.team === game.away && box?.home?.team === game.home &&
       box.away.periods.reduce((sum, points) => sum + points, 0) === game.awayScore &&
       box.home.periods.reduce((sum, points) => sum + points, 0) === game.homeScore;
     const check = (matchesFinal && pick && flags.postgame && ['HIT', 'MISS'].includes(flags.checkStatus)) ? flags.checkStatus : null;
-    return { pick, records: pin.inputs, check };
+    const line = final
+      ? (matchesFinal && flags.postgame ? flags.postgameLines?.find(s => s.id !== 'final')?.en : null)
+      : flags.pregameLines?.find(s => !s.id.endsWith('-record'))?.en;
+    return { pick, records: pin?.inputs, check, line };
   };
+  const row = (game, plain, compact, line) => ({ game, plain, compact, full: line ? plain + '\n📝 ' + line : plain });
   if (facts.finals.length) {
-    const checks = facts.finals.map(game => evidence(game, true).check);
-    const lines = facts.finals.map((game, index) => {
+    const checks = [];
+    const rows = facts.finals.map(game => {
+      const { check, line } = evidence(game, true);
+      if (check) checks.push(check);
       const awayWon = game.awayScore > game.homeScore;
       const winner = awayWon ? game.away : game.home;
       const loser = awayWon ? game.home : game.away;
       const [high, low] = awayWon ? [game.awayScore, game.homeScore] : [game.homeScore, game.awayScore];
-      const sign = checks[index] === 'HIT' ? '✅ ' : checks[index] === 'MISS' ? '❌ ' : '';
-      return sign + nick(winner) + ' ' + high + '–' + low + ' ' + nick(loser);
+      const sign = check === 'HIT' ? '✅ ' : check === 'MISS' ? '❌ ' : '';
+      const score = ' ' + high + '–' + low + ' ';
+      return row(game, sign + nick(winner) + score + nick(loser), sign + winner + score + loser, line);
     });
-    const checked = checks.filter(Boolean);
-    const footer = [...(checked.length ? ['🔥 Mosport picks ' + checked.filter(check => check === 'HIT').length + '/' + checked.length] : []), '📲 mosport.app'];
-    const body = ["🏁 MOSPORT Last Night's Results｜ET " + D.md(facts.leagueDay), lines.join('\n'), footer.join('\n')].join('\n\n');
-    copies.results = format('results', body, facts.finals);
+    const footer = [...(checks.length ? ['🔥 Mosport picks ' + checks.filter(check => check === 'HIT').length + '/' + checks.length] : []), '📲 mosport.app'].join('\n');
+    copies.results = format('results', emojiHeading('results', facts.leagueDay), rows, footer);
   }
   if (facts.slate.length) {
-    const first = D.firstTip(facts);
-    const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' })
-      .format(new Date(first.day + 'T12:00:00Z'));
-    const lines = facts.slate.flatMap(game => {
-      const { pick, records } = evidence(game, false);
+    const rows = facts.slate.map(game => {
+      const { pick, records, line } = evidence(game, false);
       const label = side => {
         const rec = records?.[side];
         return nick(game[side]) + (rec ? ' (' + rec.wins + '-' + rec.losses + ')' : '');
       };
-      return ['⏰ ' + D.firstTip({ slate: [game] }).time + ' ' + label('away') + ' @ ' + label('home'),
-        ...(pick ? ['🎯 Mosport pick: ' + nick(pick)] : [])];
+      const time = '⏰ ' + D.firstTip({ slate: [game] }).time + ' ';
+      const plain = time + label('away') + ' @ ' + label('home') + (pick ? '\n🎯 Mosport pick: ' + nick(pick) : '');
+      return row(game, plain, time + game.away + ' @ ' + game.home, line);
     });
-    const body = ["🏀 MOSPORT Today's Games｜Taipei " + D.md(first.day) + ' (' + weekday + ')',
-      lines.join('\n'), '📲 Full breakdown 👉 mosport.app'].join('\n\n');
-    copies.schedule = format('schedule', body, facts.slate);
+    copies.schedule = format('schedule', emojiHeading('schedule', D.firstTip(facts).day), rows, '📲 Full breakdown 👉 mosport.app');
   }
   return copies;
 }

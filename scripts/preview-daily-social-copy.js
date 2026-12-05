@@ -24,19 +24,23 @@ function readPublishedEvidence(site) {
     index, pregame, boxes: config.gameBoxes };
 }
 
-function previewReport(reportPath) {
+function buildCaptionEvidence() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-social-copy-'));
   try {
     const site = path.join(tmp, 'site');
     build(site, { readerV3Home: true });
-    return previewPlatformCopy(JSON.parse(fs.readFileSync(reportPath, 'utf8')), readPublishedEvidence(site));
+    return readPublishedEvidence(site);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+function previewReport(reportPath) {
+  return previewPlatformCopy(JSON.parse(fs.readFileSync(reportPath, 'utf8')), buildCaptionEvidence());
 }
 
 if (require.main === module) {
   if (process.argv.length !== 3) throw Error('Usage: node scripts/preview-daily-social-copy.js <daily-report.json>');
   console.log(JSON.stringify(previewReport(process.argv[2]), null, 2));
 }
-module.exports = { previewReport };
+module.exports = { previewReport, buildCaptionEvidence };
