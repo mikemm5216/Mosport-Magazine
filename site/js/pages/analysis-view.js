@@ -213,7 +213,13 @@
   function listCard(c, game, final) {
     const entry = game.allowAnalysis === false ? null : flags(game.gameId);
     if (!entry) return { summary: '', analysis: '' };
-    const check = final && entry.checkStatus;
+    // A social card (scripts/render-reader-social-card.js) sets allowCheck. It prints a result under the caption's
+    // rule only: the published box matches the official final, there is a pick, the review is published and the
+    // check is HIT or MISS. Anything else leaves the result out; the reader pages (no allowCheck) are unchanged.
+    const strict = typeof game.allowCheck === 'boolean';
+    const settled = !strict || (game.allowCheck && Boolean(entry.pick) && entry.postgame === true &&
+      (entry.checkStatus === 'HIT' || entry.checkStatus === 'MISS'));
+    const check = final && settled && entry.checkStatus;
     const result = CHECK[check];
     const label = result ? tr(c, result[0], result[1]) : '';
     const pick = entry.pick ? tr(c, 'Mosport: ', 'Mosport：') + c.teamName(entry.pick, 'nick') : '';

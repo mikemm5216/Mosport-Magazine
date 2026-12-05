@@ -25,7 +25,9 @@ function cardModel(column, config) {
     const box = final && candidate?.away.team === away && candidate?.home.team === home &&
       candidate.away.periods.reduce((sum, n) => sum + n, 0) === awayScore &&
       candidate.home.periods.reduce((sum, n) => sum + n, 0) === homeScore ? candidate : undefined;
-    return { g: { gameId, away, home, tipoff, box, allowAnalysis: Boolean(matchingEdition), status: final ? 'FINAL' : 'SCHEDULED',
+    // allowCheck: HIT/MISS may print only when the published box matches this official final (same rule as the caption).
+    return { g: { gameId, away, home, tipoff, box, allowAnalysis: Boolean(matchingEdition), allowCheck: Boolean(box),
+      status: final ? 'FINAL' : 'SCHEDULED',
       ...(final ? { score: { away: awayScore, home: homeScore }, source: { kind: 'OFFICIAL_FACT' } } : {}) } };
   }).sort((a,b) => Date.parse(a.g.tipoff) - Date.parse(b.g.tipoff) || a.g.gameId.localeCompare(b.g.gameId));
   return { kind: column.column, title: column.title, taipeiDate: column.taipeiDate, leagueDay: column.leagueDay, games };
@@ -92,4 +94,4 @@ async function renderImages(plan, { launchOptions } = {}) {
   }
 }
 
-module.exports = { renderImages };
+module.exports = { renderImages, cardModel };

@@ -462,7 +462,7 @@
     const listing = cards.map(({g, stale}) => {
       const label = status(c,g,stale);
       const final = c.isFinal(g);
-      const { summary, analysis, pickStatus, hasPick, hasCheck } = A.listCard(c, g, final);
+      const { summary, analysis, hasPick, hasCheck } = A.listCard(c, g, final);
       const id = c.esc(g.gameId);
       const panel = 'card-analysis-' + id;
       const matchup = [g.away, g.home].map(code => c.teamName(code, 'nick')).join(' · ');
@@ -473,8 +473,9 @@
         (label ? '<b>' + (final && !stale ? A.cardIcon('flag') : '') + c.esc(label) + '</b>' : '') +
         '<span>' + (venueName ? c.esc(venueName) + ' · ' : '') + tip + '</span></div>' +
         scoreTable(c,g,{logos:true,pts:true,records:true,totalsOnly:!!social}) + summary +
+        // Social card: a missing pick or result is always worded "unavailable", never as a check status (Abstained).
         (social ? ((!hasPick || (final && !hasCheck)) ? '<p class="card-pick-status">' +
-          c.esc(pickStatus || (final ? 'Pick result unavailable' : 'Pregame pick unavailable')) + '</p>' : '') +
+          (final ? 'Pick result unavailable' : 'Pregame pick unavailable') + '</p>' : '') +
           (['away','home'].every(side => recordOf(g,side)) ? '' : '<p class="card-pick-status">Team record unavailable</p>') +
           '</div></article>' : '<button class="card-toggle" type="button" data-act="card-analysis" aria-expanded="false" aria-controls="' + panel +
         '" aria-label="' + c.esc(tr(c,'Analysis','分析') + ' · ' + matchup) + '"><span aria-hidden="true"></span></button></div>' +
