@@ -199,11 +199,59 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.locator('.match-meta a').click();
       await page.locator('.schedule-view').waitFor();
 
-      // 7. Score strip overflow at 1024: fade + › button, which scrolls on.
+      // 7a. Ticker (Founder 2026-12-02 10:48, as Mosport-Terminal's LiveTicker): the strip loops left on its
+      // own, copies are hidden from assistive tech and the keyboard, and it stops under the pointer or focus.
+      await page.goto(base + 'index.html?lang=en&theme=' + theme + '&date=' + DAY);
+      await page.locator('.rail.is-marquee').waitFor();
+      const ticker = await page.evaluate(() => {
+        const inner = document.querySelector('.rail-inner'), all = [...inner.querySelectorAll('.chip')];
+        const copies = all.filter(a => a.hasAttribute('data-rail-clone')), own = all.filter(a => !a.hasAttribute('data-rail-clone'));
+        const anim = inner.getAnimations()[0];
+        return { own: own.length, copies: copies.length, hidden: copies.every(a => a.getAttribute('aria-hidden') === 'true' && a.tabIndex === -1),
+          state: anim && anim.playState, loop: getComputedStyle(document.querySelector('.rail')).getPropertyValue('--rail-loop'),
+          arrows: [...document.querySelectorAll('.rail-more,.rail-back')].every(b => b.hidden) };
+      });
+      assert.ok(ticker.own > 1 && ticker.copies >= ticker.own && ticker.copies % ticker.own === 0, JSON.stringify(ticker));
+      assert.deepEqual([ticker.hidden, ticker.state, ticker.arrows], [true, 'running', true]);
+      assert.match(ticker.loop, /^\d+(\.\d+)?px$/);
+      const x0 = await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.rail-inner')).transform).m41);
+      await page.waitForTimeout(600);
+      assert.ok(await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.rail-inner')).transform).m41) < x0, 'the strip moves left');
+      await page.locator('.rail').hover();
+      assert.equal(await page.evaluate(() => document.querySelector('.rail-inner').getAnimations()[0].playState), 'paused', 'stops under the pointer');
+      await page.mouse.move(5, 600);
+      await page.locator('.rail-inner .chip').first().focus();
+      assert.equal(await page.evaluate(() => document.querySelector('.rail-inner').getAnimations()[0].playState), 'paused', 'stops with keyboard focus');
+      await page.evaluate(() => document.activeElement.blur());
+      // Content: the real yesterday (finals only), today and tomorrow, each after its day label, whatever date is shown.
+      const strip = () => page.evaluate(() => {
+        const out = []; let day = null;
+        for (const el of document.querySelector('.rail-inner').children) {
+          if (el.hasAttribute('data-rail-clone')) break;
+          if (el.classList.contains('rail-day')) { day = el.querySelector('b').textContent; out.push({ day, date: el.querySelector('small').textContent, games: [] }); }
+          else out[out.length - 1].games.push({ id: new URL(el.href).searchParams.get('game'), status: el.querySelector('.chip-status').textContent });
+        }
+        return out;
+      });
+      const shown = await strip();
+      const order = ['Yesterday', 'Today', 'Tomorrow'];
+      assert.ok(shown.length >= 1 && shown.every(d => d.games.length > 0), JSON.stringify(shown));
+      assert.deepEqual(shown.map(d => order.indexOf(d.day)), [...shown.map(d => order.indexOf(d.day))].sort((a, b) => a - b));
+      assert.ok(shown.every(d => order.includes(d.day) && /^\d{1,2} [A-Z][a-z]{2}$/.test(d.date)), JSON.stringify(shown));
+      for (const d of shown.filter(d => d.day === 'Yesterday')) assert.ok(d.games.every(g => g.status === 'Final'), JSON.stringify(d));
+      await page.goto(base + 'index.html?lang=en&theme=' + theme + '&date=2026-11-21');
+      await page.locator('.rail.is-marquee').waitFor();
+      await page.waitForFunction(n => document.querySelectorAll('.rail-inner .chip:not([data-rail-clone])').length === n, shown.reduce((t, d) => t + d.games.length, 0));
+      assert.deepEqual(await strip(), shown, 'the ticker does not follow the selected date');
+
+      // 7b. Reduced motion: no ticker, no copies; score strip overflow at 1024 shows a fade + › button, which scrolls on.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.setViewportSize({ width: 1024, height: 800 });
       await page.goto(base + 'index.html?lang=en&theme=' + theme + '&date=' + DAY);
       await page.locator('.rail.has-more').waitFor();
       assert.equal(await page.locator('.rail-more').isVisible(), true);
+      assert.equal(await page.locator('.rail-back').isVisible(), false, 'no ‹ at the start');
+      assert.equal(await page.locator('.rail.is-marquee, .rail [data-rail-clone]').count(), 0);
       await page.locator('.rail-more').click();
       await page.waitForFunction(() => document.querySelector('.rail-inner').scrollLeft > 0);
       // Keyboard to the end of the strip: when the › button goes away, focus lands on the last card, never <body>.
@@ -214,6 +262,19 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       }
       assert.equal(await page.locator('.rail-more').isVisible(), false);
       assert.deepEqual(await page.evaluate(() => { const a = document.activeElement; return [a.tagName, a.classList.contains('chip'), a === [...document.querySelectorAll('.rail-inner .chip')].pop()]; }), ['A', true, true]);
+      // Back the other way: a left fade and ‹ appear once scrolled; at the start ‹ goes and focus lands on the first card.
+      assert.equal(await page.locator('.rail.has-back').count(), 1);
+      assert.equal(await page.locator('.rail-back').isVisible(), true);
+      await page.locator('.rail-back').focus();
+      for (let i = 0; i < 8 && await page.locator('.rail-back').isVisible(); i++) {
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(450);
+      }
+      assert.equal(await page.locator('.rail-back').isVisible(), false);
+      assert.equal(await page.locator('.rail.has-back').count(), 0);
+      assert.equal(await page.evaluate(() => document.querySelector('.rail-inner').scrollLeft), 0);
+      assert.deepEqual(await page.evaluate(() => { const a = document.activeElement; return [a.tagName, a === document.querySelector('.rail-inner .chip')]; }), ['A', true]);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.setViewportSize({ width: 1440, height: 900 });
 
       // 4. Review lists every published postgame review of a released game, each opening its page.
