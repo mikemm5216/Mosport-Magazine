@@ -289,7 +289,9 @@
       }, function () {});
     return null;
   }
-  var DESK = { 'season-record': ['Record Desk', '戰績觀察室'], turnovers: ['Turnover Desk', '球權保管室'], 'second-chance': ['Second-Chance Desk', '二波編輯台'] };
+  /* Each column is credited to the channel that wrote it (Founder, 2026-12-02 00:39 Asia/Taipei); the same names as
+     the research board's CHANNELS in research-board.js. */
+  var DESK = { 'season-record': ['@RecordNerd', '@戰績控'], turnovers: ['@BallSecurity', '@護球魔人'], 'second-chance': ['@SecondChance', '@二波獵人'] };
   /* System emoji in front of each column's kicker (Founder, 2026-12-01: emoji in the articles, own-drawn icons on
      the board). Decorative and outside the approved text, whose digests are unchanged. */
   var ED_EMOJI = { main: '\uD83C\uDFC0', 'season-record': '\uD83D\uDCCA', turnovers: '\u274C', 'second-chance': '\uD83D\uDD01' };

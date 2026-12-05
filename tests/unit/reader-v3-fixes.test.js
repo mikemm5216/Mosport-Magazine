@@ -237,11 +237,11 @@ test('Reader V3 fixes in a browser: standings, schedule view, review index, dail
       await page.locator('.rv-index').waitFor();
       await page.unroute('**/data/analysis/' + reviewIds[0] + '.json');
       // The editorial approval disclosure uses the site date format.
-      if (cfg.publicAnalysis['0022600274']?.editorial) for (const [lang, day] of [['en', '29 Nov'], ['zh', '11月29日']]) {
+      if (cfg.publicAnalysis['0022600274']?.editorial) for (const [lang, day] of [['en', '2 Dec'], ['zh', '12月2日']]) {
         await page.goto(base + 'review.html?lang=' + lang + '&theme=' + theme + '&game=0022600274');
         await page.locator('.pa-ed-note').first().waitFor();
         const note = await page.locator('.pa-ed-note').first().innerText();
-        assert.ok(note.includes(day) && !/2026-11-29/.test(note), note);
+        assert.ok(note.includes(day) && !/2026-12-0[12]/.test(note), note);
       }
       // A game page's postgame link opens that review.
       await page.goto(base + 'reader-v3.html?lang=en&theme=' + theme + '&game=' + reviewIds[0] + '&schedule=' + reviewIds[0]);

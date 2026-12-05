@@ -37,8 +37,12 @@ const allowWith = mutate => { const a = readAllow(); mutate(exampleEntry(a)); re
 test('0274 preserves its approval record and original articles', () => {
   const e = exampleEntry(readAllow());
   assert.equal(e.nbaGameId, '0022600274');
-  assert.deepEqual(e.approval, { by: 'Michael Mo (Founder)', at: '2026-11-29T08:28:00Z', decision: '0274 私人稿公開當範例',
-    ref: 'https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563' });
+  // The live text is the v2 wording the Founder approved on 2026-12-02; the first approval stays on record.
+  assert.deepEqual(e.approval, { by: 'Michael Mo (Founder)', at: '2026-12-01T16:43:00Z',
+    decision: '改寫版核准：刪 World 判讀、鎖定改分析、寫分析者頻道名、刪博彩用語、樣本改比賽、勝率改戰績（對照表第 2 版）',
+    ref: 'https://github.com/mikemm5216/Mosport-Magazine/pull/107#issuecomment-7318377252' });
+  assert.deepEqual(e.previousApprovals, [{ by: 'Michael Mo (Founder)', at: '2026-11-29T08:28:00Z', decision: '0274 私人稿公開當範例',
+    ref: 'https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563' }]);
   assert.ok(e.sourceRefs['postgame.overall'].includes('https://github.com/mikemm5216/Mosport-NBA/issues/178#issuecomment-7077239314'));
   const raw = ED();
   assert.deepEqual(PA.validateEditorial(raw, { now: NOW }), []);
@@ -165,7 +169,7 @@ test('browser: 0274 originals render escaped on the match and review pages, Engl
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
     assert.equal(await page.locator('#pregame-column h2').innerText(), 'When Milwaukee misses, has Philadelphia really made a stop?');
     assert.equal(await page.locator('#editorial-pregame .pa-ed').count(), 4);
-    assert.match(await page.locator('#editorial-pregame .pa-ed-note').innerText(), /29 Nov/);
+    assert.match(await page.locator('#editorial-pregame .pa-ed-note').innerText(), /2 Dec/);
     assert.match(await page.locator('#desk-season-record').innerText(), /<img src=x onerror="window.__ed=1"><script>window.__ed=2<\/script>/);
     assert.equal(await page.evaluate(() => window.__ed), undefined);
     assert.equal(await page.locator('#editorial-pregame img, #editorial-pregame script').count(), 0);
