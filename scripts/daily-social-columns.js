@@ -393,6 +393,83 @@ function scheduledScheduleDay(nowIso, opts = {}) {
   throw new Blocked('SCHEDULE_FILE_MISSING', 'ET ' + slateDay + ' has ' + slate.length + ' games but ' + socialRel(day) + ' has no 今日賽程 column');
 }
 
+/* Preview the replacement copy against archived reports while the current
+ * publisher still uses the legacy byte-identical manifest and receipt rules. */
+function previewPlatformCopy(report, published = {}) {
+  const tags = require('./nba-team-social-sources.json');
+  const facts = columnFacts(report);
+  const nick = code => D.nick(code, 'en');
+  const copies = {};
+  const format = (column, body, games) => {
+    const codes = [...new Set(games.flatMap(game => [game.away, game.home]))];
+    const sourceValues = field => codes.map(code => tags[code]?.[field]?.value).filter(Boolean);
+    const hashtags = ['#NBA', '#MOSPORT', column === 'schedule' ? '#NBASchedule' : '#NBAResults', ...sourceValues('hashtag')];
+    const append = parts => parts.length ? body + '\n\n' + parts.join(' ') : body;
+    const fit = (parts, length, limit) => {
+      if (length(body) > limit) return null;
+      const kept = [...new Set(parts)];
+      while (length(append(kept)) > limit) kept.pop();
+      return append(kept);
+    };
+    const xLength = text => weightedLength(text.replace(/(^|\s)mosport\.app(?=\s|$)/g, '$1https://mosport.app'));
+    const chars = text => text.length;
+    return {
+      body,
+      instagram: fit([...hashtags.slice(0, 5), ...sourceValues('instagram').slice(0, 20)], chars, IG_LIMIT),
+      threads: fit(['#NBA', ...sourceValues('threads')], chars, THREADS_LIMIT),
+      x: fit([...hashtags.slice(0, 2), ...sourceValues('x'), ...hashtags.slice(2)], xLength, X_LIMIT),
+      xBodyWeight: xLength(body)
+    };
+  };
+  const evidence = (game, final) => {
+    const edition = published.editions?.get(game.nbaGameId);
+    if (!edition || edition.away !== game.away || edition.home !== game.home || edition.tipoff !== game.tipoff) return {};
+    const flags = published.index?.[game.nbaGameId];
+    const pin = published.pregame?.get(game.nbaGameId);
+    if (flags?.pregame !== true || flags.allowAnalysis === false || !pin) return {};
+    const pick = [game.away, game.home].includes(flags.pick) && flags.pick === pin.pick ? flags.pick : null;
+    const box = published.boxes?.[game.nbaGameId];
+    const matchesFinal = final && box?.away?.team === game.away && box?.home?.team === game.home &&
+      box.away.periods.reduce((sum, points) => sum + points, 0) === game.awayScore &&
+      box.home.periods.reduce((sum, points) => sum + points, 0) === game.homeScore;
+    const check = (matchesFinal && pick && flags.postgame && ['HIT', 'MISS'].includes(flags.checkStatus)) ? flags.checkStatus : null;
+    return { pick, records: pin.inputs, check };
+  };
+  if (facts.finals.length) {
+    const checks = facts.finals.map(game => evidence(game, true).check);
+    const lines = facts.finals.map((game, index) => {
+      const awayWon = game.awayScore > game.homeScore;
+      const winner = awayWon ? game.away : game.home;
+      const loser = awayWon ? game.home : game.away;
+      const [high, low] = awayWon ? [game.awayScore, game.homeScore] : [game.homeScore, game.awayScore];
+      const sign = checks[index] === 'HIT' ? '✅ ' : checks[index] === 'MISS' ? '❌ ' : '';
+      return sign + nick(winner) + ' ' + high + '–' + low + ' ' + nick(loser);
+    });
+    const checked = checks.filter(Boolean);
+    const footer = [...(checked.length ? ['🔥 Mosport picks ' + checked.filter(check => check === 'HIT').length + '/' + checked.length] : []), '📲 mosport.app'];
+    const body = ["🏁 MOSPORT Last Night's Results｜ET " + D.md(facts.leagueDay), lines.join('\n'), footer.join('\n')].join('\n\n');
+    copies.results = format('results', body, facts.finals);
+  }
+  if (facts.slate.length) {
+    const first = D.firstTip(facts);
+    const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' })
+      .format(new Date(first.day + 'T12:00:00Z'));
+    const lines = facts.slate.flatMap(game => {
+      const { pick, records } = evidence(game, false);
+      const label = side => {
+        const rec = records?.[side];
+        return nick(game[side]) + (rec ? ' (' + rec.wins + '-' + rec.losses + ')' : '');
+      };
+      return ['⏰ ' + D.firstTip({ slate: [game] }).time + ' ' + label('away') + ' @ ' + label('home'),
+        ...(pick ? ['🎯 Mosport pick: ' + nick(pick)] : [])];
+    });
+    const body = ["🏀 MOSPORT Today's Games｜Taipei " + D.md(first.day) + ' (' + weekday + ')',
+      lines.join('\n'), '📲 Full breakdown 👉 mosport.app'].join('\n\n');
+    copies.schedule = format('schedule', body, facts.slate);
+  }
+  return copies;
+}
+
 /* ---------- rendering (Playwright, offline) ---------- */
 async function renderImages(plan, opts = {}) {
   const R = require('./render-daily-social-d.js');
@@ -499,5 +576,5 @@ module.exports = {
   KIND_DAILY, KIND_SCHEDULE,
   socialRel, imageRel, publicUrl, columnMarker, parseMarker, xAutolinkLength,
   resultsText, scheduleText, measure, planColumns, columnFacts4Hash, factsSha, scheduleOnlyReport, buildDocument,
-  validateDocument, checkAgainstSource, checkAgainstSchedule, scheduledScheduleDay, renderImages, writeSocial, main, sha256
+  validateDocument, checkAgainstSource, checkAgainstSchedule, scheduledScheduleDay, renderImages, writeSocial, main, sha256, previewPlatformCopy
 };
