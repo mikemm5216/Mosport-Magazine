@@ -25,8 +25,12 @@ function cardModel(column, config) {
     const box = final && candidate?.away.team === away && candidate?.home.team === home &&
       candidate.away.periods.reduce((sum, n) => sum + n, 0) === awayScore &&
       candidate.home.periods.reduce((sum, n) => sum + n, 0) === homeScore ? candidate : undefined;
+    // allowPick: a pick under the Mosport name must be the MOSPORT engine's official pick, with its official
+    // settlement for HIT/MISS (Founder 2026-12-05). The engine issues none today (NOT_ISSUED) and this build's public
+    // data carries none; Magazine's own researchPrediction is not shown in its place. So the card has no pick slot.
+    // Turning it on needs an A contract field for the official pick and settlement first (L1).
     // allowCheck: HIT/MISS may print only when the published box matches this official final (same rule as the caption).
-    return { g: { gameId, away, home, tipoff, box, allowAnalysis: Boolean(matchingEdition), allowCheck: Boolean(box),
+    return { g: { gameId, away, home, tipoff, box, allowAnalysis: Boolean(matchingEdition), allowPick: false, allowCheck: Boolean(box),
       status: final ? 'FINAL' : 'SCHEDULED',
       ...(final ? { score: { away: awayScore, home: homeScore }, source: { kind: 'OFFICIAL_FACT' } } : {}) } };
   }).sort((a,b) => Date.parse(a.g.tipoff) - Date.parse(b.g.tipoff) || a.g.gameId.localeCompare(b.g.gameId));

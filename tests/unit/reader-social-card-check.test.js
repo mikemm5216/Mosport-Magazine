@@ -31,32 +31,44 @@ test('card model: HIT/MISS is allowed only when the published box adds up to the
   assert.equal(cardModel(column(false), config()).games[0].g.allowCheck, false);
 });
 
-test('social card: the result prints under the caption rule; otherwise nothing is claimed', () => {
-  const final = allowCheck => ({ gameId: ID, away: 'PHI', home: 'ATL', status: 'FINAL', score: { away: 101, home: 110 }, allowCheck });
+test('card model: no engine pick exists, so every social card is built without a pick slot', () => {
+  for (const final of [true, false])
+    assert.equal(cardModel(column(final), config(final ? box([25, 25, 25, 26], [30, 30, 25, 25]) : undefined)).games[0].g.allowPick, false);
+});
+
+test('social card: engine NOT_ISSUED prints no pick and no HIT/MISS, whatever the published researchPrediction says', () => {
+  const final = extra => ({ gameId: ID, away: 'PHI', home: 'ATL', status: 'FINAL', score: { away: 101, home: 110 }, ...extra });
   const entry = { pick: 'ATL', postgame: true, checkStatus: 'HIT' };
-  const ok = card(entry, final(true));
+  // The card as built today: the published analysis has a pick and a HIT, the box matches, and still nothing prints.
+  const built = cardModel(column(true), config(box([25, 25, 25, 26], [30, 30, 25, 25]))).games[0].g;
+  for (const e of [entry, { ...entry, checkStatus: 'MISS' }, { abstained: true, postgame: true, checkStatus: 'ABSTAIN' }, { pick: 'PHI', pregame: true }]) {
+    for (const lang of ['en', 'zh']) {
+      const r = view({ [ID]: e }).listCard({ ...c, lang }, built, true);
+      assert.equal(r.summary, '');
+      assert.deepEqual([r.hasPick, r.hasCheck], [false, false]);
+      assert.doesNotMatch(r.summary + r.analysis, /Mosport|Hit|Miss|命中/);
+    }
+  }
+  const upcoming = cardModel(column(false), config()).games[0].g;
+  assert.equal(card({ pick: 'ATL', pregame: true }, upcoming).summary, '');
+  // The gates themselves: with a pick allowed, a result still needs the matching box, a published review and HIT/MISS.
+  const ok = card(entry, final({ allowPick: true, allowCheck: true }));
   assert.match(ok.summary, /Mosport: Hawks · .*Hit/);
-  assert.equal(ok.hasCheck, true);
-  // Box does not match, no published review, or a status that is not HIT/MISS: the pick stays, no result.
-  for (const [e, allow] of [[entry, false], [{ ...entry, postgame: false }, true], [{ ...entry, checkStatus: 'NO_PREGAME_PREDICTION' }, true]]) {
-    const r = card(e, final(allow));
+  for (const [e, allowCheck] of [[entry, false], [{ ...entry, postgame: false }, true], [{ ...entry, checkStatus: 'NO_PREGAME_PREDICTION' }, true]]) {
+    const r = card(e, final({ allowPick: true, allowCheck }));
     assert.match(r.summary, /Mosport: Hawks/);
     assert.doesNotMatch(r.summary, /Hit|Miss|No pregame/);
     assert.equal(r.hasCheck, false);
   }
-  // No pick: never a result, and never counted as checked (the card then prints its fixed "unavailable" line).
-  const none = card({ abstained: true, postgame: true, checkStatus: 'ABSTAIN' }, final(true));
-  assert.equal(none.summary, '');
-  assert.equal(none.hasPick, false);
-  assert.equal(none.hasCheck, false);
-  // Reader pages do not set allowCheck and keep their existing behaviour.
-  const reader = card(entry, { ...final(undefined) });
-  assert.match(reader.summary, /Hit/);
+  // Reader pages set neither flag and keep their existing behaviour (out of this change's scope).
+  assert.match(card(entry, final({})).summary, /Mosport: Hawks · .*Hit/);
 });
 
 test('social card markup never prints a check status as the missing-pick line', () => {
   const src = fs.readFileSync(path.join(__dirname, '../../site/js/pages/reader-v3.js'), 'utf8');
-  const branch = src.slice(src.indexOf('(social ? ((!hasPick'), src.indexOf("'</div></article>' : '<button class=\"card-toggle\""));
+  const branch = src.slice(src.indexOf('(social ? ((g.allowPick'), src.indexOf("'</div></article>' : '<button class=\"card-toggle\""));
   assert.match(branch, /final \? 'Pick result unavailable' : 'Pregame pick unavailable'/);
   assert.doesNotMatch(branch, /pickStatus|Abstain|棄權/);
+  // ...and the whole pick slot is skipped when the card model says there is no engine pick to show.
+  assert.match(branch, /^\(social \? \(\(g\.allowPick !== false && \(!hasPick \|\| \(final && !hasCheck\)\)\) \?/);
 });

@@ -474,7 +474,8 @@
         '<span>' + (venueName ? c.esc(venueName) + ' · ' : '') + tip + '</span></div>' +
         scoreTable(c,g,{logos:true,pts:true,records:true,totalsOnly:!!social}) + summary +
         // Social card: a missing pick or result is always worded "unavailable", never as a check status (Abstained).
-        (social ? ((!hasPick || (final && !hasCheck)) ? '<p class="card-pick-status">' +
+        // allowPick false (no official engine pick exists for the card): the pick slot is removed, nothing is printed.
+        (social ? ((g.allowPick !== false && (!hasPick || (final && !hasCheck))) ? '<p class="card-pick-status">' +
           (final ? 'Pick result unavailable' : 'Pregame pick unavailable') + '</p>' : '') +
           (['away','home'].every(side => recordOf(g,side)) ? '' : '<p class="card-pick-status">Team record unavailable</p>') +
           '</div></article>' : '<button class="card-toggle" type="button" data-act="card-analysis" aria-expanded="false" aria-controls="' + panel +
