@@ -466,3 +466,147 @@ test('language contract: new files say lang "en"; a zh-TW file written before th
   assert.equal(Social.LANG, 'en');
   assert.throws(() => Social.planColumns(load(), 'fr'), /BAD_LANG/);
 });
+
+test('emoji series: ET 12/2 keeps every game on all platforms and observes platform budgets', () => {
+  const { previewReport } = require('../../scripts/preview-daily-social-copy.js');
+  const { results } = previewReport(path.join(__dirname, '../../site/data/daily/2026-12-02.json'));
+  const lines = value => value.split('\n').filter(line => /\d+–\d+/.test(line) && !line.startsWith('📝'));
+  assert.equal(lines(results.instagram).length, 11);
+  assert.ok(results.threads.length > 1);
+  assert.ok(results.x.length > 1);
+  assert.deepEqual(lines(results.threads.join('\n')), lines(results.instagram));
+  assert.deepEqual(lines(results.x.join('\n')), lines(results.instagram));
+  assert.ok(results.threads.every(s => s.length <= 500));
+  assert.equal((results.threads[0].match(/#/g) || []).length, 1);
+  assert.ok(results.threads.slice(1).every(s => !s.includes('#')));
+  assert.ok(results.x.every((s, i) => s.startsWith((i + 1) + '/' + results.x.length + '\n') &&
+    Social.xAutolinkLength(s.replace(/\bmosport\.app/g, 'www.mosport.app')) <= 280));
+  assert.ok(results.x.slice(0, -1).every(s => !s.includes('#')));
+  // Instagram: tags are in the caption (not only in a first comment nobody posts): 5 hashtags at most, then accounts.
+  const igTags = results.instagram.split('\n').at(-1).split(' ');
+  assert.equal(igTags.filter(tag => tag.startsWith('#')).length, 5);
+  assert.ok(igTags.filter(tag => tag.startsWith('@')).length > 0 && igTags.filter(tag => tag.startsWith('@')).length <= 20);
+  assert.ok(results.instagram.length <= 2200);
+  assert.equal(results.instagramComment, igTags.join(' '));
+  // Threads as the one post the publisher sends: all 11 games and scores, one topic tag, within 500.
+  assert.ok(results.threadsSingle.length <= 500);
+  assert.equal((results.threadsSingle.match(/#/g) || []).length, 1);
+  const scores = value => (value.match(/\d+–\d+/g) || []);
+  assert.deepEqual(scores(results.threadsSingle), scores(lines(results.instagram).join('\n')));
+  assert.equal(scores(results.threadsSingle).length, 11);
+});
+
+test('emoji series: notes quote published facts; no pick, HIT/MISS or picks total without an official engine pick', () => {
+  const { previewReport } = require('../../scripts/preview-daily-social-copy.js');
+  const reportPath = path.join(__dirname, '../../site/data/daily/2026-12-03.json');
+  const { results, schedule } = previewReport(reportPath);
+  assert.match(results.instagram, /\n\nHeat 125–121 Wizards\n📝 Quarter 4: WAS 33, MIA 42\./);
+  assert.match(results.instagram, /Trail Blazers 118–109 Jazz\n📝 Quarter 2: UTA 29, POR 40\.\n\n📲 mosport\.app\n\n#NBA/);
+  // The published analysis of these three games carries Magazine's own researchPrediction with a pick and a HIT
+  // check. That is not an official pick of the MOSPORT engine (Founder 2026-12-05: engine picks only), and the
+  // engine issues none today, so no platform's copy shows a pick, a hit/miss mark or a picks total.
+  const index = require('../../scripts/preview-daily-social-copy.js').buildCaptionEvidence().index;
+  for (const game of require(reportPath).finals)
+    assert.deepEqual([typeof index[game.nbaGameId].pick, index[game.nbaGameId].checkStatus], ['string', 'HIT']);
+  for (const text of [results.instagram, results.instagramComment, results.threadsSingle, ...results.threads, ...results.x,
+    schedule.instagram, schedule.threadsSingle, ...schedule.threads, ...schedule.x])
+    assert.doesNotMatch(text, /🎯|✅|❌|🔥|[Pp]ick|HIT|MISS/);
+  // A short slate keeps the full form on Threads: notes and the teams' accounts.
+  assert.equal(results.threadsSingle, results.threads[0]);
+  assert.match(results.threadsSingle, /📝 Quarter 4: WAS 33, MIA 42\.[\s\S]*#NBA @washwizards/);
+  assert.match(schedule.instagram, /76ers \(18-5\) @ Hawks \(13-8\)\n📝 PHI plays 2 calendar days after its previous game\./);
+  // The results note is the quarter-score sentence only: any other published postgame sentence is never quoted.
+  const evidence = require('../../scripts/preview-daily-social-copy.js').buildCaptionEvidence();
+  const other = structuredClone(evidence.index);
+  for (const flags of Object.values(other)) flags.postgameLines = (flags.postgameLines || []).filter(s => s.id !== 'decisive-quarter');
+  assert.doesNotMatch(Social.previewPlatformCopy(require(reportPath), { ...evidence, index: other }).results.instagram, /📝/);
+  // Old evidence shapes that still carry a researchPrediction pick change nothing: the builder does not read one.
+  const legacy = new Map(Object.keys(evidence.index).map(id => [id, { pick: evidence.index[id].pick, inputs: evidence.records.get(id) }]));
+  assert.deepEqual(Social.previewPlatformCopy(require(reportPath), { ...evidence, pregame: legacy }).results, results);
+  const withoutEvidence = Social.previewPlatformCopy(require(reportPath));
+  assert.doesNotMatch(withoutEvidence.results.instagram, /✅|❌|picks|📝/);
+  assert.match(withoutEvidence.results.instagram, /Heat 125–121 Wizards\nCavaliers 116–104 Bulls/);
+  assert.doesNotMatch(withoutEvidence.schedule.instagram, /🎯|📝|\(18-5\)/);
+});
+
+test('results note: the quarter-score line prints only when the published box adds up to the official final', () => {
+  const { buildCaptionEvidence } = require('../../scripts/preview-daily-social-copy.js');
+  const report = require(path.join(__dirname, '../../site/data/daily/2026-12-03.json'));
+  const evidence = buildCaptionEvidence();
+  const game = report.finals[0], id = game.nbaGameId;
+  assert.deepEqual([game.away, game.awayScore, game.home, game.homeScore], ['WAS', 121, 'MIA', 125]);   // the official final
+  const real = evidence.boxes[id];
+  const total = (box, side) => box[side].periods.reduce((sum, n) => sum + n, 0);
+  assert.deepEqual([real.away.team, total(real, 'away'), real.home.team, total(real, 'home')], ['WAS', 121, 'MIA', 125]);
+  const ROW = 'Heat 125–121 Wizards', NOTE = '📝 Quarter 4: WAS 33, MIA 42.', NEXT = 'Cavaliers 116–104 Bulls';
+  const texts = published => {
+    const { results } = Social.previewPlatformCopy(report, published);
+    return [results.instagram, results.threadsSingle, results.threads.join('\n'), results.x.join('\n')];
+  };
+  // Matching box: the note is under its game on every platform.
+  for (const text of texts(evidence)) assert.ok(text.includes(ROW + '\n' + NOTE + '\n' + NEXT));
+
+  const box = change => { const b = structuredClone(real); change(b); return b; };
+  const cases = {
+    'away total one point high': box(b => { b.away.periods[0] += 1; }),
+    'away total one point low': box(b => { b.away.periods[3] -= 1; }),
+    'home total one point high': box(b => { b.home.periods[0] += 1; }),
+    'home total one point low': box(b => { b.home.periods[3] -= 1; }),
+    'both totals off by the same amount (same margin)': box(b => { b.away.periods[1] += 2; b.home.periods[1] += 2; }),
+    'totals swapped between the teams': box(b => { [b.away.periods, b.home.periods] = [b.home.periods, b.away.periods]; }),
+    'home and away teams swapped': box(b => { [b.away, b.home] = [b.home, b.away]; }),
+    'home and away codes swapped, periods in place': box(b => { [b.away.team, b.home.team] = [b.home.team, b.away.team]; }),
+    'another team in the away slot': box(b => { b.away.team = 'CHI'; }),
+    'no periods': box(b => { b.away.periods = []; b.home.periods = []; }),
+    'no box for this game': undefined
+  };
+  for (const [name, changed] of Object.entries(cases)) {
+    const boxes = structuredClone(evidence.boxes);
+    if (changed) boxes[id] = changed; else delete boxes[id];
+    for (const text of texts({ ...evidence, boxes })) {
+      // No note for this game: its row is followed directly by the next game. The other two games keep theirs.
+      assert.ok(text.includes(ROW + '\n' + NEXT), name);
+      assert.ok(!text.includes('WAS 33'), name);
+      assert.equal((text.match(/📝/g) || []).length, 2, name);
+      // The score stays the official final of the report. No number of the unmatched box reaches the text.
+      const row = text.split('\n').find(line => line.includes('Wizards'));
+      assert.equal(row, ROW, name);
+      if (changed) for (const side of ['away', 'home']) {
+        const sum = total(changed, side);
+        if (![121, 125].includes(sum)) assert.ok(!new RegExp('\\b' + sum + '\\b').test(text), name + ': box total ' + sum);
+      }
+    }
+  }
+  // No boxes at all: no note anywhere; scores are still the report's.
+  for (const text of texts({ ...evidence, boxes: undefined })) {
+    assert.doesNotMatch(text, /📝/);
+    assert.ok(text.includes(ROW + '\n' + NEXT + '\nTrail Blazers 118–109 Jazz'));
+  }
+  // A matching box alone is not enough, and it is never turned into a sentence here: the published quarter-score
+  // sentence must exist, the review must be published, and the analysis must belong to this exact fixture.
+  const index = change => { const i = structuredClone(evidence.index); change(i[id]); return { ...evidence, index: i }; };
+  const editions = change => { const m = new Map(evidence.editions); m.set(id, change({ ...m.get(id) })); return { ...evidence, editions: m }; };
+  for (const [name, published] of Object.entries({
+    'no quarter-score sentence, other postgame sentences present': index(f => { f.postgameLines = f.postgameLines.filter(s => s.id !== 'decisive-quarter'); assert.ok(f.postgameLines.length > 1); }),
+    'no postgame sentences': index(f => { delete f.postgameLines; }),
+    'review not published': index(f => { f.postgame = false; }),
+    'analysis withheld for this game': index(f => { f.allowAnalysis = false; }),
+    'published fixture has another tipoff': editions(e => ({ ...e, tipoff: '2026-12-04T01:00:00Z' })),
+    'published fixture has the teams the other way round': editions(e => ({ ...e, away: e.home, home: e.away }))
+  })) for (const text of texts(published)) {
+    assert.ok(text.includes(ROW + '\n' + NEXT), name);
+    assert.equal((text.match(/📝/g) || []).length, 2, name);
+  }
+});
+
+test('NBA tag table has 30 teams and every enabled tag has a source URL', () => {
+  const table = require('../../scripts/nba-team-social-sources.json');
+  assert.equal(Object.keys(table).length, 30);
+  for (const team of Object.values(table)) {
+    for (const [platform, record] of Object.entries(team)) {
+      if (record === null) continue;
+      assert.match(record.value, platform === 'hashtag' ? /^#[a-z0-9]+$/i : /^@[a-z0-9_.]+$/i);
+      assert.ok(['www.nba.com', 'cdn.nba.com', 'www.threads.com', 'www.instagram.com', 'linktr.ee'].includes(new URL(record.source).hostname));
+    }
+  }
+});

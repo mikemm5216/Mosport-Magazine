@@ -393,6 +393,147 @@ function scheduledScheduleDay(nowIso, opts = {}) {
   throw new Blocked('SCHEDULE_FILE_MISSING', 'ET ' + slateDay + ' has ' + slate.length + ' games but ' + socialRel(day) + ' has no 今日賽程 column');
 }
 
+function emojiHeading(column, day) {
+  if (column === 'results') return "🏁 MOSPORT Last Night's Results｜ET " + D.md(day);
+  const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' })
+    .format(new Date(day + 'T12:00:00Z'));
+  return "🏀 MOSPORT Today's Games｜Taipei " + D.md(day) + ' (' + weekday + ')';
+}
+
+function previewPlatformCopy(report, published = {}) {
+  const tags = require('./nba-team-social-sources.json');
+  const facts = columnFacts(report);
+  const nick = code => D.nick(code, 'en');
+  const copies = {};
+  const format = (column, heading, rows, footer) => {
+    const body = [heading, rows.map(row => row.full).join('\n'), footer].join('\n\n');
+    const codesFor = chosen => [...new Set(chosen.flatMap(row => [row.game.away, row.game.home]))];
+    const sourceValues = (field, chosen = rows) => codesFor(chosen).map(code => tags[code]?.[field]?.value).filter(Boolean);
+    const hashtags = ['#NBA', '#MOSPORT', column === 'schedule' ? '#NBASchedule' : '#NBAResults'];
+    const chars = text => text.length;
+    const xLength = text => weightedLength(text.replace(/(^|\s)mosport\.app(?=\s|$)/g, '$1https://mosport.app'));
+    const compose = (content, suffix) => suffix.length ? content + '\n\n' + suffix.join(' ') : content;
+    const turn = (measure, limit, rootSuffix, tagsFor, numbered) => {
+      const whole = compose(body, [...rootSuffix, ...tagsFor(rows)]);
+      if (measure(whole) <= limit) return [whole];
+      const groups = [];
+      const room = limit - (numbered ? 10 : 0);
+      const formatGroup = (games, first) => {
+        const text = games.map(row => row.full).join('\n');
+        return first ? compose([heading, text, footer].filter(Boolean).join('\n\n'), rootSuffix) : text;
+      };
+      let group = [];
+      for (const row of rows) {
+        const next = [...group, row];
+        if (measure(formatGroup(next, groups.length === 0)) <= room) {
+          group = next;
+          continue;
+        }
+        if (group.length) {
+          groups.push(group);
+          group = [row];
+        } else {
+          // The first game may require a reply of its own. Keep the root heading/link.
+          if (groups.length) throw new Blocked('SOCIAL_GAME_EXCEEDS_PLATFORM_LIMIT', row.game.nbaGameId);
+          groups.push([]);
+          group = [row];
+        }
+        if (measure(formatGroup(group, false)) > room)
+          throw new Blocked('SOCIAL_GAME_EXCEEDS_PLATFORM_LIMIT', row.game.nbaGameId);
+      }
+      if (group.length) groups.push(group);
+      const posts = groups.map((games, i) => formatGroup(games, i === 0));
+      const suffix = numbered ? tagsFor(rows) : [];
+      if (numbered) {
+        let last = posts.length - 1;
+        if (suffix.length && measure(compose(posts[last], suffix)) > room && measure(suffix.join(' ')) <= room)
+          posts.push(suffix.join(' '));
+        else {
+          while (suffix.length && measure(compose(posts[last], suffix)) > room) suffix.pop();
+          posts[last] = compose(posts[last], suffix);
+        }
+      } else for (const [i, games] of groups.entries()) {
+        const mentions = tagsFor(games);
+        while (mentions.length && measure(compose(posts[i], mentions)) > room) mentions.pop();
+        posts[i] = compose(posts[i], mentions);
+      }
+      return numbered && posts.length > 1 ? posts.map((post, i) => (i + 1) + '/' + posts.length + '\n' + post) : posts;
+    };
+    // Instagram: the tags are part of the caption itself (Founder 2026-12-05: tag generously, and a first
+    // comment is not posted automatically). At most 5 hashtags, then the teams' accounts. When a long slate
+    // leaves no room, accounts are dropped from the end; the games and the hashtags are never cut.
+    const igHashtags = [...new Set([...hashtags, ...sourceValues('hashtag')])].slice(0, 5);
+    const igMentions = [...new Set(sourceValues('instagram'))].slice(0, 20);
+    const igCaption = () => {
+      if (chars(compose(body, igHashtags)) > IG_LIMIT) return chars(body) <= IG_LIMIT ? body : null;
+      const mentions = [...igMentions];
+      while (mentions.length && chars(compose(body, [...igHashtags, ...mentions])) > IG_LIMIT) mentions.pop();
+      return compose(body, [...igHashtags, ...mentions]);
+    };
+    // Threads as one post, the only form the publisher sends: every game and its score always stay. What
+    // gives way on a long slate, in order: the team accounts, the note lines, then nicknames for team codes.
+    const single = (pick, suffix) => compose([heading, rows.map(pick).join('\n'), footer].join('\n\n'), suffix);
+    const threadsMentions = [...new Set(sourceValues('threads'))];
+    const threadsSingle = [single(r => r.full, ['#NBA', ...threadsMentions]), single(r => r.full, ['#NBA']),
+      single(r => r.plain, ['#NBA']), single(r => r.compact, ['#NBA'])].find(text => chars(text) <= THREADS_LIMIT) || null;
+    return {
+      body,
+      instagram: igCaption(),
+      instagramComment: igHashtags.concat(igMentions).join(' '),
+      threadsSingle,
+      threads: turn(chars, THREADS_LIMIT, ['#NBA'], games => sourceValues('threads', games), false),
+      x: turn(xLength, X_LIMIT, [], games => [...new Set([...hashtags, ...sourceValues('x', games), ...sourceValues('hashtag', games)])], true)
+    };
+  };
+  const evidence = (game, final) => {
+    const edition = published.editions?.get(game.nbaGameId);
+    if (!edition || edition.away !== game.away || edition.home !== game.home || edition.tipoff !== game.tipoff) return {};
+    const flags = published.index?.[game.nbaGameId];
+    if (flags?.pregame !== true || flags.allowAnalysis === false) return {};
+    // No pick, HIT/MISS or picks total is read here. Those marks belong to an official pick issued by the MOSPORT
+    // engine (World, Mosport-NBA) with its official settlement (Founder 2026-12-05). The engine issues none today
+    // (NOT_ISSUED) and the public release carries none; Magazine's own researchPrediction is not a substitute.
+    // Putting them back needs an A contract field for the official pick and its settlement first (L1).
+    const records = published.records?.get(game.nbaGameId);
+    const box = published.boxes?.[game.nbaGameId];
+    const matchesFinal = final && box?.away?.team === game.away && box?.home?.team === game.home &&
+      box.away.periods.reduce((sum, points) => sum + points, 0) === game.awayScore &&
+      box.home.periods.reduce((sum, points) => sum + points, 0) === game.homeScore;
+    const line = final
+      // Results note: only the quarter-score sentence, and only when the published box adds up to the official final.
+      ? (matchesFinal && flags.postgame ? flags.postgameLines?.find(s => s.id === 'decisive-quarter')?.en : null)
+      : flags.pregameLines?.find(s => !s.id.endsWith('-record'))?.en;
+    return { records, line };
+  };
+  const row = (game, plain, compact, line) => ({ game, plain, compact, full: line ? plain + '\n📝 ' + line : plain });
+  if (facts.finals.length) {
+    const rows = facts.finals.map(game => {
+      const { line } = evidence(game, true);
+      const awayWon = game.awayScore > game.homeScore;
+      const winner = awayWon ? game.away : game.home;
+      const loser = awayWon ? game.home : game.away;
+      const [high, low] = awayWon ? [game.awayScore, game.homeScore] : [game.homeScore, game.awayScore];
+      const score = ' ' + high + '–' + low + ' ';
+      return row(game, nick(winner) + score + nick(loser), winner + score + loser, line);
+    });
+    copies.results = format('results', emojiHeading('results', facts.leagueDay), rows, '📲 mosport.app');
+  }
+  if (facts.slate.length) {
+    const rows = facts.slate.map(game => {
+      const { records, line } = evidence(game, false);
+      const label = side => {
+        const rec = records?.[side];
+        return nick(game[side]) + (rec ? ' (' + rec.wins + '-' + rec.losses + ')' : '');
+      };
+      const time = '⏰ ' + D.firstTip({ slate: [game] }).time + ' ';
+      const plain = time + label('away') + ' @ ' + label('home');
+      return row(game, plain, time + game.away + ' @ ' + game.home, line);
+    });
+    copies.schedule = format('schedule', emojiHeading('schedule', D.firstTip(facts).day), rows, '📲 Full breakdown 👉 mosport.app');
+  }
+  return copies;
+}
+
 /* ---------- rendering (Playwright, offline) ---------- */
 async function renderImages(plan, opts = {}) {
   const R = require('./render-daily-social-d.js');
@@ -499,5 +640,5 @@ module.exports = {
   KIND_DAILY, KIND_SCHEDULE,
   socialRel, imageRel, publicUrl, columnMarker, parseMarker, xAutolinkLength,
   resultsText, scheduleText, measure, planColumns, columnFacts4Hash, factsSha, scheduleOnlyReport, buildDocument,
-  validateDocument, checkAgainstSource, checkAgainstSchedule, scheduledScheduleDay, renderImages, writeSocial, main, sha256
+  validateDocument, checkAgainstSource, checkAgainstSchedule, scheduledScheduleDay, renderImages, writeSocial, main, sha256, previewPlatformCopy
 };

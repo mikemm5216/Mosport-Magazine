@@ -1,0 +1,500 @@
+{
+  "ATL": {
+    "hashtag": {
+      "value": "#TrueToAtlanta",
+      "source": "https://www.nba.com/hawks/connect?formsuccess=1"
+    },
+    "instagram": {
+      "value": "@atlhawks",
+      "source": "https://www.nba.com/hawks/"
+    },
+    "threads": {
+      "value": "@atlhawks",
+      "source": "https://www.threads.com/@atlhawks"
+    },
+    "x": {
+      "value": "@ATLHawks",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "BKN": {
+    "hashtag": {
+      "value": "#NetsWorld",
+      "source": "https://www.threads.com/@brooklynnets"
+    },
+    "instagram": {
+      "value": "@BrooklynNets",
+      "source": "https://www.instagram.com/BrooklynNets/"
+    },
+    "threads": {
+      "value": "@brooklynnets",
+      "source": "https://www.threads.com/@brooklynnets"
+    },
+    "x": {
+      "value": "@BrooklynNets",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "BOS": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@celtics",
+      "source": "https://www.nba.com/celtics/"
+    },
+    "threads": {
+      "value": "@celtics",
+      "source": "https://www.nba.com/celtics/"
+    },
+    "x": {
+      "value": "@celtics",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "CHA": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@hornets",
+      "source": "https://www.nba.com/hornets/"
+    },
+    "threads": {
+      "value": "@hornets",
+      "source": "https://www.threads.com/@hornets"
+    },
+    "x": {
+      "value": "@hornets",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "CHI": {
+    "hashtag": {
+      "value": "#SeeRed",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    },
+    "instagram": {
+      "value": "@chicagobulls",
+      "source": "https://www.nba.com/bulls/"
+    },
+    "threads": {
+      "value": "@chicagobulls",
+      "source": "https://www.threads.com/@chicagobulls"
+    },
+    "x": {
+      "value": "@chicagobulls",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "CLE": {
+    "hashtag": {
+      "value": "#LetEmKnow",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    },
+    "instagram": {
+      "value": "@Cavs",
+      "source": "https://www.nba.com/cavaliers/"
+    },
+    "threads": {
+      "value": "@cavs",
+      "source": "https://www.nba.com/cavaliers/"
+    },
+    "x": {
+      "value": "@cavs",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "DAL": {
+    "hashtag": {
+      "value": "#MFFL",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    },
+    "instagram": {
+      "value": "@dallasmavs",
+      "source": "https://www.nba.com/mavericks/"
+    },
+    "threads": {
+      "value": "@dallasmavs",
+      "source": "https://www.threads.com/@dallasmavs"
+    },
+    "x": {
+      "value": "@dallasmavs",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "DEN": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@nuggets",
+      "source": "https://www.nba.com/nuggets/"
+    },
+    "threads": {
+      "value": "@nuggets",
+      "source": "https://www.nba.com/nuggets/"
+    },
+    "x": {
+      "value": "@nuggets",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "DET": {
+    "hashtag": {
+      "value": "#WhatUpDoe",
+      "source": "https://www.threads.com/@detroitpistons"
+    },
+    "instagram": {
+      "value": "@detroitpistons",
+      "source": "https://www.nba.com/pistons/"
+    },
+    "threads": {
+      "value": "@detroitpistons",
+      "source": "https://www.threads.com/@detroitpistons"
+    },
+    "x": {
+      "value": "@DetroitPistons",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "GSW": {
+    "hashtag": {
+      "value": "#DubNation",
+      "source": "https://www.threads.com/@warriors"
+    },
+    "instagram": {
+      "value": "@warriors",
+      "source": "https://www.instagram.com/warriors/"
+    },
+    "threads": {
+      "value": "@warriors",
+      "source": "https://www.threads.com/@warriors"
+    },
+    "x": {
+      "value": "@warriors",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "HOU": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@HoustonRockets",
+      "source": "https://linktr.ee/HoustonRockets"
+    },
+    "threads": {
+      "value": "@houstonrockets",
+      "source": "https://www.threads.com/@houstonrockets"
+    },
+    "x": {
+      "value": "@HoustonRockets",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "IND": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@Pacers",
+      "source": "https://cdn.nba.com/teams/uploads/sites/1610612758/2023/10/2023-24SacramentoKingsMediaGuide.pdf#page=330"
+    },
+    "threads": {
+      "value": "@pacers",
+      "source": "https://www.threads.com/@pacers"
+    },
+    "x": {
+      "value": "@Pacers",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "LAC": {
+    "hashtag": {
+      "value": "#ClipperNation",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    },
+    "instagram": {
+      "value": "@laclippers",
+      "source": "https://www.nba.com/clippers/"
+    },
+    "threads": {
+      "value": "@laclippers",
+      "source": "https://www.threads.com/@laclippers"
+    },
+    "x": {
+      "value": "@LAClippers",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "LAL": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@lakers",
+      "source": "https://www.nba.com/lakers/"
+    },
+    "threads": {
+      "value": "@lakers",
+      "source": "https://www.nba.com/lakers/"
+    },
+    "x": {
+      "value": "@Lakers",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "MEM": {
+    "hashtag": {
+      "value": "#BigMemphis",
+      "source": "https://www.threads.com/@memgrizz"
+    },
+    "instagram": {
+      "value": "@memgrizz",
+      "source": "https://www.nba.com/grizzlies/"
+    },
+    "threads": {
+      "value": "@memgrizz",
+      "source": "https://www.threads.com/@memgrizz"
+    },
+    "x": {
+      "value": "@memgrizz",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "MIA": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@MiamiHeat",
+      "source": "https://www.nba.com/heat/"
+    },
+    "threads": {
+      "value": "@miamiheat",
+      "source": "https://www.nba.com/heat/"
+    },
+    "x": {
+      "value": "@MiamiHEAT",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "MIL": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@Bucks",
+      "source": "https://www.instagram.com/Bucks/"
+    },
+    "threads": {
+      "value": "@bucks",
+      "source": "https://www.threads.com/@bucks"
+    },
+    "x": {
+      "value": "@Bucks",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "MIN": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@timberwolves",
+      "source": "https://www.nba.com/timberwolves/"
+    },
+    "threads": {
+      "value": "@timberwolves",
+      "source": "https://www.nba.com/timberwolves/"
+    },
+    "x": {
+      "value": "@Timberwolves",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "NOP": {
+    "hashtag": {
+      "value": "#Pelicans",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    },
+    "instagram": {
+      "value": "@pelicansnba",
+      "source": "https://www.nba.com/pelicans/"
+    },
+    "threads": {
+      "value": "@pelicansnba",
+      "source": "https://www.threads.com/@pelicansnba"
+    },
+    "x": {
+      "value": "@PelicansNBA",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "NYK": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@nyknicks",
+      "source": "https://www.nba.com/knicks/"
+    },
+    "threads": {
+      "value": "@nyknicks",
+      "source": "https://www.nba.com/knicks/"
+    },
+    "x": {
+      "value": "@nyknicks",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "OKC": {
+    "hashtag": {
+      "value": "#ThunderUp",
+      "source": "https://www.threads.com/@okcthunder"
+    },
+    "instagram": {
+      "value": "@okcthunder",
+      "source": "https://www.nba.com/thunder/"
+    },
+    "threads": {
+      "value": "@okcthunder",
+      "source": "https://www.threads.com/@okcthunder"
+    },
+    "x": {
+      "value": "@okcthunder",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "ORL": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@orlandomagic",
+      "source": "https://www.nba.com/magic/"
+    },
+    "threads": {
+      "value": "@orlandomagic",
+      "source": "https://www.threads.com/@orlandomagic"
+    },
+    "x": {
+      "value": "@OrlandoMagic",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "PHI": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@Sixers",
+      "source": "https://www.nba.com/sixers/"
+    },
+    "threads": {
+      "value": "@sixers",
+      "source": "https://www.threads.com/@sixers"
+    },
+    "x": {
+      "value": "@sixers",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "PHX": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@Suns",
+      "source": "https://cdn.nba.com/teams/uploads/sites/1610612756/2026/10/Devin-Booker-Jersey-Giveaway-Sweepstakes-Rules-SLP-2026.pdf#page=3"
+    },
+    "threads": {
+      "value": "@suns",
+      "source": "https://www.threads.com/@suns"
+    },
+    "x": {
+      "value": "@Suns",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "POR": {
+    "hashtag": {
+      "value": "#RipCity",
+      "source": "https://www.threads.com/@trailblazers"
+    },
+    "instagram": {
+      "value": "@trailblazers",
+      "source": "https://www.nba.com/blazers/"
+    },
+    "threads": {
+      "value": "@trailblazers",
+      "source": "https://www.threads.com/@trailblazers"
+    },
+    "x": {
+      "value": "@trailblazers",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "SAC": {
+    "hashtag": {
+      "value": "#LightTheBeam",
+      "source": "https://www.threads.com/@sacramentokings"
+    },
+    "instagram": {
+      "value": "@sacramentokings",
+      "source": "https://www.nba.com/kings/"
+    },
+    "threads": {
+      "value": "@sacramentokings",
+      "source": "https://www.threads.com/@sacramentokings"
+    },
+    "x": {
+      "value": "@SacramentoKings",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "SAS": {
+    "hashtag": {
+      "value": "#PorVida",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    },
+    "instagram": {
+      "value": "@spurs",
+      "source": "https://www.nba.com/spurs/"
+    },
+    "threads": {
+      "value": "@spurs",
+      "source": "https://www.threads.com/@spurs"
+    },
+    "x": {
+      "value": "@spurs",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "TOR": {
+    "hashtag": null,
+    "instagram": {
+      "value": "@raptors",
+      "source": "https://www.nba.com/raptors/"
+    },
+    "threads": {
+      "value": "@raptors",
+      "source": "https://www.threads.com/@raptors"
+    },
+    "x": {
+      "value": "@Raptors",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "UTA": {
+    "hashtag": {
+      "value": "#TakeNote",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    },
+    "instagram": {
+      "value": "@utahjazz",
+      "source": "https://www.nba.com/jazz/"
+    },
+    "threads": {
+      "value": "@utahjazz",
+      "source": "https://www.threads.com/@utahjazz"
+    },
+    "x": {
+      "value": "@utahjazz",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  },
+  "WAS": {
+    "hashtag": {
+      "value": "#ForTheDistrict",
+      "source": "https://www.threads.com/@washwizards"
+    },
+    "instagram": {
+      "value": "@washwizards",
+      "source": "https://www.nba.com/wizards/"
+    },
+    "threads": {
+      "value": "@washwizards",
+      "source": "https://www.threads.com/@washwizards"
+    },
+    "x": {
+      "value": "@WashWizards",
+      "source": "https://www.nba.com/news/nba-teams-release-schedules-on-social-media"
+    }
+  }
+}
