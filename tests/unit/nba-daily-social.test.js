@@ -2057,16 +2057,29 @@ test('ET 12/4 cutover publishes per-platform root copy, exports X, and dedupes o
     if (name === '/data/daily/2026-12-04.json') return bufRes(Buffer.from(JSON.stringify(daily)));
     if (name === '/data/social/2026-12-04.json') return bufRes(Buffer.from(JSON.stringify(doc)));
     if (name === '/data/social/2026-12-04-results.jpg') return bufRes(jpegBuf);
+    if (name === '/public-release-manifest.json') { manifestReads++; return bufRes(Buffer.from(JSON.stringify({ sourceCommit: liveCommit }))); }
     return null;
   };
+  const COMMIT = 'a'.repeat(40);
+  let liveCommit = 'b'.repeat(40), manifestReads = 0;
   const fake = platformFake({ site: serve, readback: { threads: text => text.replace('#NBA', 'NBA') } });
-  const run = env => S.run({ leagueDay: '2026-12-04', column: 'results',
+  const run = env => S.run({ leagueDay: '2026-12-04', column: 'results', checkoutCommit: COMMIT, liveWait: { tries: 2, ms: 0 },
     now: '2026-12-05T09:30:00Z', env, fetch: fake.fetch });
+  // The live site was built from another commit: the copy would quote analysis readers cannot see. Nothing is sent.
+  await assert.rejects(run(bothEnv(tmpReceipts(t))), err => /^EMOJI_RESULTS_SOURCE_COMMIT_MISMATCH: live=bbbbbbbbbbbb checkout=aaaaaaaaaaaa$/.test(err.result.reason));
+  assert.equal(fake.sent.instagram.length + fake.sent.threads.length, 0);
+  assert.equal(manifestReads, 2); // a bounded wait, then refused
+  liveCommit = COMMIT;
   const out = (await run(bothEnv(tmpReceipts(t)))).columns.results;
   assert.equal(out.instagram.state, 'PUBLISHED');
   assert.equal(out.threads.state, 'PUBLISHED');
   assert.match(fake.sent.instagram[0].caption, /^🏁 MOSPORT Last Night's Results｜ET 12\/4/);
   assert.match(fake.sent.threads[0].text, /#NBA/);
+  // Instagram carries its tags in the caption itself: at most 5 hashtags and the teams' accounts.
+  const igTags = fake.sent.instagram[0].caption.split('\n').at(-1).split(' ');
+  assert.deepEqual(igTags.filter(tag => tag.startsWith('#')).slice(0, 3), ['#NBA', '#MOSPORT', '#NBAResults']);
+  assert.ok(igTags.filter(tag => tag.startsWith('#')).length <= 5);
+  assert.equal(igTags.filter(tag => tag.startsWith('@')).length, 4);
   assert.notEqual(fake.sent.instagram[0].caption, fake.sent.threads[0].text);
   assert.equal(out.instagram.textSha256, sha(Buffer.from(fake.sent.instagram[0].caption)));
   assert.equal(out.threads.textSha256, sha(Buffer.from(fake.sent.threads[0].text)));

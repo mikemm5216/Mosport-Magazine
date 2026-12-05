@@ -459,11 +459,28 @@ function previewPlatformCopy(report, published = {}) {
       }
       return numbered && posts.length > 1 ? posts.map((post, i) => (i + 1) + '/' + posts.length + '\n' + post) : posts;
     };
+    // Instagram: the tags are part of the caption itself (Founder 2026-12-05: tag generously, and a first
+    // comment is not posted automatically). At most 5 hashtags, then the teams' accounts. When a long slate
+    // leaves no room, accounts are dropped from the end; the games and the hashtags are never cut.
+    const igHashtags = [...new Set([...hashtags, ...sourceValues('hashtag')])].slice(0, 5);
+    const igMentions = [...new Set(sourceValues('instagram'))].slice(0, 20);
+    const igCaption = () => {
+      if (chars(compose(body, igHashtags)) > IG_LIMIT) return chars(body) <= IG_LIMIT ? body : null;
+      const mentions = [...igMentions];
+      while (mentions.length && chars(compose(body, [...igHashtags, ...mentions])) > IG_LIMIT) mentions.pop();
+      return compose(body, [...igHashtags, ...mentions]);
+    };
+    // Threads as one post, the only form the publisher sends: every game and its score always stay. What
+    // gives way on a long slate, in order: the team accounts, the note lines, then nicknames for team codes.
+    const single = (pick, suffix) => compose([heading, rows.map(pick).join('\n'), footer].join('\n\n'), suffix);
+    const threadsMentions = [...new Set(sourceValues('threads'))];
+    const threadsSingle = [single(r => r.full, ['#NBA', ...threadsMentions]), single(r => r.full, ['#NBA']),
+      single(r => r.plain, ['#NBA']), single(r => r.compact, ['#NBA'])].find(text => chars(text) <= THREADS_LIMIT) || null;
     return {
       body,
-      instagram: chars(body) <= IG_LIMIT ? body : null,
-      instagramComment: [...new Set([...hashtags, ...sourceValues('hashtag')])].slice(0, 5)
-        .concat([...new Set(sourceValues('instagram'))].slice(0, 20)).join(' '),
+      instagram: igCaption(),
+      instagramComment: igHashtags.concat(igMentions).join(' '),
+      threadsSingle,
       threads: turn(chars, THREADS_LIMIT, ['#NBA'], games => sourceValues('threads', games), false),
       x: turn(xLength, X_LIMIT, [], games => [...new Set([...hashtags, ...sourceValues('x', games), ...sourceValues('hashtag', games)])], true)
     };

@@ -482,9 +482,18 @@ test('emoji series: ET 12/2 keeps every game on all platforms and observes platf
   assert.ok(results.x.every((s, i) => s.startsWith((i + 1) + '/' + results.x.length + '\n') &&
     Social.xAutolinkLength(s.replace(/\bmosport\.app/g, 'www.mosport.app')) <= 280));
   assert.ok(results.x.slice(0, -1).every(s => !s.includes('#')));
-  assert.doesNotMatch(results.instagram, /(?:^|\s)[#@]\w/);
-  assert.equal((results.instagramComment.match(/#/g) || []).length, 5);
-  assert.ok((results.instagramComment.match(/@/g) || []).length <= 20);
+  // Instagram: tags are in the caption (not only in a first comment nobody posts): 5 hashtags at most, then accounts.
+  const igTags = results.instagram.split('\n').at(-1).split(' ');
+  assert.equal(igTags.filter(tag => tag.startsWith('#')).length, 5);
+  assert.ok(igTags.filter(tag => tag.startsWith('@')).length > 0 && igTags.filter(tag => tag.startsWith('@')).length <= 20);
+  assert.ok(results.instagram.length <= 2200);
+  assert.equal(results.instagramComment, igTags.join(' '));
+  // Threads as the one post the publisher sends: all 11 games and scores, one topic tag, within 500.
+  assert.ok(results.threadsSingle.length <= 500);
+  assert.equal((results.threadsSingle.match(/#/g) || []).length, 1);
+  const scores = value => (value.match(/\d+–\d+/g) || []);
+  assert.deepEqual(scores(results.threadsSingle), scores(lines(results.instagram).join('\n')));
+  assert.equal(scores(results.threadsSingle).length, 11);
 });
 
 test('emoji series: highlights quote pinned public analysis; unverified evidence is omitted', () => {
@@ -493,6 +502,9 @@ test('emoji series: highlights quote pinned public analysis; unverified evidence
   const { results, schedule } = previewReport(reportPath);
   assert.match(results.instagram, /✅ Heat 125–121 Wizards\n📝 Quarter 4: WAS 33, MIA 42\./);
   assert.match(results.instagram, /🔥 Mosport picks 3\/3/);
+  // A short slate keeps the full form on Threads: notes and the teams' accounts.
+  assert.equal(results.threadsSingle, results.threads[0]);
+  assert.match(results.threadsSingle, /📝 Quarter 4: WAS 33, MIA 42\.[\s\S]*#NBA @washwizards/);
   assert.match(schedule.instagram, /76ers \(18-5\) @ Hawks \(13-8\)\n🎯 Mosport pick: 76ers\n📝 PHI plays 2 calendar days after its previous game\./);
   const withoutEvidence = Social.previewPlatformCopy(require(reportPath));
   assert.doesNotMatch(withoutEvidence.results.instagram, /✅|❌|picks|📝/);

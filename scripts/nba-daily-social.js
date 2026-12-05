@@ -372,22 +372,49 @@ const textSha = t => createHash('sha256').update(String(t), 'utf8').digest('hex'
 const normText = t => String(t || '').normalize('NFC').replace(/\r\n/g, '\n').trim();
 const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
 
-// The Founder-approved ET 12/4 single-post rollout. Keep the existing schedule,
-// workflow and receipt shape, and never silently use the legacy copy for this slot.
-const EMOJI_RESULTS_DAY = '2026-12-04';
-const EMOJI_RESULTS_GAMES = ['0022601202', '0022601203'];
+// The Founder-approved single-post results copy: every 「昨日賽果」 column from ET 2026-12-04 on. Keep the
+// existing schedule, workflow and receipt shape, and never fall back to the legacy copy for these days: a day
+// this copy cannot be built for is refused and alerted, not posted in the old wording.
+const EMOJI_RESULTS_FROM = '2026-12-04';
 
 function resultsCutover(column, report, entry) {
-  if (column !== 'results' || report.leagueDay !== EMOJI_RESULTS_DAY) return null;
+  if (column !== 'results' || !(report.leagueDay >= EMOJI_RESULTS_FROM)) return null;
+  // The post covers exactly the finals of the verified daily report, the same games as the column's card.
   const ids = report.finals.map(game => String(game.nbaGameId)).sort();
-  if (JSON.stringify(ids) !== JSON.stringify(EMOJI_RESULTS_GAMES) ||
-      JSON.stringify([...entry.games].sort()) !== JSON.stringify(ids))
-    throw new Error('EMOJI_RESULTS_NEED_BOTH_CONFIRMED_FINALS');
+  if (!ids.length || JSON.stringify([...entry.games].sort()) !== JSON.stringify(ids))
+    throw new Error('EMOJI_RESULTS_NEED_EVERY_CONFIRMED_FINAL');
   const { buildCaptionEvidence } = require('./preview-daily-social-copy.js');
   const copy = Social.previewPlatformCopy({ ...report, slate: [] }, buildCaptionEvidence()).results;
-  if (!copy?.instagram || copy.threads.length !== 1 || !copy.x.length)
+  if (!copy?.instagram || !copy.threadsSingle || !copy.x.length)
     throw new Error('EMOJI_RESULTS_SINGLE_POST_LIMIT');
-  return { instagram: copy.instagram, threads: copy.threads[0], x: copy.x };
+  return { instagram: copy.instagram, threads: copy.threadsSingle, x: copy.x };
+}
+
+/** The commit this checkout is at: the copy's picks, checks and notes are built from these files. */
+function checkoutCommit() {
+  return require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }).trim();
+}
+
+/**
+ * The new copy quotes the public analysis as built from this checkout. It may only be posted when the live
+ * site was built from the same commit, so nothing is quoted that readers cannot see on www.mosport.app.
+ * A production build takes seconds, so a short bounded wait covers a merge that landed just before the slot;
+ * after it the post is refused (the job fails and the existing alert opens). Nothing is posted meanwhile.
+ */
+async function assertCheckoutIsLive(fetchImpl, commit, wait = {}) {
+  if (!/^[0-9a-f]{40}$/.test(commit || '')) throw new Error('EMOJI_RESULTS_CHECKOUT_COMMIT_UNKNOWN');
+  const tries = wait.tries ?? 5, ms = wait.ms ?? 30000;
+  let reason;
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise(r => setTimeout(r, ms));
+    const res = await fetchBytes(fetchImpl, SITE + '/public-release-manifest.json?commit=' + commit.slice(0, 12) + '-' + i);
+    if (res.status !== 200) { reason = 'EMOJI_RESULTS_LIVE_MANIFEST_HTTP_' + res.status; continue; }
+    let live;
+    try { live = JSON.parse(res.buf.toString('utf8')).sourceCommit; } catch { live = null; }
+    if (live === commit) return;
+    reason = 'EMOJI_RESULTS_SOURCE_COMMIT_MISMATCH: live=' + String(live).slice(0, 12) + ' checkout=' + commit.slice(0, 12);
+  }
+  throw new Error(reason);
 }
 
 const publishedCopy = (col, platform) => col.platformCopy?.[platform] ?? col.entry.text;
@@ -810,6 +837,7 @@ async function run(opts) {
       const copy = resultsCutover(col.column, live.report, col.entry);
       if (!copy) continue;
       if (opts.correction) throw new Error('EMOJI_RESULTS_CORRECTION_REQUIRES_REVIEW');
+      await assertCheckoutIsLive(fetchImpl, opts.checkoutCommit || checkoutCommit(), opts.liveWait);
       col.platformCopy = copy;
       col.contentHash = shaOf(JSON.stringify([col.contentHash, copy.instagram, copy.threads]));
     }
