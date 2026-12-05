@@ -133,6 +133,7 @@
   const p = new URLSearchParams(location.search);
   const requested = p.get('game');
   const config = root.MOSPORT_CONFIG;
+  const social = root.MOSPORT_SOCIAL_CARD;
   const editions = [...(config.editions || []), ...(config.seasonEditions || [])];
   const taipeiDate = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Taipei' });
   const dateKey = value => taipeiDate.format(new Date(value));
@@ -141,7 +142,7 @@
   const dateParam = p.get('date');
   const date = viewedGame ? dateKey(viewedGame.tipoff) : /^\d{4}-\d{2}-\d{2}$/.test(dateParam || '') &&
     Number.isFinite(Date.parse(dateParam)) ? dateParam : dateKey(openedAt);
-  const dayEditions = editions.filter(e => dateKey(e.tipoff) === date);
+  const dayEditions = social ? [] : editions.filter(e => dateKey(e.tipoff) === date);
   const defaultId = dayEditions.find(e => Date.parse(e.availableAt) <= openedAt)?.id;
   const activeId = p.get('schedule') || (viewedGame && Date.parse(viewedGame.availableAt) <= openedAt ? viewedGame.id : defaultId);
   const records = new Map();
@@ -178,7 +179,7 @@
   // Standings are optional: a 404, a network error, `conferences: null` or a
   // malformed file all mean the standings and STREAK WATCH blocks are absent.
   let standings = null;
-  if (!p.has('fixture') && !p.has('issue')) {
+  if (!social && !p.has('fixture') && !p.has('issue')) {
     fetch('data/nba-standings.json', { cache: 'no-store' })
       .then(res => res.ok ? res.json() : null)
       .then(raw => {
@@ -216,7 +217,11 @@
     if (stale) return tr(c, 'Schedule awaiting confirmation', '賽程待確認');
     return c.isFinal(g) ? c.T('final') : '';
   }
-  const tipTime = (c, g) => clock(c,g.tipoff) + ' ' + c.T('taipei');
+  const etClock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit'
+  });
+  const tipTime = (c, g) => clock(c,g.tipoff) + ' ' + c.T('taipei') +
+    (social ? ' (ET ' + etClock.format(new Date(g.tipoff)) + ')' : '');
   const other = side => side === 'away' ? 'home' : 'away';
   const periodName = i => i < 4 ? String(i+1) : 'OT' + (i > 4 ? i-3 : '');
   // The shared Reader V3 header (app.js). Match detail sits under Schedule.
@@ -233,7 +238,7 @@
   // One score table for every surface. Period columns appear only with a box;
   // the highest single-period score of the game is marked.
   function scoreTable(c, g, opts) {
-    const final = c.isFinal(g), box = final && g.box;
+    const final = c.isFinal(g), box = final && !opts.totalsOnly && g.box;
     const top = box ? Math.max(...box.away.periods, ...box.home.periods) : null;
     const head = box ? '<thead><tr><td></td>' + box.away.periods.map((_, i) => '<th scope="col">' + periodName(i) + '</th>').join('') +
       '<th scope="col">' + tr(c,'T','總') + '</th></tr></thead>' : '';
@@ -246,7 +251,9 @@
       '"><caption class="sr-only">' +
       (box ? tr(c,'Quarter scores','逐節比分') : tr(c,'Matchup','對戰')) + '</caption>' + head + '<tbody>' + rows + '</tbody></table></div>';
   }
-  const recordOf = (g, side) => F.record(g.box, side);
+  const recordOf = (g, side) => F.record(
+    g.status === 'FINAL' ? g.box : { [side]: { record: g.allowAnalysis === false ? null : A.flags(g.gameId)?.pregameRecords?.[side] } }, side
+  );
   const venue = g => F.arena(g.box);
   function source(c, record, label) {
     return '<a class="source" href="' + c.esc(record.source.url) + '" target="_blank" rel="noopener noreferrer">' +
@@ -438,13 +445,13 @@
     if (!counts[filter]) filter = 'all';
     const cards = games.filter(r => matches(filter,r));
     const updated = day(c,date + 'T12:00:00+08:00');
-    const mast = '<div class="mast"><div class="issue"><b>NBA GAME DAY</b> · ' + c.esc(updated) +
-      ' · ' + c.T('taipei') + '</div><h1>MOSPORT</h1><p class="slogan">MORE THAN SPORT</p>' +
+    const issueDate = social?.kind === 'results' ? 'ET ' + social.leagueDay : c.esc(updated) + ' · ' + c.T('taipei');
+    const mast = '<div class="mast"><div class="issue"><b>NBA GAME DAY</b> · ' + issueDate + '</div><h1>MOSPORT</h1><p class="slogan">MORE THAN SPORT</p>' +
       '<p class="coach">BE YOUR OWN COACH</p></div>';
     const featured = lead ? '<a class="lead" href="' + pathTo(c,lead.gameId) + '"><div class="lead-top"><b>' + tr(c,'Featured matchup','本期焦點') +
       '</b><span>' + c.esc([status(c,lead,games[0].stale) || tipTime(c,lead), venue(lead)?.name].filter(Boolean).join(' · ')) + '</span></div>' + duo(c,lead) +
-      (lead.box ? scoreTable(c,lead,{}) : '') +
-      '<span class="action">' + (c.isFinal(lead) ? tr(c,'Game stats','看比賽數據') : tr(c,'Open matchup','進入比賽')) + ' →</span></a>' : '';
+      (!social && lead.box ? scoreTable(c,lead,{}) : '') +
+      (social ? '' : '<span class="action">' + (c.isFinal(lead) ? tr(c,'Game stats','看比賽數據') : tr(c,'Open matchup','進入比賽')) + ' →</span>') + '</a>' : '';
     const heading = '<h2>' + (scheduleView ? tr(c,'SCHEDULE','賽程') : date === currentDay ? 'TODAY' : 'GAME DAY') + (games.length ? ' <small>' +
       tr(c, games.length + (games.length === 1 ? ' game' : ' games'), (date === currentDay ? '今日 ' : '') + games.length + ' 場') + '</small>' : '') + '</h2>';
     // A filter that would show nothing is not offered.
@@ -455,7 +462,7 @@
     const listing = cards.map(({g, stale}) => {
       const label = status(c,g,stale);
       const final = c.isFinal(g);
-      const { summary, analysis } = A.listCard(c, g, final);
+      const { summary, analysis, pickStatus, hasPick, hasCheck } = A.listCard(c, g, final);
       const id = c.esc(g.gameId);
       const panel = 'card-analysis-' + id;
       const matchup = [g.away, g.home].map(code => c.teamName(code, 'nick')).join(' · ');
@@ -465,12 +472,23 @@
       return '<article class="card' + (final ? ' is-final' : '') + '" data-game="' + id + '"><div class="card-overview"><div class="card-meta">' +
         (label ? '<b>' + (final && !stale ? A.cardIcon('flag') : '') + c.esc(label) + '</b>' : '') +
         '<span>' + (venueName ? c.esc(venueName) + ' · ' : '') + tip + '</span></div>' +
-        scoreTable(c,g,{logos:true,pts:true,records:true}) + summary +
-        '<button class="card-toggle" type="button" data-act="card-analysis" aria-expanded="false" aria-controls="' + panel +
+        scoreTable(c,g,{logos:true,pts:true,records:true,totalsOnly:!!social}) + summary +
+        (social ? ((!hasPick || (final && !hasCheck)) ? '<p class="card-pick-status">' +
+          c.esc(pickStatus || (final ? 'Pick result unavailable' : 'Pregame pick unavailable')) + '</p>' : '') +
+          (['away','home'].every(side => recordOf(g,side)) ? '' : '<p class="card-pick-status">Team record unavailable</p>') +
+          '</div></article>' : '<button class="card-toggle" type="button" data-act="card-analysis" aria-expanded="false" aria-controls="' + panel +
         '" aria-label="' + c.esc(tr(c,'Analysis','分析') + ' · ' + matchup) + '"><span aria-hidden="true"></span></button></div>' +
         '<div class="card-analysis" id="' + panel + '" inert aria-hidden="true"><div><div class="card-analysis-content">' + analysis +
-        '<a class="action" href="' + pathTo(c,g.gameId) + '">' + A.cardIcon('article') + tr(c,'Read the full analysis','看完整分析') + ' →</a></div></div></div></article>';
+        '<a class="action" href="' + pathTo(c,g.gameId) + '">' + A.cardIcon('article') + tr(c,'Read the full analysis','看完整分析') + ' →</a></div></div></div></article>');
     });
+    if (social) return '<main class="social-card" data-games="' + games.length + '"><section class="cover"><div class="cover-inner">' +
+      mast + featured + '</div></section>' +
+      '<section class="board"><div class="board-head"><h2>' + c.esc(social.title) +
+      '</h2><span>' + games.length + (games.length === 1 ? ' GAME' : ' GAMES') +
+      '</span></div><div class="cards">' + listing.join('') + '</div></section></main>' +
+      '<footer><div class="foot-inner"><b>mosport.app</b><div class="foot-source">' +
+      (social.kind === 'schedule' ? 'Source: Official NBA schedule' : 'Source: Official NBA results, cross-checked with ESPN') +
+      '</div></div></footer>';
     const message = tr(c,'No games on this date.','這天沒有比賽。');
     const side = sideRail(c,games);
     shownToday = { c, games, lead };
@@ -544,6 +562,7 @@
       const now = new Date().toISOString();
       const currentDay = dateKey(now);
       if (p.has('fixture') || p.has('issue')) return nav(c,false) + c.stateMessage(c.issue,{ scheduleLink:false });
+      if (social) return today(c,social.games,social.taipeiDate,currentDay,now);
       const games = dayRecords(c,now);
       if (!requested) return today(c,games,date,currentDay,now);
       const entry = games.find(r => r.g.gameId === requested);

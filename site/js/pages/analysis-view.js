@@ -211,7 +211,7 @@
       '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources, vm) + '</footer></article>';
   }
   function listCard(c, game, final) {
-    const entry = flags(game.gameId);
+    const entry = game.allowAnalysis === false ? null : flags(game.gameId);
     if (!entry) return { summary: '', analysis: '' };
     const check = final && entry.checkStatus;
     const result = CHECK[check];
@@ -232,7 +232,7 @@
     const analysis = lines(c, entry.pregameLines || [], 'card-pre-' + id, true) +
       (final ? lines(c, entry.postgameLines || [], 'card-post-' + id, true) : '') +
       (status ? '<p class="card-pick-status">' + c.esc(status) + '</p>' : '');
-    return { summary, analysis };
+    return { summary, analysis, hasPick: Boolean(pick), pickStatus: status, hasCheck: Boolean(result) };
   }
 
   /* One fetch per game id, only for ids the build listed; the answer is validated here again. */

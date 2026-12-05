@@ -333,3 +333,37 @@ html[data-theme="dark"] .as-of b {color:#ffab66}
  .cover-inner {padding-block:14px 20px}
  .mast h1 {font-size:clamp(60px,calc(17 * var(--vw)),110px)}
 }
+
+/* Social export uses the same Reader surfaces in a fixed 4:5 canvas. */
+html:has(.social-card) {zoom:1 !important;--fit-up:1;--tvw:1vw}
+body:has(.social-card) {margin:0}
+body:has(.social-card) #app {display:flex;flex-direction:column;min-height:100vh}
+.social-card {display:flex;flex:1;flex-direction:column}
+.social-card .cover-inner {width:calc(100% - 96px);padding-block:42px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.social-card .cover-inner:has(> .mast:only-child) {grid-template-columns:1fr}
+.social-card .mast h1 {font-size:105px}
+.social-card .board {width:calc(100% - 96px);display:flex;flex:1;flex-direction:column;padding-block:32px}
+.social-card .board-head {margin-bottom:18px}
+.social-card .board-head h2 {font-size:48px}
+.social-card .board-head span {font:700 20px var(--f-cond);color:var(--ink2)}
+.social-card .cards {flex:1;align-items:stretch;grid-auto-rows:1fr}
+.social-card .card {display:flex;flex-direction:column;justify-content:center}
+.social-card .card-meta span:only-child {margin-inline-start:0}
+.social-card .card-pick-status {color:var(--ink2);font-size:13px}
+.social-card .card-overview {min-width:0}
+.social-card .ls td.total {width:auto;flex-shrink:0}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) .cards {grid-template-columns:1fr}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) .card {padding-inline:35px}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) tbody {display:grid;grid-template-columns:1fr 1fr;gap:25px}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) tbody tr {display:flex;align-items:center;justify-content:space-between;min-width:0;gap:12px}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) .ls th[scope="row"] {font-size:32px;gap:12px}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) .card mo-team-logo {--size:52px}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) .card-meta {font-size:19px;margin-bottom:12px}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) .card-pick {font-size:20px;margin-top:12px}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) .ls .rec {font-size:17px}
+.social-card:is([data-games="1"],[data-games="2"],[data-games="3"]) .ls .pts {font-size:48px}
+.social-card + footer .foot-inner {width:calc(100% - 96px)}
+.social-card[data-games="2"] .card {background:linear-gradient(145deg,#20304d,var(--card))}
+.social-card:not([data-games="1"],[data-games="2"],[data-games="3"]) .cards {grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.social-card:not([data-games="1"],[data-games="2"],[data-games="3"]) .card {--card-gutter:10px}
+.social-card:not([data-games="1"],[data-games="2"],[data-games="3"]) .card-overview {padding-block:8px}
