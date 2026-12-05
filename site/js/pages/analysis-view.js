@@ -211,12 +211,20 @@
       '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources, vm) + '</footer></article>';
   }
   function listCard(c, game, final) {
-    const entry = flags(game.gameId);
+    const entry = game.allowAnalysis === false ? null : flags(game.gameId);
     if (!entry) return { summary: '', analysis: '' };
-    const check = final && entry.checkStatus;
+    // A social card (scripts/render-reader-social-card.js) sets allowPick and allowCheck; the reader pages set
+    // neither and are unchanged. allowPick false: no pick under the Mosport name and no result for it (the card
+    // has no official engine pick to show). allowCheck: a result prints only when the published box matches the
+    // official final, there is a pick, the review is published and the check is HIT or MISS.
+    const strict = typeof game.allowCheck === 'boolean';
+    const pickAllowed = game.allowPick !== false;
+    const settled = !strict || (game.allowCheck && Boolean(entry.pick) && entry.postgame === true &&
+      (entry.checkStatus === 'HIT' || entry.checkStatus === 'MISS'));
+    const check = final && pickAllowed && settled && entry.checkStatus;
     const result = CHECK[check];
     const label = result ? tr(c, result[0], result[1]) : '';
-    const pick = entry.pick ? tr(c, 'Mosport: ', 'Mosport：') + c.teamName(entry.pick, 'nick') : '';
+    const pick = pickAllowed && entry.pick ? tr(c, 'Mosport: ', 'Mosport：') + c.teamName(entry.pick, 'nick') : '';
     const pickLine = pick && label ? pick + ' · ' + label : pick;
     const title = entry.editorial && entry.editorialTitle?.[c.lang];
     const score = final ? game.score.away + '–' + game.score.home : '';
@@ -232,7 +240,7 @@
     const analysis = lines(c, entry.pregameLines || [], 'card-pre-' + id, true) +
       (final ? lines(c, entry.postgameLines || [], 'card-post-' + id, true) : '') +
       (status ? '<p class="card-pick-status">' + c.esc(status) + '</p>' : '');
-    return { summary, analysis };
+    return { summary, analysis, hasPick: Boolean(pick), pickStatus: status, hasCheck: Boolean(result) };
   }
 
   /* One fetch per game id, only for ids the build listed; the answer is validated here again. */

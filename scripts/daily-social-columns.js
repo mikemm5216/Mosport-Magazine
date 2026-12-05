@@ -61,7 +61,6 @@ const TARGET_TAIPEI = { schedule: '07:00', results: '17:30' };
 /** At most this many score lines in the 「昨日賽果」 text; the card carries every final. */
 const RESULT_LINES = 3;
 /** Column cards with more rows than this use the compact layout (one row per game, sized to the number of games). */
-const DENSE_FROM = 8;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 /* Either language's marker. A typographic apostrophe (’) is accepted when parsing, because a platform may
@@ -394,37 +393,7 @@ function scheduledScheduleDay(nowIso, opts = {}) {
 }
 
 /* ---------- rendering (Playwright, offline) ---------- */
-async function renderImages(plan, opts = {}) {
-  const R = require('./render-daily-social-d.js');
-  const { jpegSize } = require('./render-daily-card.js');
-  const siteRootSrc = path.resolve(__dirname, '..', 'site');
-  D.assertCharacters(siteRootSrc, Object.keys(D.CAST));
-  // Production assets: the public editorial team-identification registry, same as the website.
-  const siteRoot = R.prepareEditorialSite(siteRootSrc);
-  const tmpDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mo-social-columns-'));
-  const { chromium } = require('playwright');
-  const browser = await chromium.launch();
-  const out = {};
-  try {
-    for (const column of COLUMNS) {
-      const c = plan.columns[column];
-      if (!c) continue;
-      // More than 8 rows: the compact layout, one aligned row per game (single-image column cards only).
-      const dense = c.card.items.length > DENSE_FROM;
-      const html = D.cardHtml(plan.facts, { ...c.card, marker: c.marker, title: c.title, lang: plan.lang, page: 1, pages: 1, dense, logoMode: 'production', siteRoot });
-      const r = await R.renderPage(browser, html, path.join(tmpDir, column + '.html'), true);
-      const [w, h] = jpegSize(r.jpg);
-      if (w !== D.W || h !== D.H) throw new Blocked('JPEG_SIZE', column + ' ' + w + 'x' + h);
-      out[column] = { bytes: r.jpg, png: r.png, width: w, height: h, layoutScale: Number(r.scale.toFixed(3)), rows: r.rows, blocks: r.blocks,
-        teamLogos: r.teamLogos.map(t => t.slot.replace('team-logo:', '') + ':' + t.state) };
-    }
-  } finally {
-    await browser.close();
-    fs.rmSync(siteRoot, { recursive: true, force: true });
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-  return out;
-}
+const { renderImages } = require('./render-reader-social-card.js');
 
 /**
  * Build and write the social files for one daily JSON. `siteRoot` (default site/) receives
@@ -495,7 +464,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  SCHEMA, COLUMNS, TITLES, LANG, LEGACY_LANG, LANGS, docLang, TARGET_TAIPEI, LINK, HASHTAGS, RESULT_LINES, DENSE_FROM, MARKER_RE,
+  SCHEMA, COLUMNS, TITLES, LANG, LEGACY_LANG, LANGS, docLang, TARGET_TAIPEI, LINK, HASHTAGS, RESULT_LINES, MARKER_RE,
   KIND_DAILY, KIND_SCHEDULE,
   socialRel, imageRel, publicUrl, columnMarker, parseMarker, xAutolinkLength,
   resultsText, scheduleText, measure, planColumns, columnFacts4Hash, factsSha, scheduleOnlyReport, buildDocument,

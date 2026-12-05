@@ -333,3 +333,69 @@ html[data-theme="dark"] .as-of b {color:#ffab66}
  .cover-inner {padding-block:14px 20px}
  .mast h1 {font-size:clamp(60px,calc(17 * var(--vw)),110px)}
 }
+
+/* Social export uses the same Reader surfaces in a fixed 4:5 canvas. */
+html:has(.social-card) {zoom:1 !important;--fit-up:1;--tvw:1vw}
+body:has(.social-card) {margin:0}
+body:has(.social-card) #app {display:flex;flex-direction:column;min-height:100vh}
+.social-card {display:flex;flex:1;flex-direction:column}
+.social-card .cover-inner {width:calc(100% - 96px);padding-block:42px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.social-card .cover-inner:has(> .mast:only-child) {grid-template-columns:1fr}
+.social-card .mast h1 {font-size:105px}
+.social-card .board {width:calc(100% - 96px);display:flex;flex:1;flex-direction:column;padding-block:32px}
+.social-card .board-head {margin-bottom:18px}
+.social-card .board-head h2 {font-size:48px}
+.social-card .board-head span {font:700 20px var(--f-cond);color:var(--ink2)}
+/* A game box is as tall as its content (boxes in one row share a height); it is never stretched to fill the
+   canvas. The group of boxes sits centred in the space between the heading and the footer. What changes with the
+   number of games is the arrangement and the type size (data-layout), so the group has weight without empty
+   boxes: rows-l (1-3 games) and rows-m (4-5) put one game per row with the two teams side by side; cols-2 (6-8),
+   cols-3 (9-12) and cols-4 (13 and more) stack the teams in a grid. The page picks the layout from the number
+   of games (reader-v3.js); the renderer moves to the next denser one only when the content does not fit
+   (scripts/render-reader-social-card.js). Nothing is scaled or cut. */
+.social-card .cards {flex:1;align-content:center;align-items:stretch;grid-auto-rows:auto}
+.social-card .card {display:flex;flex-direction:column;justify-content:center}
+.social-card .card-meta span:only-child {margin-inline-start:0}
+.social-card .card-pick-status {color:var(--ink2);font-size:13px}
+.social-card .card-overview {min-width:0}
+.social-card .ls td.total {width:auto;flex-shrink:0}
+.social-card + footer .foot-inner {width:calc(100% - 96px)}
+.social-card[data-games="2"] .card {background:linear-gradient(145deg,#20304d,var(--card))}
+.social-card[data-layout^="rows"] .cards {grid-template-columns:1fr}
+.social-card[data-layout^="rows"] .card {padding-inline:35px}
+.social-card[data-layout^="rows"] tbody {display:grid;grid-template-columns:1fr 1fr;gap:25px}
+.social-card[data-layout^="rows"] tbody tr {display:flex;align-items:center;justify-content:space-between;min-width:0;gap:12px}
+.social-card[data-layout="rows-l"] .cards {gap:22px}
+.social-card[data-layout="rows-l"] .card-overview {padding-block:34px}
+.social-card[data-layout="rows-l"] .ls th[scope="row"] {font-size:36px;gap:14px}
+.social-card[data-layout="rows-l"] .card mo-team-logo {--size:60px}
+.social-card[data-layout="rows-l"] .card-meta {font-size:20px;margin-bottom:16px}
+.social-card[data-layout="rows-l"] .card-pick {font-size:20px;margin-top:12px}
+.social-card[data-layout="rows-l"] .ls .rec {font-size:18px}
+.social-card[data-layout="rows-l"] .ls .pts {font-size:56px}
+.social-card[data-layout="rows-m"] .cards {gap:14px}
+.social-card[data-layout="rows-m"] .card-overview {padding-block:16px}
+.social-card[data-layout="rows-m"] .ls th[scope="row"] {font-size:28px;gap:12px}
+.social-card[data-layout="rows-m"] .card mo-team-logo {--size:44px}
+.social-card[data-layout="rows-m"] .card-meta {font-size:17px;margin-bottom:8px}
+.social-card[data-layout="rows-m"] .card-pick {font-size:17px;margin-top:8px}
+.social-card[data-layout="rows-m"] .ls .rec {font-size:15px}
+.social-card[data-layout="rows-m"] .ls .pts {font-size:40px}
+.social-card[data-layout="cols-2"] .cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.social-card[data-layout="cols-2"] .card {--card-gutter:24px}
+.social-card[data-layout="cols-2"] .card-overview {padding-block:18px}
+.social-card[data-layout="cols-2"] .ls th[scope="row"] {font-size:26px;gap:12px;min-height:56px}
+.social-card[data-layout="cols-2"] .card mo-team-logo {--size:42px}
+.social-card[data-layout="cols-2"] .card-meta {font-size:17px;margin-bottom:10px}
+.social-card[data-layout="cols-2"] .ls .rec {font-size:15px}
+.social-card[data-layout="cols-2"] .ls .pts {font-size:40px}
+.social-card[data-layout="cols-3"] .cards {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.social-card[data-layout="cols-3"] .card {--card-gutter:16px}
+.social-card[data-layout="cols-3"] .card-overview {padding-block:14px}
+.social-card[data-layout="cols-3"] .ls th[scope="row"] {font-size:21px;gap:9px;min-height:48px}
+.social-card[data-layout="cols-3"] .card mo-team-logo {--size:34px}
+.social-card[data-layout="cols-3"] .card-meta {font-size:15px;margin-bottom:8px}
+.social-card[data-layout="cols-3"] .ls .pts {font-size:34px}
+.social-card[data-layout="cols-4"] .cards {grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.social-card[data-layout="cols-4"] .card {--card-gutter:10px}
+.social-card[data-layout="cols-4"] .card-overview {padding-block:8px}
