@@ -21,7 +21,7 @@ function cardModel(column, config) {
     const { nbaGameId: gameId, away, home, tipoff, awayScore, homeScore } = item;
     const edition = editions.get(gameId);
     const matchingEdition = edition && edition.tipoff === tipoff && edition.away === away && edition.home === home;
-    const candidate = matchingEdition && config.gameBoxes[gameId];
+    const candidate = matchingEdition ? config.gameBoxes[gameId] : undefined;
     const box = final && candidate?.away.team === away && candidate?.home.team === home &&
       candidate.away.periods.reduce((sum, n) => sum + n, 0) === awayScore &&
       candidate.home.periods.reduce((sum, n) => sum + n, 0) === homeScore ? candidate : undefined;
