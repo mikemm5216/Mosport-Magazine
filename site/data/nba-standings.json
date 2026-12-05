@@ -1,10 +1,10 @@
 {
   "schema": "mosport-b/standings@1",
-  "observedAt": "2026-12-05T03:41:40.822Z",
+  "observedAt": "2026-12-05T06:35:04.031Z",
   "sources": [
     {
       "url": "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027",
-      "observedAt": "2026-12-05T03:41:40.822Z"
+      "observedAt": "2026-12-05T06:35:04.031Z"
     }
   ],
   "conferences": {
@@ -163,19 +163,19 @@
     "West": [
       {
         "team": "SAS",
-        "wins": 18,
+        "wins": 19,
         "losses": 5,
         "gamesBack": 0,
         "streak": {
           "type": "W",
-          "count": 1
+          "count": 2
         }
       },
       {
         "team": "HOU",
         "wins": 17,
         "losses": 5,
-        "gamesBack": 0.5,
+        "gamesBack": 1,
         "streak": {
           "type": "W",
           "count": 5
@@ -185,7 +185,7 @@
         "team": "LAL",
         "wins": 17,
         "losses": 5,
-        "gamesBack": 0.5,
+        "gamesBack": 1,
         "streak": {
           "type": "W",
           "count": 1
@@ -195,7 +195,7 @@
         "team": "MIN",
         "wins": 17,
         "losses": 6,
-        "gamesBack": 1,
+        "gamesBack": 1.5,
         "streak": {
           "type": "W",
           "count": 3
@@ -205,7 +205,7 @@
         "team": "POR",
         "wins": 15,
         "losses": 7,
-        "gamesBack": 2.5,
+        "gamesBack": 3,
         "streak": {
           "type": "W",
           "count": 1
@@ -215,7 +215,17 @@
         "team": "MEM",
         "wins": 15,
         "losses": 8,
-        "gamesBack": 3,
+        "gamesBack": 3.5,
+        "streak": {
+          "type": "L",
+          "count": 3
+        }
+      },
+      {
+        "team": "DEN",
+        "wins": 11,
+        "losses": 9,
+        "gamesBack": 6,
         "streak": {
           "type": "L",
           "count": 3
@@ -224,18 +234,8 @@
       {
         "team": "DAL",
         "wins": 12,
-        "losses": 9,
-        "gamesBack": 5,
-        "streak": {
-          "type": "L",
-          "count": 2
-        }
-      },
-      {
-        "team": "DEN",
-        "wins": 11,
-        "losses": 9,
-        "gamesBack": 5.5,
+        "losses": 10,
+        "gamesBack": 6,
         "streak": {
           "type": "L",
           "count": 3
@@ -245,7 +245,7 @@
         "team": "GSW",
         "wins": 11,
         "losses": 10,
-        "gamesBack": 6,
+        "gamesBack": 6.5,
         "streak": {
           "type": "L",
           "count": 1
@@ -255,7 +255,7 @@
         "team": "OKC",
         "wins": 11,
         "losses": 11,
-        "gamesBack": 6.5,
+        "gamesBack": 7,
         "streak": {
           "type": "L",
           "count": 1
@@ -265,7 +265,7 @@
         "team": "PHX",
         "wins": 10,
         "losses": 11,
-        "gamesBack": 7,
+        "gamesBack": 7.5,
         "streak": {
           "type": "W",
           "count": 1
@@ -275,7 +275,7 @@
         "team": "NOP",
         "wins": 7,
         "losses": 16,
-        "gamesBack": 11,
+        "gamesBack": 11.5,
         "streak": {
           "type": "L",
           "count": 1
@@ -285,7 +285,7 @@
         "team": "LAC",
         "wins": 5,
         "losses": 16,
-        "gamesBack": 12,
+        "gamesBack": 12.5,
         "streak": {
           "type": "L",
           "count": 1
@@ -295,7 +295,7 @@
         "team": "UTA",
         "wins": 5,
         "losses": 18,
-        "gamesBack": 13,
+        "gamesBack": 13.5,
         "streak": {
           "type": "L",
           "count": 1
@@ -305,7 +305,7 @@
         "team": "SAC",
         "wins": 2,
         "losses": 19,
-        "gamesBack": 15,
+        "gamesBack": 15.5,
         "streak": {
           "type": "L",
           "count": 5
@@ -314,9 +314,9 @@
     ]
   },
   "basis": {
-    "previousObservedAt": "2026-12-04T06:31:24.195Z",
+    "previousObservedAt": "2026-12-05T03:41:40.822Z",
     "boxes": [
-      "0022601202"
+      "0022601203"
     ]
   }
 }
