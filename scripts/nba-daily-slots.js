@@ -23,7 +23,8 @@ const slots = {
     // gated like the other social slots; 07:00 monitor that checks the column's receipts (slot_check).
     '15 22 * * *': 'social',
     '40 22 * * *': 'social',
-    '0 23 * * *': 'monitor'
+    '0 23 * * *': 'monitor',
+    '30 10 * * *': 'monitor'
   }
 };
 

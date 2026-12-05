@@ -1,5 +1,7 @@
 # Content-chain status
 
+See [daily operations and reader acceptance](DAILY-OPERATIONS.md) for automatic publication and the daily public readback.
+
 ## Final Founder order
 
 For each game, DATA archives and MEDIA collects the real inputs, recording the

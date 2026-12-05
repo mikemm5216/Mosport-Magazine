@@ -49,6 +49,8 @@ on:
     - cron: '40 22 * * *'
     # 07:00 Asia/Taipei — monitor: 今日賽程 must have confirmed receipts by now (slot_check)
     - cron: '0 23 * * *'
+    # 18:30 Asia/Taipei — read back the public reader and the previous ET day's data.
+    - cron: '30 10 * * *'
   workflow_dispatch:
     inputs:
       step:
@@ -83,11 +85,11 @@ permissions: {}
 # One run at a time for everything that writes or posts (report, both 今日賽程 slots, 昨日賽果, manual runs):
 # they share the group `mosport-nba-daily-report`, so two posting runs are never in flight together.
 # GitHub keeps one running and ONE pending run per group; a newer pending run cancels the older pending one
-# (cancel-in-progress: false only protects the running one). The 07:00 monitor is read-only, so it gets its own
+# (cancel-in-progress: false only protects the running one). The 07:00 and 18:30 monitors are read-only, so they get a separate
 # group: when the 06:15 primary is still running and the 06:40 backup is waiting, the monitor arriving at 07:00
 # must not take the backup's place in the queue.
 concurrency:
-  group: ${{ github.event_name == 'schedule' && github.event.schedule == '0 23 * * *' && 'mosport-nba-daily-monitor' || 'mosport-nba-daily-report' }}
+  group: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 23 * * *' || github.event.schedule == '30 10 * * *') && 'mosport-nba-daily-monitor' || 'mosport-nba-daily-report' }}
   cancel-in-progress: false
 
 env:
@@ -399,6 +401,7 @@ jobs:
       missing: ${{ steps.slots.outputs.missing }}
       social_missing: ${{ steps.monitor.outputs.social_missing }}
       social_alert_key: ${{ steps.monitor.outputs.alert_key }}
+      reader_missing: ${{ steps.reader.outputs.missing }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -474,10 +477,35 @@ jobs:
           fi
           node scripts/nba-daily-slots.js summary report "$ENABLED" "$history" "$SCHEDULE" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Read back the public MOSPORT reader
+        id: reader
+        if: >-
+          ${{ !cancelled() && (github.event.schedule == '0 23 * * *' || github.event.schedule == '30 10 * * *') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          created=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq '.created_at')
+          case "$SCHEDULE" in
+            '0 23 * * *') phase=morning ;;
+            '30 10 * * *') phase=evening ;;
+            *) exit 1 ;;
+          esac
+          unset GH_TOKEN
+          out="$RUNNER_TEMP/reader-readback.json"
+          if node scripts/nba-reader-readback.js "$phase" "$created" > "$out"; then rc=0; else rc=$?; fi
+          {
+            echo '### Public reader readback'
+            echo '~~~json'
+            cat "$out"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
   report_alert:
     needs: [report_verify, report_publish, slot_check]
     if: >-
-      always() && (needs.slot_check.outputs.missing != '' || (needs.report_verify.result != 'skipped' && needs.report_verify.outputs.dry != 'true' &&
+      always() && (needs.slot_check.result == 'failure' || needs.slot_check.outputs.missing != '' || (needs.report_verify.result != 'skipped' && needs.report_verify.outputs.dry != 'true' &&
       (needs.report_verify.result == 'failure' || needs.report_publish.result == 'failure' ||
        needs.report_publish.outputs.pr_failed == 'true' || needs.report_publish.outputs.merge_failed == 'true')))
     runs-on: ubuntu-latest
@@ -493,16 +521,26 @@ jobs:
       - name: Open or update the alert issue
         env:
           MISSED_PRODUCTS: ${{ needs.slot_check.outputs.missing }}
+          MISSED_READER: ${{ needs.slot_check.outputs.reader_missing }}
+          SLOT_CHECK: ${{ needs.slot_check.result }}
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           body="$RUNNER_TEMP/issue.md"
           key="<!-- mosport-daily-report-failure:$(date -u +%F) -->"
           if [ -n "$MISSED_PRODUCTS" ]; then key="<!-- missed-products:$MISSED_PRODUCTS -->"; fi
+          if [ -n "$MISSED_READER" ]; then key="<!-- mosport-reader-readback:$MISSED_READER -->"; fi
+          if [ -z "$MISSED_READER" ] && [ "$SLOT_CHECK" = failure ]; then key="<!-- mosport-slot-check:run-$GITHUB_RUN_ID -->"; fi
           {
             echo '本任務須遵守 Issue #170 的 Capacity / Boundary / Level 規則與 Beta-0 範圍。'
             echo
-            if [ -z "$MISSED_PRODUCTS" ]; then echo "**每日日報自動流程失敗。** 沒有發社群文。"; fi
+            if [ -n "$MISSED_READER" ]; then
+              echo "**讀者頁面讀回未通過（$MISSED_READER）。** 請查看執行紀錄的 Public reader readback。"
+            elif [ "$SLOT_CHECK" = failure ]; then
+              echo "**排程驗收失敗。** 請查看 slot_check 的執行紀錄。"
+            elif [ -z "$MISSED_PRODUCTS" ]; then
+              echo "**每日日報自動流程失敗。** 沒有發社群文。"
+            fi
             if [ -n "$MISSED_PRODUCTS" ]; then echo "Overdue scheduled products (ET): $MISSED_PRODUCTS"; fi
             echo "執行紀錄：$RUN_URL"
             echo
