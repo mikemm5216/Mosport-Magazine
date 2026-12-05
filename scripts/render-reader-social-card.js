@@ -10,6 +10,8 @@ const { jpegSize } = require('./render-daily-card.js');
 const WIDTH = 1080;
 const HEIGHT = 1350;
 const ORIGIN = 'http://mosport-card.local';
+// Card layouts from roomiest to densest (site/css/reader-v3.css, .social-card[data-layout]).
+const LAYOUTS = ['rows-l', 'rows-m', 'cols-2', 'cols-3', 'cols-4'];
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 
@@ -51,25 +53,44 @@ async function renderColumn(browser, site, card, lang) {
     await page.goto(ORIGIN + '/index.html?theme=dark&lang=' + lang, { waitUntil: 'load' });
     await page.waitForSelector('.social-card', { timeout: 10000 });
     await page.evaluate(() => document.fonts.ready);
-    const state = await page.evaluate(async () => {
+    const measure = () => page.evaluate(async () => {
       const logos = [...document.querySelectorAll('.social-card mo-team-logo')];
       await Promise.all([...document.images].map(img => img.decode()));
       const cards = [...document.querySelectorAll('.social-card [data-game]')];
       const footer = document.querySelector('footer');
       return {
         games: cards.map(row => row.dataset.game),
+        layout: document.querySelector('.social-card').dataset.layout,
+        // Measured, for the layout checks: each box's height, and the free space above and below the group.
+        boxHeights: cards.map(row => Math.round(row.getBoundingClientRect().height)),
+        space: cards.length ? [Math.round(Math.min(...cards.map(row => row.getBoundingClientRect().top)) - document.querySelector('.board-head').getBoundingClientRect().bottom),
+          Math.round(document.querySelector('.board').getBoundingClientRect().bottom - Math.max(...cards.map(row => row.getBoundingClientRect().bottom)))] : null,
         clipped: document.documentElement.scrollWidth > innerWidth || footer.getBoundingClientRect().bottom > innerHeight + 1 ||
           cards.some(row => row.getBoundingClientRect().bottom > footer.getBoundingClientRect().top),
         teamLogos: logos.map(logo => logo.getAttribute('code') + ':' + (logo.querySelector('img') ? 'art' : 'fallback'))
       };
     });
+    // Game boxes keep their content height. When the page's layout for this many games does not fit (long
+    // venue names, editorial lines), move to the next denser layout; nothing is scaled and nothing is cut.
+    let state = await measure();
+    while (state.clipped) {
+      const next = await page.evaluate(order => {
+        const card = document.querySelector('.social-card');
+        const at = order.indexOf(card.dataset.layout);
+        if (at < 0 || at === order.length - 1) return null;
+        return (card.dataset.layout = order[at + 1]);
+      }, LAYOUTS);
+      if (!next) break;
+      state = await measure();
+    }
     if (state.clipped || state.games.join(',') !== card.games.map(row => row.g.gameId).join(','))
       throw Error('READER_CARD_LAYOUT_OR_GAME_MISMATCH: ' + card.kind);
     const jpg = await page.screenshot({ type: 'jpeg', quality: 92 });
     const [width, height] = jpegSize(jpg);
     if (width !== WIDTH || height !== HEIGHT) throw Error('READER_CARD_SIZE: ' + card.kind);
     const png = await page.screenshot({ type: 'png' });
-    return { bytes: jpg, png, width, height, layoutScale: 1, rows: state.games.length, teamLogos: state.teamLogos };
+    return { bytes: jpg, png, width, height, layoutScale: 1, layout: state.layout, boxHeights: state.boxHeights, space: state.space,
+      rows: state.games.length, teamLogos: state.teamLogos };
   } finally {
     await page.close();
   }
@@ -98,4 +119,4 @@ async function renderImages(plan, { launchOptions } = {}) {
   }
 }
 
-module.exports = { renderImages, cardModel };
+module.exports = { renderImages, cardModel, LAYOUTS };

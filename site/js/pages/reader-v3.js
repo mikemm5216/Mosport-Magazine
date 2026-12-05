@@ -483,7 +483,9 @@
         '<div class="card-analysis" id="' + panel + '" inert aria-hidden="true"><div><div class="card-analysis-content">' + analysis +
         '<a class="action" href="' + pathTo(c,g.gameId) + '">' + A.cardIcon('article') + tr(c,'Read the full analysis','看完整分析') + ' →</a></div></div></div></article>');
     });
-    if (social) return '<main class="social-card" data-games="' + games.length + '"><section class="cover"><div class="cover-inner">' +
+    // data-layout: the arrangement for this many games (reader-v3.css). Boxes keep their content height.
+    const socialLayout = games.length <= 3 ? 'rows-l' : games.length <= 5 ? 'rows-m' : games.length <= 8 ? 'cols-2' : games.length <= 12 ? 'cols-3' : 'cols-4';
+    if (social) return '<main class="social-card" data-games="' + games.length + '" data-layout="' + socialLayout + '"><section class="cover"><div class="cover-inner">' +
       mast + featured + '</div></section>' +
       '<section class="board"><div class="board-head"><h2>' + c.esc(social.title) +
       '</h2><span>' + games.length + (games.length === 1 ? ' GAME' : ' GAMES') +

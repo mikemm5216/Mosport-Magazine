@@ -72,3 +72,29 @@ test('social card markup never prints a check status as the missing-pick line', 
   // ...and the whole pick slot is skipped when the card model says there is no engine pick to show.
   assert.match(branch, /^\(social \? \(\(g\.allowPick !== false && \(!hasPick \|\| \(final && !hasCheck\)\)\) \?/);
 });
+
+test('social card layout: boxes keep their content height and the group is centred, for 2 to 11 games', async () => {
+  const Social = require('../../scripts/daily-social-columns.js');
+  const daily = name => JSON.parse(fs.readFileSync(path.join(__dirname, '../../site/data/daily', name + '.json'), 'utf8'));
+  const render = async report => { const plan = Social.planColumns(report); return Social.renderImages(plan); };
+  const seen = {};
+  // Real published reports: 2 and 3 games (12/3), 7 and 10 (11/29, with editorial lines), 8 and 11 (12/1).
+  for (const name of ['2026-12-03', '2026-11-29', '2026-12-01']) {
+    const imgs = await render(daily(name));
+    for (const [column, img] of Object.entries(imgs)) {
+      const n = img.rows, where = name + ' ' + column + ' (' + n + ' games, ' + img.layout + ')';
+      seen[n] = img.layout;
+      assert.deepEqual([img.width, img.height, img.layoutScale], [1080, 1350, 1], where);
+      assert.equal(img.boxHeights.length, n, where);
+      // Not stretched: no box is taller than a third of the board even on a two-game day, where filling
+      // the canvas would make each box about 400px tall.
+      assert.ok(Math.max(...img.boxHeights) <= 260, where + ' tallest box ' + Math.max(...img.boxHeights));
+      // The group is centred between the heading and the end of the board (the heading's own margin aside).
+      assert.ok(Math.abs(img.space[0] - img.space[1]) <= 40, where + ' space ' + img.space);
+      assert.ok(img.space[0] >= 0 && img.space[1] >= 0, where);
+    }
+  }
+  // The arrangement follows the number of games; 7 games with editorial lines do not fit two columns and
+  // move to three, rather than being scaled or cut.
+  assert.deepEqual(seen, { 2: 'rows-l', 3: 'rows-l', 7: 'cols-3', 8: 'cols-2', 10: 'cols-3', 11: 'cols-3' });
+});
