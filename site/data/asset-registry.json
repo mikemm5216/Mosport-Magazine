@@ -1430,6 +1430,60 @@
         }
       ]
     },
+    "brand-mark-on-dark": {
+      "label": "MOSPORT brand mark, reversed for dark bars",
+      "placement": "top bar and other dark backgrounds (tone=\"on-dark\")",
+      "deliver": {
+        "width": 512,
+        "height": 512,
+        "formats": [
+          "png"
+        ],
+        "expectedFile": "assets/brand/mosport-on-dark.png"
+      },
+      "fit": "contain",
+      "fallback": {
+        "kind": "text",
+        "value": "M"
+      },
+      "activeVersion": "on-dark-v1",
+      "versions": [
+        {
+          "id": "on-dark-v1",
+          "status": "ACTIVE",
+          "file": "assets/brand/mosport-on-dark.png",
+          "format": "png",
+          "width": 512,
+          "height": 512,
+          "sha256": "143bc41f31483287ee00c8f90e7bee1648455a97f6929e18f818b1a7980bf7d2",
+          "darkFile": null,
+          "crops": {},
+          "content": {
+            "kinds": [
+              "brand-mark"
+            ],
+            "containsText": true,
+            "containsLogo": true,
+            "containsPerson": false
+          },
+          "rights": {
+            "status": "OWNED",
+            "licence": "MOSPORT-owned brand artwork: the original mark recoloured for dark bars (blue → white, pink S unchanged)",
+            "owner": "MOSPORT",
+            "source": "Derived from assets/brand/mosport-original.png (original-v1)",
+            "generator": null,
+            "generatorPrompt": null,
+            "attribution": null
+          },
+          "provenance": {
+            "addedBy": "MOSPORT-B engineering",
+            "addedAt": "2026-12-02T10:40:00+08:00",
+            "approvedBy": "MOSPORT Founder",
+            "approvedAt": "2026-12-02T09:53:00+08:00"
+          }
+        }
+      ]
+    },
     "character-reporter": {
       "label": "MOSPORT original pixel character: Courtside reporter (glasses, press pass, microphone)",
       "placement": "pregame research board: channel standing and row byline",

@@ -50,6 +50,9 @@ h1, h2, h3, p { margin: 0; }
 
 mo-brand-logo[data-state="art"][data-version="original-v1"] { background:#fff; border-radius:6px; }
 mo-brand-logo[data-state="art"][data-version="original-v1"] img { width:100%; height:100%; object-fit:contain; }
+/* The reversed mark sits straight on the dark bar: no tile behind it. */
+mo-brand-logo[data-state="art"][data-version="on-dark-v1"] { background:none; border-radius:0; }
+mo-brand-logo[data-state="art"][data-version="on-dark-v1"] img { width:100%; height:100%; object-fit:contain; }
 
 :is(html[data-theme="dark"], .rail, .duo, .m-hero) mo-team-logo[data-version="editorial-identification-v1"] img {
   filter: drop-shadow(0 0 1px rgb(244 246 255 / .72));
