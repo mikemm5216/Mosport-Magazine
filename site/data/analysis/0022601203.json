@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-05T06:34:43.884Z",
+    "receiptRef": "MAG-AUTO-0022601203-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022601203/box-score",
+        "observedAt": "2026-12-05T06:34:43.707Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261204&limit=200",
+        "observedAt": "2026-12-05T06:34:43.875Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 129,
+        "home": 122,
+        "winner": "SAS"
+      },
+      "decisiveQuarter": {
+        "period": 2,
+        "away": 29,
+        "home": 15,
+        "team": "SAS",
+        "margin": 14
+      },
+      "biggestLead": {
+        "away": 17,
+        "home": 3
+      },
+      "differentials": [
+        {
+          "stat": "rebounds",
+          "away": 39,
+          "home": 50,
+          "leader": "DAL",
+          "diff": 11
+        },
+        {
+          "stat": "pointsInPaint",
+          "away": 54,
+          "home": 60,
+          "leader": "DAL",
+          "diff": 6
+        },
+        {
+          "stat": "blocks",
+          "away": 7,
+          "home": 2,
+          "leader": "SAS",
+          "diff": 5
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "HIT",
+      "pick": "SAS",
+      "winner": "SAS",
+      "baseline": {
+        "pick": "DAL",
+        "status": "MISS"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: SAS 129, DAL 122.",
+        "zh": "終場比分：SAS 129，DAL 122。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 2: SAS 29, DAL 15.",
+        "zh": "第 2 節：SAS 29，DAL 15。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: SAS 17, DAL 3.",
+        "zh": "最大領先：SAS 17，DAL 3。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: SAS 39, DAL 50.",
+        "zh": "籃板：SAS 39，DAL 50。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: SAS 54, DAL 60.",
+        "zh": "禁區得分：SAS 54，DAL 60。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "blocks",
+        "en": "Blocks: SAS 7, DAL 2.",
+        "zh": "阻攻：SAS 7，DAL 2。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }
