@@ -162,7 +162,7 @@ test('validate: A’s published shape only; private, unknown or draft fields, a 
   const oldUnit = sample(); oldUnit.desks[0].unit = 'record';
   assert.equal(code(oldUnit), 'RESEARCH_DESK');
   const numeric = sample(); numeric.desks[1] = { ...numeric.desks[1], awayValue: 13.4, homeValue: 16.9, unit: 'per-game', displayPrecision: 1, pick: 'AWAY', displayEligible: true, reason: null, sources: src() };
-  assert.equal(code(numeric), 'RESEARCH_DESK', 'no numeric display unit is published by A');
+  assert.equal(code(numeric), 'RESEARCH_DESK', 'a unit name A has not published');
   const leak = sample(); leak.desks[1].awayValue = { wins: 1, losses: 1 };
   assert.equal(code(leak), 'RESEARCH_DESK');
   const heldPick = sample(); heldPick.desks[1].pick = 'HOME';
@@ -181,6 +181,34 @@ test('validate: A’s published shape only; private, unknown or draft fields, a 
   assert.equal(code(badUrl), 'RESEARCH_DESK');
   const otherGame = sample(); otherGame.desks[0].sources = [{ kind: 'NBA_GAME_PAGE', url: 'https://www.nba.com/game/ind-vs-cle-0022600320', observedAt: '2026-12-01T05:27:56.320Z' }];
   assert.equal(code(otherGame), 'RESEARCH_DESK');
+});
+
+test('validate: the two numeric units A published with #199 / #209 are accepted exactly as specified, and re-emitted unchanged', () => {
+  // TEST SAMPLE values. Seat 2 a per-game season average (precision 1), seat 3 a season makes / attempts fraction (precision 3).
+  const shown = (seat, featureId, direction, awayValue, homeValue, unit, displayPrecision, pick) => ({ seat, featureId,
+    formulaVersion: 'nba-pregame-compare@1/' + direction, direction, awayValue, homeValue, unit, displayPrecision, pick,
+    displayEligible: true, reason: null, sources: [src()[0]] });
+  const withUnits = () => { const raw = sample();
+    raw.desks[1] = shown(2, 'chart.steals', 'higher', 7.4, 8.1, 'PER_GAME_SEASON_AVERAGE', 1, 'HOME');
+    raw.desks[2] = shown(3, 'chart.fieldGoalsPercentage', 'higher', 0.462, 0.455, 'SEASON_MADE_OVER_ATTEMPTED', 3, 'AWAY');
+    return raw; };
+  const ok = withUnits();
+  assert.equal(code(ok), undefined);
+  assert.equal(C.canonical(RD.rebuild(ok)), C.canonical(ok), 'numbers are re-emitted as delivered');
+  const rows = RD.view(ok, RD.digest(ok), { now: NOW, game: G }).rows;
+  assert.deepEqual(rows.map(r => [r.featureId, r.unit, r.displayPrecision, r.awayValue, r.homeValue, r.pick]), [
+    ['SEASON_WIN_RATIO', 'WIN_LOSS_RECORD', 0, { wins: 10, losses: 10 }, { wins: 12, losses: 8 }, 'HOME'],
+    ['chart.steals', 'PER_GAME_SEASON_AVERAGE', 1, 7.4, 8.1, 'HOME'],
+    ['chart.fieldGoalsPercentage', 'SEASON_MADE_OVER_ATTEMPTED', 3, 0.462, 0.455, 'AWAY']]);
+  const refused = (mutate, why) => { const raw = withUnits(); mutate(raw.desks); assert.equal(code(raw), 'RESEARCH_DESK', why); };
+  refused(d => { d[1].homeValue = 7.4; }, 'A never selects equal values');
+  refused(d => { d[1].displayPrecision = 2; }, 'precision is fixed per unit');
+  refused(d => { d[1].awayValue = '7.4'; }, 'a number, not text');
+  refused(d => { d[1].awayValue = -1; }, 'not negative');
+  refused(d => { d[1].awayValue = { wins: 7, losses: 4 }; }, 'a record is not a per-game average');
+  refused(d => { d[2].awayValue = 46.2; }, 'the fraction is 0..1, not a percentage');
+  refused(d => { d[0].unit = 'PER_GAME_SEASON_AVERAGE'; d[0].displayPrecision = 1; d[0].awayValue = 0.5; d[0].homeValue = 0.6; }, 'the season record keeps its own unit');
+  refused(d => { d[1].unit = 'WIN_LOSS_RECORD'; d[1].displayPrecision = 0; d[1].awayValue = { wins: 1, losses: 2 }; d[1].homeValue = { wins: 2, losses: 1 }; }, 'a chart field is never a win-loss record');
 });
 
 test('view: needs the index digest; drops held seats; never exposes lock times or reasons', () => {

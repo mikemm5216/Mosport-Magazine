@@ -120,8 +120,9 @@ test('pregame: every missing qualification blocks; there is no fallback text', (
 test('pregame: a shown desk this generator has no approved wording for blocks the post', () => {
   const raw = publicResearch(r => {
     const d = r.desks[1];
-    Object.assign(d, { displayEligible: true, unit: 'WIN_LOSS_RECORD', displayPrecision: 0, awayValue: { wins: 1, losses: 2 }, homeValue: { wins: 2, losses: 1 },
-      pick: 'AWAY', reason: null, sources: r.desks[0].sources });
+    // A numeric desk in A's published unit (#199 / #209). The validator accepts it; this generator has no wording for it yet.
+    Object.assign(d, { displayEligible: true, unit: 'PER_GAME_SEASON_AVERAGE', displayPrecision: 1, awayValue: 13.2, homeValue: 14.8,
+      pick: 'AWAY', reason: null, sources: [r.desks[0].sources[0]] });
     return r;
   });
   blocked(() => Focus.planPost(pregameInput(raw)), 'DESK_NOT_SUPPORTED');
@@ -531,7 +532,8 @@ test('publisher: a new A edition is not posted over the earlier post without the
 test('publisher: a platform that returns another text is not delivered and is never reposted', async t => {
   const fx = await tree(t, { kinds: ['pregame'] });
   const live = liveFiles(fx, 'pregame');
-  const meta = fakeMeta(live.files, { mangle: (platform, text) => (platform === 'threads' ? text.replace('#NBA', 'NBA') : text) });
+  // Not the hashtag rewrite main accepts since #133 (threadsTagRewrite): a word of the post itself is altered.
+  const meta = fakeMeta(live.files, { mangle: (platform, text) => (platform === 'threads' ? text.replace(' picks ', ' pick ') : text) });
   const env = { ...META_ENV, SOCIAL_POST_RECEIPTS_FILE: path.join(fx.root, 'receipts.json') };
   const run = () => S.run({ focus: 'pregame', game: ID, expectedSocialSha: live.sha, now: NOW, fetch: meta.fetch, env });
   await assert.rejects(run(), err => {
