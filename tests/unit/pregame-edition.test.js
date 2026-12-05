@@ -564,8 +564,8 @@ test('M5 (1, 7, 8): three complete, distinct desk reviews render on the review p
   assert.deepEqual(present(g),DESKS);
   assert.equal(new Set(DESKS.map(d => g.analysis.deskReviews[d].zh.body)).size,3,'three different articles');
   for (const [lang,label,picks,sample,back,forward] of [
-    ['zh','MOSPORT 研究專欄 · 戰績觀察室 · 賽後檢討',['賽前原票：魔術（賽前初選）','賽前原票：魔術（探索票）','賽前原票：活塞（探索票）'],'各席檢討同一場比賽，樣本共 1 場。','閱讀本席賽前專欄','閱讀本席賽後檢討'],
-    ['en','MOSPORT Research Column · Record Desk · Postgame review',['Original pregame pick: Magic (initial pick)','Original pregame pick: Magic (exploratory pick)','Original pregame pick: Pistons (exploratory pick)'],'Each desk reviews the same game. Sample: one game.','Read this desk’s pregame column','Read this desk’s postgame review']]) {
+    ['zh','MOSPORT 研究專欄 · @戰績控 · 賽後檢討',['賽前原票：魔術（最初的賽前分析）','賽前原票：魔術（探索分析）','賽前原票：活塞（探索分析）'],'各頻道檢討同一場比賽。','閱讀這個頻道的賽前專欄','閱讀本席賽後檢討'],
+    ['en','MOSPORT Research Column · @RecordNerd · Postgame review',['Original pregame pick: Magic (original pregame analysis)','Original pregame pick: Magic (exploratory analysis)','Original pregame pick: Pistons (exploratory analysis)'],'Each channel reviews the same game.','Read this channel’s pregame column','Read this desk’s postgame review']]) {
     const page = renderPage(schedule,'review',q(lang),null,opts({realTeams:true}));
     for (const d of DESKS) {
       assert.ok(page.includes('id="desk-review-'+d+'"'),lang+' anchor '+d);
