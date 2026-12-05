@@ -529,6 +529,76 @@ test('emoji series: notes quote published facts; no pick, HIT/MISS or picks tota
   assert.doesNotMatch(withoutEvidence.schedule.instagram, /🎯|📝|\(18-5\)/);
 });
 
+test('results note: the quarter-score line prints only when the published box adds up to the official final', () => {
+  const { buildCaptionEvidence } = require('../../scripts/preview-daily-social-copy.js');
+  const report = require(path.join(__dirname, '../../site/data/daily/2026-12-03.json'));
+  const evidence = buildCaptionEvidence();
+  const game = report.finals[0], id = game.nbaGameId;
+  assert.deepEqual([game.away, game.awayScore, game.home, game.homeScore], ['WAS', 121, 'MIA', 125]);   // the official final
+  const real = evidence.boxes[id];
+  const total = (box, side) => box[side].periods.reduce((sum, n) => sum + n, 0);
+  assert.deepEqual([real.away.team, total(real, 'away'), real.home.team, total(real, 'home')], ['WAS', 121, 'MIA', 125]);
+  const ROW = 'Heat 125–121 Wizards', NOTE = '📝 Quarter 4: WAS 33, MIA 42.', NEXT = 'Cavaliers 116–104 Bulls';
+  const texts = published => {
+    const { results } = Social.previewPlatformCopy(report, published);
+    return [results.instagram, results.threadsSingle, results.threads.join('\n'), results.x.join('\n')];
+  };
+  // Matching box: the note is under its game on every platform.
+  for (const text of texts(evidence)) assert.ok(text.includes(ROW + '\n' + NOTE + '\n' + NEXT));
+
+  const box = change => { const b = structuredClone(real); change(b); return b; };
+  const cases = {
+    'away total one point high': box(b => { b.away.periods[0] += 1; }),
+    'away total one point low': box(b => { b.away.periods[3] -= 1; }),
+    'home total one point high': box(b => { b.home.periods[0] += 1; }),
+    'home total one point low': box(b => { b.home.periods[3] -= 1; }),
+    'both totals off by the same amount (same margin)': box(b => { b.away.periods[1] += 2; b.home.periods[1] += 2; }),
+    'totals swapped between the teams': box(b => { [b.away.periods, b.home.periods] = [b.home.periods, b.away.periods]; }),
+    'home and away teams swapped': box(b => { [b.away, b.home] = [b.home, b.away]; }),
+    'home and away codes swapped, periods in place': box(b => { [b.away.team, b.home.team] = [b.home.team, b.away.team]; }),
+    'another team in the away slot': box(b => { b.away.team = 'CHI'; }),
+    'no periods': box(b => { b.away.periods = []; b.home.periods = []; }),
+    'no box for this game': undefined
+  };
+  for (const [name, changed] of Object.entries(cases)) {
+    const boxes = structuredClone(evidence.boxes);
+    if (changed) boxes[id] = changed; else delete boxes[id];
+    for (const text of texts({ ...evidence, boxes })) {
+      // No note for this game: its row is followed directly by the next game. The other two games keep theirs.
+      assert.ok(text.includes(ROW + '\n' + NEXT), name);
+      assert.ok(!text.includes('WAS 33'), name);
+      assert.equal((text.match(/📝/g) || []).length, 2, name);
+      // The score stays the official final of the report. No number of the unmatched box reaches the text.
+      const row = text.split('\n').find(line => line.includes('Wizards'));
+      assert.equal(row, ROW, name);
+      if (changed) for (const side of ['away', 'home']) {
+        const sum = total(changed, side);
+        if (![121, 125].includes(sum)) assert.ok(!new RegExp('\\b' + sum + '\\b').test(text), name + ': box total ' + sum);
+      }
+    }
+  }
+  // No boxes at all: no note anywhere; scores are still the report's.
+  for (const text of texts({ ...evidence, boxes: undefined })) {
+    assert.doesNotMatch(text, /📝/);
+    assert.ok(text.includes(ROW + '\n' + NEXT + '\nTrail Blazers 118–109 Jazz'));
+  }
+  // A matching box alone is not enough, and it is never turned into a sentence here: the published quarter-score
+  // sentence must exist, the review must be published, and the analysis must belong to this exact fixture.
+  const index = change => { const i = structuredClone(evidence.index); change(i[id]); return { ...evidence, index: i }; };
+  const editions = change => { const m = new Map(evidence.editions); m.set(id, change({ ...m.get(id) })); return { ...evidence, editions: m }; };
+  for (const [name, published] of Object.entries({
+    'no quarter-score sentence, other postgame sentences present': index(f => { f.postgameLines = f.postgameLines.filter(s => s.id !== 'decisive-quarter'); assert.ok(f.postgameLines.length > 1); }),
+    'no postgame sentences': index(f => { delete f.postgameLines; }),
+    'review not published': index(f => { f.postgame = false; }),
+    'analysis withheld for this game': index(f => { f.allowAnalysis = false; }),
+    'published fixture has another tipoff': editions(e => ({ ...e, tipoff: '2026-12-04T01:00:00Z' })),
+    'published fixture has the teams the other way round': editions(e => ({ ...e, away: e.home, home: e.away }))
+  })) for (const text of texts(published)) {
+    assert.ok(text.includes(ROW + '\n' + NEXT), name);
+    assert.equal((text.match(/📝/g) || []).length, 2, name);
+  }
+});
+
 test('NBA tag table has 30 teams and every enabled tag has a source URL', () => {
   const table = require('../../scripts/nba-team-social-sources.json');
   assert.equal(Object.keys(table).length, 30);

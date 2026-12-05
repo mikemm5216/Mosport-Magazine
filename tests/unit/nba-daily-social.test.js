@@ -2094,3 +2094,80 @@ test('ET 12/4 cutover publishes per-platform root copy, exports X, and dedupes o
   assert.equal(fake.sent.instagram.length, 1);
   assert.equal(fake.sent.threads.length, 1);
 });
+
+test('results copy by league day: ET 12/3 keeps the legacy path; 12/4, 12/5 and 2027-01-01 use the new copy or refuse', async t => {
+  assert.equal(S.EMOJI_RESULTS_FROM, '2026-12-04');
+  const archive = require('../../site/data/daily/2026-12-03.json');
+  const finals = archive.slate.map(game => ({ ...game, awayScore: 112, homeScore: 108 }));
+  const ids = finals.map(game => game.nbaGameId);
+  const report = leagueDay => ({ ...archive, leagueDay, slate: [], finals });
+  const heading = { '2026-12-04': 'ET 12/4', '2026-12-05': 'ET 12/5', '2027-01-01': 'ET 1/1' };
+
+  // The decision itself. null = "not the new copy" = the legacy text of the social file is posted.
+  assert.equal(S.resultsCutover('results', report('2026-12-03'), { games: ids }), null);
+  assert.equal(S.resultsCutover('results', report('2026-11-30'), { games: ids }), null);
+  for (const day of Object.keys(heading)) {
+    assert.equal(S.resultsCutover('schedule', report(day), { games: ids }), null);   // 今日賽程 is not part of the cutover
+    const copy = S.resultsCutover('results', report(day), { games: [...ids].reverse() });
+    assert.ok(copy.instagram.startsWith("🏁 MOSPORT Last Night's Results｜" + heading[day] + '\n'), day);
+    assert.ok(copy.threads.startsWith("🏁 MOSPORT Last Night's Results｜" + heading[day] + '\n'), day);
+    assert.ok(copy.threads.length <= 500 && (copy.threads.match(/#/g) || []).length === 1, day);
+    assert.ok(copy.x.length >= 1, day);
+    // Not enough data on a new-copy day is a refusal (a throw), never null: null would post the legacy wording.
+    for (const [name, rep, games] of [
+      ['no finals', { ...report(day), finals: [] }, ids],
+      ['no finals and an empty column', { ...report(day), finals: [] }, []],
+      ['the column misses a final', report(day), ids.slice(1)],
+      ['the column has no game', report(day), []],
+      ['the column names another game', report(day), [ids[0], '0022609999']],
+      ['the column has a game the report does not', report(day), [...ids, '0022609999']]])
+      assert.throws(() => S.resultsCutover('results', rep, { games }), /^Error: EMOJI_RESULTS_NEED_EVERY_CONFIRMED_FINAL$/, day + ': ' + name);
+  }
+
+  // The same matrix through the publisher: what is actually sent, and that a refusal sends nothing at all.
+  const COMMIT = 'a'.repeat(40);
+  for (const day of ['2026-12-03', ...Object.keys(heading)]) {
+    const daily = report(day), doc = socialFor(daily), legacy = doc.columns.results.text;
+    let manifest = { status: 200, sourceCommit: 'b'.repeat(40) }, manifestReads = 0;
+    const serve = url => {
+      const name = new URL(url).pathname;
+      if (name === '/data/daily/' + day + '.json') return bufRes(Buffer.from(JSON.stringify(daily)));
+      if (name === '/data/social/' + day + '.json') return bufRes(Buffer.from(JSON.stringify(doc)));
+      if (name === '/data/social/' + day + '-results.jpg') return bufRes(jpegBuf);
+      if (name === '/public-release-manifest.json') {
+        manifestReads++;
+        return manifest.status === 200 ? bufRes(Buffer.from(JSON.stringify({ sourceCommit: manifest.sourceCommit }))) : bufRes(Buffer.from('not found'), 404);
+      }
+      return null;
+    };
+    const fake = platformFake({ site: serve, readback: { threads: text => text.replace('#NBA', 'NBA') } });
+    const now = new Date(Date.parse(day + 'T09:30:00Z') + 86400000).toISOString();   // 17:30 Taipei the next day
+    const run = () => S.run({ leagueDay: day, column: 'results', checkoutCommit: COMMIT, liveWait: { tries: 1, ms: 0 },
+      now, env: bothEnv(tmpReceipts(t)), fetch: fake.fetch });
+    const sentCount = () => fake.sent.instagram.length + fake.sent.threads.length;
+    if (day === '2026-12-03') {
+      // Legacy day: the social file's own text, on both platforms; the live-commit check is not part of this path.
+      const out = (await run()).columns.results;
+      assert.deepEqual([out.instagram.state, out.threads.state], ['PUBLISHED', 'PUBLISHED']);
+      assert.equal(fake.sent.instagram[0].caption, legacy);
+      assert.equal(fake.sent.threads[0].text, legacy);
+      assert.doesNotMatch(legacy, /🏁/);
+      assert.equal(manifestReads, 0);
+      continue;
+    }
+    // New-copy day, live site on another commit, then without a manifest: refused, and the legacy text is not sent instead.
+    await assert.rejects(run(), err => /^EMOJI_RESULTS_SOURCE_COMMIT_MISMATCH/.test(err.result.reason), day);
+    manifest = { status: 404 };
+    await assert.rejects(run(), err => err.result.reason === 'EMOJI_RESULTS_LIVE_MANIFEST_HTTP_404', day);
+    assert.equal(sentCount(), 0, day);
+    manifest = { status: 200, sourceCommit: COMMIT };
+    const out = (await run()).columns.results;
+    assert.deepEqual([out.instagram.state, out.threads.state], ['PUBLISHED', 'PUBLISHED'], day);
+    for (const text of [fake.sent.instagram[0].caption, fake.sent.threads[0].text]) {
+      assert.ok(text.startsWith("🏁 MOSPORT Last Night's Results｜" + heading[day] + '\n'), day);
+      assert.notEqual(text, legacy, day);
+      assert.ok(!text.includes(legacy.split('\n')[0]), day);   // not even the legacy first line
+    }
+    assert.equal(sentCount(), 2, day);
+  }
+});

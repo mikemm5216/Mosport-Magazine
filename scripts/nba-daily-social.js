@@ -1261,7 +1261,8 @@ module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
   productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
   COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, threadsTagRewrite, socialMonitor, SCHEDULE_CRONS, normText,
-  slotLateness, SLOT_GRACE_MIN, TOO_LATE_SLOT
+  slotLateness, SLOT_GRACE_MIN, TOO_LATE_SLOT,
+  resultsCutover, EMOJI_RESULTS_FROM   // exported for tests only; no caller outside this file
 };
 
 if (require.main === module) {
