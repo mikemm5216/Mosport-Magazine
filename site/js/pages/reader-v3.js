@@ -142,6 +142,11 @@
   const date = viewedGame ? dateKey(viewedGame.tipoff) : /^\d{4}-\d{2}-\d{2}$/.test(dateParam || '') &&
     Number.isFinite(Date.parse(dateParam)) ? dateParam : dateKey(openedAt);
   const dayEditions = editions.filter(e => dateKey(e.tipoff) === date);
+  // The ticker always carries the real yesterday, today and tomorrow (Taipei), whatever date or game the page
+  // shows (Founder 2026-12-02 11:14): yesterday's finals, today's games, tomorrow's games.
+  const tickerDay = dateKey(openedAt), tickerNoon = Date.parse(tickerDay + 'T12:00:00+08:00');
+  const tickerDays = [dateKey(tickerNoon - 864e5), tickerDay, dateKey(tickerNoon + 864e5)];
+  const tickerEditions = editions.filter(e => tickerDays.includes(dateKey(e.tipoff)));
   const defaultId = dayEditions.find(e => Date.parse(e.availableAt) <= openedAt)?.id;
   const activeId = p.get('schedule') || (viewedGame && Date.parse(viewedGame.availableAt) <= openedAt ? viewedGame.id : defaultId);
   const records = new Map();
@@ -166,7 +171,7 @@
   const day = (c, at) => c.dateLabel(at);
   // The shell owns the active game's fetch and timed recheck. The board reads
   // only the other editions released for the selected Taipei date.
-  for (const {id, availableAt} of dayEditions) {
+  for (const {id, availableAt} of [...dayEditions, ...tickerEditions.filter(e => !dayEditions.includes(e))]) {
     if (id === activeId || Date.parse(availableAt) > openedAt || p.has('fixture') || p.has('issue')) continue;
     const select = root.MOSPORT_PROVIDERS.select('schedule=' + id, root.MOSPORT_CONFIG);
     root.MOSPORT_PROVIDERS.load(select, (raw, extra) => {
@@ -194,8 +199,9 @@
     return { g, source: finalSource || g.source, stale: model.status === 'STALE' };
   }
 
-  function dayRecords(c, now) {
-    return dayEditions.filter(e => Date.parse(e.availableAt) <= Date.parse(now))
+  function dayRecords(c, now) { return editionRecords(c, now, dayEditions); }
+  function editionRecords(c, now, list) {
+    return list.filter(e => Date.parse(e.availableAt) <= Date.parse(now))
       .map(({id}) => {
         if (id === activeId) return record(c.issue, id, c.finalSource);
         const capture = records.get(id);
@@ -225,10 +231,22 @@
     const pts = c.isFinal(g) ? '<b class="pts ' + (g.score[side] > g.score[other(side)] ? 'winner' : '') + '">' + g.score[side] + '</b>' : '';
     return '<div class="team-row">' + mark(c, g[side], 'xs') + '<span>' + team(c, g[side]) + '</span>' + pts + '</div>';
   }
-  function rail(c, games, current) {
-    return c.scoreStrip(tr(c,'Game scores','本期賽事'), games.map(({g, stale}) =>
+  // Ticker groups: a day label, then that day's games. Yesterday shows finals only; a day with nothing is left out.
+  function rail(c, now, current) {
+    const rows = editionRecords(c, now, tickerEditions);
+    const names = [tr(c,'Yesterday','昨天'), tr(c,'Today','今天'), tr(c,'Tomorrow','明天')];
+    const groups = tickerDays.map((key, i) => ({ key, name: names[i],
+      games: rows.filter(r => dateKey(r.g.tipoff) === key && (i > 0 || c.isFinal(r.g))) })).filter(d => d.games.length);
+    if (!groups.length) return '';
+    return c.scoreStrip(tr(c,'Yesterday, today and tomorrow','昨天、今天、明天的比賽'), groups.map(d =>
+      '<span class="rail-day"><b>' + c.esc(d.name) + '</b><small>' +
+      c.esc(day(c, d.key + 'T12:00:00+08:00')) + '</small></span>' +
+      chips(c, d.games, current)).join(''));
+  }
+  function chips(c, games, current) {
+    return games.map(({g, stale}) =>
       '<a class="chip" href="' + pathTo(c, g.gameId) + '"' + (current === g.gameId ? ' aria-current="page"' : '') + '><span class="chip-status">' +
-      c.esc(status(c,g,stale) || tipTime(c,g)) + '</span>' + boardRow(c,g,'away') + boardRow(c,g,'home') + '</a>').join(''));
+      c.esc(status(c,g,stale) || tipTime(c,g)) + '</span>' + boardRow(c,g,'away') + boardRow(c,g,'home') + '</a>').join('');
   }
   // One score table for every surface. Period columns appear only with a box;
   // the highest single-period score of the game is marked.
@@ -477,7 +495,7 @@
     // Schedule view: no cover; the date picker opens the board.
     const cover = scheduleView ? '' : '<section class="cover"><div class="cover-inner">' +
       '<div class="mast-col">' + mast + coverLines(c,games,lead) + '</div>' + featured + '</div></section>';
-    return nav(c,false) + (games.length ? rail(c,games) : '') + '<main' + (scheduleView ? ' class="schedule-view"' : '') + '>' + cover +
+    return nav(c,false) + rail(c,now) + '<main' + (scheduleView ? ' class="schedule-view"' : '') + '>' + cover +
       '<section class="board' + (side ? ' has-side' : '') + '"><div class="board-main">' + (scheduleView ? calendar(c,date,currentDay,now) : '') + '<div class="board-head">' +
       heading + filters + '</div>' + (games.length ? '<p class="card-legend">' +
       tr(c,'Mosport picks a side using a fixed pregame rule. Open a game for the reasoning and postgame review.',
@@ -531,7 +549,7 @@
     const board = rv && !entry.stale && rv.away === g.away && rv.home === g.home && root.MOSPORT_RESEARCH_BOARD ? root.MOSPORT_RESEARCH_BOARD.render(c,rv) : '';
     const analysis = (vm && sameFinal ? A.postgameEntry(c,vm) : '') + board + A.editorialPregame(c,ed) + (vm ? A.pregame(c,vm) : '');
     const primary = analysis + teamStats(c,g);
-    return nav(c,true) + rail(c,games,g.gameId) + '<main>' + hero + '<div class="match-content' + (primary ? '' : ' only-side') + '">' +
+    return nav(c,true) + rail(c,new Date().toISOString(),g.gameId) + '<main>' + hero + '<div class="match-content' + (primary ? '' : ' only-side') + '">' +
       (primary ? '<div class="match-primary">' + primary + '</div>' : '') + side +
       '</div></main>' + footer(c,[entry],true);
   }

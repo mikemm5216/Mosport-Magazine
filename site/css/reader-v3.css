@@ -39,6 +39,11 @@ mo-brand-logo img {max-width:100%;max-height:100%}
 .rail-inner {display:flex;overflow-x:auto;scrollbar-width:thin}
 .chip {min-width:160px;flex:0 1 215px;padding:8px 17px 11px;border-inline-end:1px solid #394762}
 .chip:first-child {border-inline-start:1px solid #394762}
+/* Ticker day label (昨天 / 今天 / 明天 + date) before each day's games. */
+.rail-day {flex:0 0 auto;display:grid;align-content:center;justify-items:center;gap:2px;padding:0 14px;border-inline-end:1px solid #394762;white-space:nowrap;
+  font:700 calc(14px * var(--fit-up,1))/1 var(--f-cond);letter-spacing:.6px;color:#ffb168;background:#0c1a3b}
+.rail-day small {font:600 calc(14px * var(--fit-up,1))/1 var(--f-cond);color:#c2cde3;letter-spacing:.4px}
+.rail-day:first-child {border-inline-start:1px solid #394762}
 .chip:hover,.chip[aria-current] {background:#1b3159}
 .chip-status {display:block;font:600 calc(14px * var(--fit-up,1)) var(--f-cond);letter-spacing:.6px;color:#c2cde3}
 .team-row {display:flex;align-items:center;gap:10px;min-width:0}
@@ -304,13 +309,25 @@ html[data-fit] :is(.nav-inner,.rail-inner,.cover-inner,.board,.foot-inner) {widt
 html[data-fit] .state-msg {width:min(100% - 32px,1440px)}
 html[data-fit] .cards {grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(300px * var(--fit-k,1))),1fr))}
 html[data-fit] .cover-lines {grid-template-columns:repeat(auto-fit,minmax(calc(190px * var(--fit-k,1)),1fr))}
-/* Score strip overflow: a right fade and a › button whenever more cards sit off-screen. */
+/* Score strip overflow: a fade and a ‹ / › button at each edge with more cards beyond it. */
 .rail {position:relative}
 /* --rail-end: the gap between the strip's right edge and the full-width band (railHint, CSS px). */
 .rail.has-more::after {content:"";position:absolute;inset-block:0;right:var(--rail-end,0px);width:96px;pointer-events:none;background:linear-gradient(to right,rgba(16,30,61,0),#101e3d 78%)}
-.rail-more {position:absolute;z-index:1;right:calc(var(--rail-end,0px) + 8px);top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;border:1px solid #5a6b8c;background:#1b3159;color:#fff;font:700 22px/1 var(--f-cond);cursor:pointer;display:grid;place-items:center}
-.rail-more[hidden] {display:none}
-.rail-more:hover,.rail-more:focus-visible {background:#2152d6}
+.rail.has-back::before {content:"";position:absolute;z-index:1;inset-block:0;left:var(--rail-start,0px);width:96px;pointer-events:none;background:linear-gradient(to left,rgba(16,30,61,0),#101e3d 78%)}
+.rail-more,.rail-back {position:absolute;z-index:2;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;border:1px solid #5a6b8c;background:#1b3159;color:#fff;font:700 22px/1 var(--f-cond);cursor:pointer;display:grid;place-items:center}
+.rail-more {right:calc(var(--rail-end,0px) + 8px)}
+.rail-back {left:calc(var(--rail-start,0px) + 8px)}
+:is(.rail-more,.rail-back)[hidden] {display:none}
+:is(.rail-more,.rail-back):hover,:is(.rail-more,.rail-back):focus-visible {background:#2152d6}
+/* Ticker (Founder 2026-12-02 10:48, as Mosport-Terminal's LiveTicker): the row moves left by one set of chips
+   (--rail-loop) per loop and stops under the pointer, keyboard focus or a held finger. Reduced motion never
+   gets .is-marquee (app.js railTicker). */
+.rail.is-marquee {overflow:hidden}
+.rail.is-marquee .rail-inner {width:max-content;max-width:none;margin:0;padding:0;overflow:visible;animation:rail-marquee var(--rail-duration,45s) linear infinite}
+.rail.is-marquee .chip {flex-grow:0;flex-shrink:0}
+.rail.is-marquee :is(.chip,.rail-day):first-child {border-inline-start:0}
+.rail.is-marquee:is(:hover,:focus-within) .rail-inner,.rail.is-held .rail-inner {animation-play-state:paused}
+@keyframes rail-marquee {to {transform:translateX(calc(-1 * var(--rail-loop,50%)))}}
 /* Date picker: the site's date label with the native picker laid invisibly over it. */
 .day-pick {position:relative;display:inline-flex;align-items:center;border:1px solid var(--rule);border-radius:5px;background:var(--card);color:var(--ink);padding:4px 30px 4px 10px;cursor:pointer;min-height:32px}
 .day-pick::after {content:"";position:absolute;right:9px;top:50%;width:12px;height:12px;transform:translateY(-50%);border:2px solid currentColor;border-top-width:4px;border-radius:2px;opacity:.7}
