@@ -2046,6 +2046,135 @@ test("today's case: a Threads post left pending by the old exact comparison is c
   assert.equal(fake.sent.instagram.length, 1);
 });
 
+// The Instagram caption sent on 2026-12-06 18:11 Taipei (run 47637064694) and what the Graph API returned for it.
+const IG_SENT_2026_12_06 = "🏁 MOSPORT Last Night's Results｜ET 12/5\n\n🏀 Grizzlies 102–88 Trail Blazers\n📝 Quarter 2: MEM 32, POR 19.\n\n" +
+  '🔗 Link in bio → @mosport.app\n📲 https://www.mosport.app\n\n#NBA #MOSPORT #NBAResults #BigMemphis #RipCity @memgrizz @trailblazers';
+const IG_READBACK_2026_12_06 = IG_SENT_2026_12_06.replace('@mosport.app', 'mosport.app').replace('@memgrizz', 'memgrizz').replace('@trailblazers', 'trailblazers');
+const noAt = text => text.replace(/(^|\s)@(?=[A-Za-z0-9_.])/g, '$1');
+
+test("Instagram mention readback: tonight's actual readback is this version; anything else is still a mismatch", () => {
+  // The two hashes are the run's own: expectedTextSha256 and rawReadbackSha256 of the mismatch it reported.
+  assert.equal(strSha(IG_SENT_2026_12_06), '86f7f38f2fddd880d4f50450c06ab53dc73ede074b5d40939d2e89697c672efa');
+  assert.equal(strSha(IG_READBACK_2026_12_06), '389ef86226cfb092fc6037a73a9bb510484b5ff3b856bd5db369fc70b558a568');
+  assert.equal(noAt(IG_SENT_2026_12_06), IG_READBACK_2026_12_06);
+  // ...and its diff: line 6 column 17, 229 code points sent, 226 read back, "@" expected where "m" came back.
+  const diff = S.textDiff(IG_SENT_2026_12_06, IG_READBACK_2026_12_06);
+  assert.deepEqual([diff.index, diff.line, diff.column, diff.expectedLength, diff.readbackLength, diff.expectedCodePoint, diff.readbackCodePoint],
+    [119, 6, 17, 229, 226, 'U+0040', 'U+006D']);
+  // The 3 code points of difference are the three mentions: its own account and the two teams.
+  const sent = Array.from(IG_SENT_2026_12_06), at = name => sent.join('').indexOf(name) - (IG_SENT_2026_12_06.slice(0, IG_SENT_2026_12_06.indexOf(name)).length - Array.from(IG_SENT_2026_12_06.slice(0, IG_SENT_2026_12_06.indexOf(name))).length);
+  const R = S.instagramMentionRewrite;
+  assert.deepEqual(R(IG_SENT_2026_12_06, IG_READBACK_2026_12_06), [at('@mosport.app'), at('@memgrizz'), at('@trailblazers')]);
+  assert.equal(R(IG_SENT_2026_12_06, IG_READBACK_2026_12_06)[0], 119);
+  assert.deepEqual(R(IG_SENT_2026_12_06, IG_SENT_2026_12_06), []);
+  // Any of the mentions may come back with or without its "@".
+  assert.deepEqual(R(IG_SENT_2026_12_06, IG_SENT_2026_12_06.replace('@mosport.app', 'mosport.app')), [119]);
+  assert.equal(R(IG_SENT_2026_12_06, IG_SENT_2026_12_06.replace('@memgrizz', 'memgrizz')).length, 1);
+  assert.equal(R(IG_SENT_2026_12_06, IG_SENT_2026_12_06.replace('@memgrizz', 'memgrizz').replace('@trailblazers', 'trailblazers')).length, 2);
+  // Still a mismatch: a score, a name, a missing line, a missing link, extra text, a changed or missing account,
+  // a missing hashtag "#", an "@" that was never sent.
+  for (const other of [
+    IG_READBACK_2026_12_06.replace('102–88', '102–89'), IG_READBACK_2026_12_06.replace('Grizzlies', 'Grizzlie'),
+    IG_READBACK_2026_12_06.replace('📝 Quarter 2: MEM 32, POR 19.\n', ''), IG_READBACK_2026_12_06.replace('https://www.mosport.app', 'www.mosport.app'),
+    IG_READBACK_2026_12_06 + ' ', IG_READBACK_2026_12_06 + '\nmore', IG_READBACK_2026_12_06.replace('memgrizz', 'memgrizzlies'),
+    IG_READBACK_2026_12_06.replace(' mosport.app', ' mosport'), IG_READBACK_2026_12_06.replace(' trailblazers', ''),
+    IG_READBACK_2026_12_06.replace('→ mosport.app', '→ '), IG_READBACK_2026_12_06.replace('#NBA', 'NBA'),
+    IG_SENT_2026_12_06.replace('#RipCity', 'RipCity'), IG_SENT_2026_12_06.replace('Link in bio', '@Link in bio'),
+    IG_SENT_2026_12_06.replace('@memgrizz', '@ memgrizz'), IG_SENT_2026_12_06.replace('@memgrizz ', '')
+  ]) assert.equal(R(IG_SENT_2026_12_06, other), null, JSON.stringify(other.slice(-60)));
+  // Only the "@" that opens a mention may be absent: not the "@" of a matchup, inside a word, or at the end.
+  assert.equal(R('Celtics @ Pistons', 'Celtics  Pistons'), null);
+  assert.equal(R('mail a@b.c', 'mail ab.c'), null);
+  assert.equal(R('end @', 'end '), null);
+  assert.equal(R('see @-x', 'see -x'), null);
+  assert.deepEqual(R('@mosport.app', 'mosport.app'), [0]);
+  assert.deepEqual(R('🕗 08:30 Celtics @ Pistons\n@celtics @DetroitPistons', '🕗 08:30 Celtics @ Pistons\nceltics DetroitPistons'), [26, 35]);
+  // Each rule belongs to its platform.
+  assert.equal(S.threadsTagRewrite(IG_SENT_2026_12_06, IG_READBACK_2026_12_06), null);
+  assert.equal(R('#NBA @a', 'NBA @a'), null);
+});
+
+test('Instagram returns the caption without the "@" of its mentions: delivered with the rewrite on the receipt, found again without a second post; Threads stays exact on "@"', async t => {
+  const archive = require('../../site/data/daily/2026-12-03.json');
+  const daily = { ...archive, leagueDay: '2026-12-05', slate: [], finals: archive.slate.map(game => ({ ...game, awayScore: 112, homeScore: 108 })) };
+  const doc = socialFor(daily), COMMIT = 'a'.repeat(40);
+  const serve = url => {
+    const name = new URL(url).pathname;
+    if (name === '/data/daily/2026-12-05.json') return bufRes(Buffer.from(JSON.stringify(daily)));
+    if (name === '/data/social/2026-12-05.json') return bufRes(Buffer.from(JSON.stringify(doc)));
+    if (name === '/data/social/2026-12-05-results.jpg') return bufRes(jpegBuf);
+    if (name === '/public-release-manifest.json') return bufRes(Buffer.from(JSON.stringify({ sourceCommit: COMMIT })));
+    return null;
+  };
+  const tags = text => text.replace('#NBA', 'NBA');
+  const run = (fake, env) => S.run({ leagueDay: '2026-12-05', column: 'results', checkoutCommit: COMMIT, liveWait: { tries: 1, ms: 0 },
+    now: '2026-12-06T09:30:00Z', env, fetch: fake.fetch });
+  const key = file => JSON.parse(fs.readFileSync(file, 'utf8')).days['2026-12-05'].accounts['instagram:2:results'];
+
+  // What the Graph API did on 2026-12-06: every mention comes back without its "@".
+  const file = tmpReceipts(t);
+  const fake = platformFake({ site: serve, readback: { threads: tags, instagram: noAt } });
+  const out = await run(fake, bothEnv(file));
+  const ig = out.columns.results.instagram, caption = fake.sent.instagram[0].caption;
+  assert.equal(out.reason, 'OK');
+  assert.equal(ig.state, 'PUBLISHED');
+  const mentions = [...caption.matchAll(/(^|\s)@(?=[A-Za-z0-9_.])/g)];
+  assert.equal(mentions.length, 5);                                   // @mosport.app in the bio line and four teams
+  assert.match(caption, /🔗 Link in bio → @mosport\.app\n/);
+  assert.equal(ig.readbackRewrite.rule, 'INSTAGRAM_MENTION_WITHOUT_AT');
+  assert.equal(ig.readbackRewrite.removedAtAt.length, 5);
+  for (const index of ig.readbackRewrite.removedAtAt) assert.equal(Array.from(caption)[index], '@');
+  assert.equal(ig.textSha256, strSha(caption));                       // the caption that was sent
+  assert.equal(ig.readbackTextSha256, strSha(noAt(caption)));         // what Instagram returned
+  assert.equal(ig.readbackPending, false);
+  assert.equal(ig.readbackDiff, undefined);
+  assert.deepEqual(out.columns.results.delivered, ['threads', 'instagram']);
+  assert.equal(key(file).readbackRewrite.rule, 'INSTAGRAM_MENTION_WITHOUT_AT');
+  // Rerun with the receipt, and a run after the receipts are lost (the live post is found by its caption): no second post.
+  assert.equal((await run(fake, bothEnv(file))).columns.results.instagram.state, 'ALREADY_POSTED');
+  const live = platformFake({ site: serve, readback: { threads: tags, instagram: noAt },
+    threads: fake.timelines.threads, instagram: fake.timelines.instagram.map(p => ({ ...p, caption: noAt(p.caption) })) });
+  const lost = (await run(live, bothEnv(tmpReceipts(t)))).columns.results.instagram;
+  assert.equal(lost.state, 'ALREADY_POSTED');
+  assert.equal(lost.textSha256, strSha(caption));
+  assert.equal(fake.sent.instagram.length + live.sent.instagram.length, 1);
+  assert.equal(fake.sent.threads.length + live.sent.threads.length, 1);
+
+  // The rewrite together with any other change is a mismatch, and no rewrite is recorded as accepted.
+  const both = platformFake({ site: serve, readback: { threads: tags, instagram: text => noAt(text).replace('112', '110') } });
+  await assert.rejects(run(both, bothEnv(tmpReceipts(t))), err => {
+    const c = err.result.columns.results.instagram;
+    assert.deepEqual([c.state, c.error, c.readbackRewrite, c.textSha256], ['PUBLISHED_TEXT_MISMATCH', 'POST_READBACK_TEXT_MISMATCH', undefined, undefined]);
+    return true;
+  });
+  // A changed account name is a mismatch.
+  const renamed = platformFake({ site: serve, readback: { threads: tags, instagram: text => noAt(text).replace('mosport.app\n📲', 'mosport\n📲') } });
+  await assert.rejects(run(renamed, bothEnv(tmpReceipts(t))), err => err.result.columns.results.instagram.error === 'POST_READBACK_TEXT_MISMATCH');
+  // Threads is not given this rule: a Threads readback without the "@" of its mentions is a mismatch.
+  const threads = platformFake({ site: serve, readback: { threads: text => noAt(tags(text)), instagram: noAt } });
+  await assert.rejects(run(threads, bothEnv(tmpReceipts(t))), err => {
+    assert.match(fake.sent.threads[0].text, / @\w/);
+    assert.deepEqual(err.result.errors, ['results:threads:POST_READBACK_TEXT_MISMATCH']);
+    assert.equal(err.result.columns.results.instagram.state, 'PUBLISHED');
+    return true;
+  });
+
+  // Tonight's case: the post is on Instagram, the receipt was left pending by the exact comparison. The next
+  // run reads it again, confirms it, and sends nothing.
+  const pendingFile = tmpReceipts(t), opts = { site: serve, readback: { threads: tags, instagram: text => noAt(text) + ' x' } };
+  const first = platformFake(opts);
+  await assert.rejects(run(first, bothEnv(pendingFile)));
+  const pending = key(pendingFile);
+  assert.equal(pending.readbackPending, true);
+  assert.ok(pending.readbackDiff && pending.id);
+  opts.readback.instagram = noAt;
+  const next = (await run(first, bothEnv(pendingFile))).columns.results.instagram;
+  assert.deepEqual([next.state, next.id, next.readbackPending, next.readbackDiff, next.readbackRewrite.rule],
+    ['ALREADY_POSTED', pending.id, false, undefined, 'INSTAGRAM_MENTION_WITHOUT_AT']);
+  assert.equal(first.sent.instagram.length, 1);
+  assert.equal(first.sent.threads.length, 1);
+});
+
 test('ET 12/5 cutover publishes per-platform root copy, exports X, and dedupes on timeline', async t => {
   // Mock finals exercise the real cutover dates/IDs. No platform calls or claims about actual scores.
   const archive = require('../../site/data/daily/2026-12-03.json');
