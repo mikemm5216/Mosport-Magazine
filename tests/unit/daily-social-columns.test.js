@@ -563,6 +563,44 @@ test('emoji series: a clickable full URL on Threads and X, the bio line on Insta
   }
 });
 
+test('Instagram caption on a big night: the whole caption stays within 20 mentions and 30 hashtags, bio line included', () => {
+  const { previewReport } = require('../../scripts/preview-daily-social-copy.js');
+  const tags = require('../../scripts/nba-team-social-sources.json');
+  const mentions = text => text.match(/@[\w.]+/g) || [];
+  const hashtags = text => text.match(/#\w+/g) || [];
+  const seen = [];
+  // Real reports with 10 games or more in a column: ET 12/2 (11 finals, 22 teams) and ET 12/1 (11 on the slate).
+  for (const day of ['2026-12-02', '2026-12-01', '2026-11-29']) {
+    const report = require(path.join(__dirname, '../../site/data/daily', day + '.json'));
+    const copies = previewReport(path.join(__dirname, '../../site/data/daily', day + '.json'));
+    for (const [column, games] of [['results', report.finals], ['schedule', report.slate]]) {
+      if (games.length < 10) continue;
+      const teams = [...new Set(games.flatMap(game => [game.away, game.home]))];
+      const withAccount = teams.filter(code => tags[code]?.instagram?.value);
+      assert.ok(teams.length >= 20 && withAccount.length >= 20, day + ' ' + column + ': ' + teams.length + ' teams');
+      const caption = copies[column].instagram, where = day + ' ' + column;
+      seen.push(where);
+      // The whole caption, not only its last line.
+      assert.ok(caption.includes('🔗 Link in bio → @mosport.app\n'), where);
+      assert.equal(mentions(caption).length, 20, where);                       // the account in the bio line + 19 teams
+      assert.equal(mentions(caption).filter(m => m === '@mosport.app').length, 1, where);
+      assert.equal(new Set(mentions(caption)).size, 20, where);
+      assert.ok(hashtags(caption).length <= 30 && hashtags(caption).length <= 5, where);
+      assert.ok(caption.length <= 2200, where);
+      // Every game is still there; only team accounts past the limit are left out, from the end.
+      assert.equal(caption.split('\n').filter(line => /^(🏀|🕗) /u.test(line)).length, games.length, where);
+      const last = caption.split('\n').at(-1).split(' ').filter(tag => tag.startsWith('@'));
+      assert.deepEqual(last, withAccount.map(code => tags[code].instagram.value).slice(0, 19), where);
+      assert.equal(copies[column].instagramComment, caption.split('\n').at(-1), where);
+    }
+  }
+  assert.ok(seen.length >= 2 && seen.includes('2026-12-02 results'), String(seen));
+
+  // The room for teams is what the body leaves, whatever the body holds: a small night is not affected.
+  const small = previewReport(path.join(__dirname, '../../site/data/daily/2026-12-03.json')).results.instagram;
+  assert.equal(mentions(small).length, 1 + 6);
+});
+
 test('results note: the quarter-score line prints only when the published box adds up to the official final', () => {
   const { buildCaptionEvidence } = require('../../scripts/preview-daily-social-copy.js');
   const report = require(path.join(__dirname, '../../site/data/daily/2026-12-03.json'));

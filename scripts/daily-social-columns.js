@@ -471,7 +471,11 @@ function previewPlatformCopy(report, published = {}) {
     // comment is not posted automatically). At most 5 hashtags, then the teams' accounts. When a long slate
     // leaves no room, accounts are dropped from the end; the games and the hashtags are never cut.
     const igHashtags = [...new Set([...hashtags, ...sourceValues('hashtag')])].slice(0, 5);
-    const igMentions = [...new Set(sourceValues('instagram'))].slice(0, 20);
+    // Instagram allows 20 mentions in a whole caption. The body may already carry some (the bio line names the
+    // account), so the teams get what is left: counted from the body, not a fixed number.
+    const IG_MENTION_LIMIT = 20;
+    const mentionsIn = text => (text.match(/@[\w.]/g) || []).length;
+    const igMentions = [...new Set(sourceValues('instagram'))].slice(0, Math.max(0, IG_MENTION_LIMIT - mentionsIn(igBody)));
     const igCaption = () => {
       if (chars(compose(igBody, igHashtags)) > IG_LIMIT) return chars(igBody) <= IG_LIMIT ? igBody : null;
       const mentions = [...igMentions];
