@@ -88,21 +88,35 @@ file. A manual run is not a slot and is not affected; re-running a scheduled run
 same way. A run delivered more than a day late cannot be told apart from the next day's slot. The 07:00 monitor
 is judged by its creation time only: it always checks the receipts of its own slot's column.
 
-**Results copy from ET 2026-12-04 (`EMOJI_RESULTS_*`, 2026-12-05).** Every 「昨日賽果」 column of ET 2026-12-04 and later is
-posted in the single-post form built by `previewPlatformCopy`; the legacy wording is not used for these days. Instagram
-carries its tags in the caption itself (at most 5 hashtags, then the teams' accounts from
-`scripts/nba-team-social-sources.json`); Threads is one post with one topic tag (on a long slate the accounts, then the
-note lines, then the nicknames give way; games and scores never do); X stays a manual draft. The copy carries no pick,
-no ✅／❌ and no picks total: those belong to an official pick issued by the MOSPORT engine with its official settlement
-(Founder 2026-12-05), the engine issues none today (`NOT_ISSUED`), and Magazine's own `researchPrediction` is not used in
-its place; adding them back needs an A contract field first. The 📝 line of a result is the published quarter-score
-sentence only, printed when the published box adds up to the official final.
-Before this copy is posted
-the publisher reads `public-release-manifest.json` from the live site and requires its `sourceCommit` to equal the
-checked-out commit (a short bounded wait, then refusal). Refusals fail the slot and open the usual alert; nothing is
-posted in the old wording instead: `EMOJI_RESULTS_SOURCE_COMMIT_MISMATCH`, `EMOJI_RESULTS_LIVE_MANIFEST_HTTP_<n>`,
-`EMOJI_RESULTS_CHECKOUT_COMMIT_UNKNOWN`, `EMOJI_RESULTS_NEED_EVERY_CONFIRMED_FINAL` (the column does not cover exactly
-the report's finals), `EMOJI_RESULTS_SINGLE_POST_LIMIT`, `EMOJI_RESULTS_CORRECTION_REQUIRES_REVIEW`.
+**New copy from ET 2026-12-05 (`EMOJI_*`, 2026-12-05, revised 2026-12-06).** From the columns of ET 2026-12-05 on,
+「昨日賽果」 and 「今日賽程」 are posted in the single-post form built by `previewPlatformCopy`; the legacy wording is not
+used for these days. Both columns of ET 2026-12-04 were already published in the legacy wording and keep it: a
+published post is never re-derived with another text, deleted, edited or sent again.
+
+- **Link.** The address is always the full URL `https://www.mosport.app` (Founder 2026-12-06): Threads and X turn a
+  full URL into a link, a bare domain is not guaranteed to become one. X counts any URL as 23 characters.
+  **Instagram cannot make a link in a caption clickable**, whatever is written; its caption therefore says
+  `🔗 Link in bio → @mosport.app` and still shows the full address as text. This line supersedes "no Link in bio"
+  of 2026-12-01 for the new copy only; the bio of the account has to carry the link for it to be true.
+- **Icons.** The heading (🏁 results, 📅 schedule), every game row (🏀 result, 🕗 tip-off time), every note (📝) and
+  the link lines (🔗, 📲) start with an icon. The tag line does not.
+- **Tags.** Instagram: at most 5 hashtags (`#NBA #MOSPORT #NBAResults|#NBASchedule`, then team hashtags) and the
+  teams' accounts, in the caption itself. Threads: `#NBA #MOSPORT` and the teams' Threads accounts (Threads shows one
+  topic per post; the readback accepts its "#" rewrite). X (manual draft): the three fixed hashtags, the teams' X
+  accounts, team hashtags. Team tags come only from `scripts/nba-team-social-sources.json`. On a long slate the
+  accounts, then the note lines, then the nicknames give way; games, scores and the link never do.
+- **No pick.** The copy carries no pick, no ✅／❌ and no picks total: those belong to an official pick issued by the
+  MOSPORT engine with its official settlement (Founder 2026-12-05), the engine issues none today (`NOT_ISSUED`), and
+  Magazine's own `researchPrediction` is not used in its place; adding them back needs an A contract field first.
+  The 📝 line of a result is the published quarter-score sentence only, printed when the published box adds up to
+  the official final.
+- **Live commit.** Before this copy is posted the publisher reads `public-release-manifest.json` from the live site
+  and requires its `sourceCommit` to equal the checked-out commit (a short bounded wait, then refusal).
+- **Refusals** fail the slot and open the usual alert; nothing is posted in the old wording instead:
+  `EMOJI_RESULTS_SOURCE_COMMIT_MISMATCH`, `EMOJI_RESULTS_LIVE_MANIFEST_HTTP_<n>`,
+  `EMOJI_RESULTS_CHECKOUT_COMMIT_UNKNOWN` (these three apply to both columns), `EMOJI_RESULTS_NEED_EVERY_CONFIRMED_FINAL`
+  / `EMOJI_SCHEDULE_NEED_EVERY_SLATE_GAME` (the column does not cover exactly the source's games),
+  `EMOJI_RESULTS_SINGLE_POST_LIMIT` / `EMOJI_SCHEDULE_SINGLE_POST_LIMIT`, `EMOJI_RESULTS_CORRECTION_REQUIRES_REVIEW`.
 
 ## Document
 

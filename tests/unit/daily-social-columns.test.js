@@ -477,10 +477,11 @@ test('emoji series: ET 12/2 keeps every game on all platforms and observes platf
   assert.deepEqual(lines(results.threads.join('\n')), lines(results.instagram));
   assert.deepEqual(lines(results.x.join('\n')), lines(results.instagram));
   assert.ok(results.threads.every(s => s.length <= 500));
-  assert.equal((results.threads[0].match(/#/g) || []).length, 1);
+  assert.ok(results.threads[0].includes('\n\n#NBA #MOSPORT'));
+  assert.equal((results.threads[0].match(/#/g) || []).length, 2);
   assert.ok(results.threads.slice(1).every(s => !s.includes('#')));
   assert.ok(results.x.every((s, i) => s.startsWith((i + 1) + '/' + results.x.length + '\n') &&
-    Social.xAutolinkLength(s.replace(/\bmosport\.app/g, 'www.mosport.app')) <= 280));
+    Social.xAutolinkLength(s) <= 280));
   assert.ok(results.x.slice(0, -1).every(s => !s.includes('#')));
   // Instagram: tags are in the caption (not only in a first comment nobody posts): 5 hashtags at most, then accounts.
   const igTags = results.instagram.split('\n').at(-1).split(' ');
@@ -488,9 +489,9 @@ test('emoji series: ET 12/2 keeps every game on all platforms and observes platf
   assert.ok(igTags.filter(tag => tag.startsWith('@')).length > 0 && igTags.filter(tag => tag.startsWith('@')).length <= 20);
   assert.ok(results.instagram.length <= 2200);
   assert.equal(results.instagramComment, igTags.join(' '));
-  // Threads as the one post the publisher sends: all 11 games and scores, one topic tag, within 500.
+  // Threads as the one post the publisher sends: all 11 games and scores, #NBA #MOSPORT, within 500.
   assert.ok(results.threadsSingle.length <= 500);
-  assert.equal((results.threadsSingle.match(/#/g) || []).length, 1);
+  assert.deepEqual(results.threadsSingle.match(/#\w+/g), ['#NBA', '#MOSPORT']);
   const scores = value => (value.match(/\d+–\d+/g) || []);
   assert.deepEqual(scores(results.threadsSingle), scores(lines(results.instagram).join('\n')));
   assert.equal(scores(results.threadsSingle).length, 11);
@@ -500,8 +501,8 @@ test('emoji series: notes quote published facts; no pick, HIT/MISS or picks tota
   const { previewReport } = require('../../scripts/preview-daily-social-copy.js');
   const reportPath = path.join(__dirname, '../../site/data/daily/2026-12-03.json');
   const { results, schedule } = previewReport(reportPath);
-  assert.match(results.instagram, /\n\nHeat 125–121 Wizards\n📝 Quarter 4: WAS 33, MIA 42\./);
-  assert.match(results.instagram, /Trail Blazers 118–109 Jazz\n📝 Quarter 2: UTA 29, POR 40\.\n\n📲 mosport\.app\n\n#NBA/);
+  assert.match(results.instagram, /\n\n🏀 Heat 125–121 Wizards\n📝 Quarter 4: WAS 33, MIA 42\./);
+  assert.match(results.instagram, /🏀 Trail Blazers 118–109 Jazz\n📝 Quarter 2: UTA 29, POR 40\.\n\n🔗 Link in bio → @mosport\.app\n📲 https:\/\/www\.mosport\.app\n\n#NBA #MOSPORT #NBAResults /);
   // The published analysis of these three games carries Magazine's own researchPrediction with a pick and a HIT
   // check. That is not an official pick of the MOSPORT engine (Founder 2026-12-05: engine picks only), and the
   // engine issues none today, so no platform's copy shows a pick, a hit/miss mark or a picks total.
@@ -513,8 +514,8 @@ test('emoji series: notes quote published facts; no pick, HIT/MISS or picks tota
     assert.doesNotMatch(text, /🎯|✅|❌|🔥|[Pp]ick|HIT|MISS/);
   // A short slate keeps the full form on Threads: notes and the teams' accounts.
   assert.equal(results.threadsSingle, results.threads[0]);
-  assert.match(results.threadsSingle, /📝 Quarter 4: WAS 33, MIA 42\.[\s\S]*#NBA @washwizards/);
-  assert.match(schedule.instagram, /76ers \(18-5\) @ Hawks \(13-8\)\n📝 PHI plays 2 calendar days after its previous game\./);
+  assert.match(results.threadsSingle, /📝 Quarter 4: WAS 33, MIA 42\.[\s\S]*\n\n📲 https:\/\/www\.mosport\.app\n\n#NBA #MOSPORT @washwizards/);
+  assert.match(schedule.instagram, /🕗 \d\d:\d\d 76ers \(18-5\) @ Hawks \(13-8\)\n📝 PHI plays 2 calendar days after its previous game\./);
   // The results note is the quarter-score sentence only: any other published postgame sentence is never quoted.
   const evidence = require('../../scripts/preview-daily-social-copy.js').buildCaptionEvidence();
   const other = structuredClone(evidence.index);
@@ -525,8 +526,41 @@ test('emoji series: notes quote published facts; no pick, HIT/MISS or picks tota
   assert.deepEqual(Social.previewPlatformCopy(require(reportPath), { ...evidence, pregame: legacy }).results, results);
   const withoutEvidence = Social.previewPlatformCopy(require(reportPath));
   assert.doesNotMatch(withoutEvidence.results.instagram, /✅|❌|picks|📝/);
-  assert.match(withoutEvidence.results.instagram, /Heat 125–121 Wizards\nCavaliers 116–104 Bulls/);
+  assert.match(withoutEvidence.results.instagram, /🏀 Heat 125–121 Wizards\n🏀 Cavaliers 116–104 Bulls/);
   assert.doesNotMatch(withoutEvidence.schedule.instagram, /🎯|📝|\(18-5\)/);
+});
+
+test('emoji series: a clickable full URL on Threads and X, the bio line on Instagram, an icon on every paragraph, generous tags', () => {
+  const { previewReport } = require('../../scripts/preview-daily-social-copy.js');
+  const URL = 'https://www.mosport.app';
+  for (const day of ['2026-12-02', '2026-12-03', '2026-12-04']) {
+    const copies = previewReport(path.join(__dirname, '../../site/data/daily', day + '.json'));
+    for (const [column, copy] of Object.entries(copies)) {
+      const where = day + ' ' + column;
+      const texts = { instagram: copy.instagram, threads: copy.threadsSingle, x: copy.x.join('\n\n') };
+      for (const [platform, text] of Object.entries(texts)) {
+        // The address appears once, as the full URL: never a bare domain, never without the scheme.
+        assert.equal(text.split(URL).length - 1, 1, where + ' ' + platform);
+        assert.doesNotMatch(text.replaceAll(URL, '').replaceAll('@mosport.app', ''), /mosport\.app/i, where + ' ' + platform);
+        // Every paragraph that is not the tag line starts with an icon, and so does every line inside it.
+        const paragraphs = text.split('\n\n').filter(part => !/^(\d+\/\d+\n)?[#@]/.test(part));
+        for (const line of paragraphs.join('\n').split('\n').filter(line => !/^\d+\/\d+$/.test(line)))
+          assert.match(line, /^(🏁|📅|🏀|🕗|📝|🔗|📲) /u, where + ' ' + platform + ': ' + line);
+      }
+      // Instagram cannot make a caption link clickable: it points to the bio, and still shows the address.
+      assert.match(copy.instagram, /\n\n🔗 Link in bio → @mosport\.app\n📲 [^\n]*https:\/\/www\.mosport\.app\n\n#NBA #MOSPORT #NBA(Results|Schedule)/, where);
+      assert.doesNotMatch(texts.threads + texts.x, /Link in bio/, where);
+      // Tags: #NBA #MOSPORT everywhere; team hashtags and accounts from the sourced table.
+      assert.match(texts.threads, /\n\n#NBA #MOSPORT( @[\w.]+)*$/, where);
+      // (on a long slate the accounts and team hashtags give way to the games; the three fixed tags stay)
+      assert.match(texts.x, /\n#NBA #MOSPORT #NBA(Results|Schedule)( @\w+)*( #\w+)*$/, where);
+      if (copy.x.length === 1) assert.match(texts.x, /#NBA(Results|Schedule)( @\w+)+( #\w+)+$/, where);
+      const igTags = copy.instagram.split('\n').at(-1).split(' ');
+      assert.ok(igTags.filter(tag => tag.startsWith('#')).length <= 5 && igTags.some(tag => tag.startsWith('@')), where);
+      // X counts a URL as 23 whatever its length; every draft post stays within 280 on that count.
+      for (const post of copy.x) assert.ok(require('../../scripts/x-text.js').weightedLength(post) <= 280, where);
+    }
+  }
 });
 
 test('results note: the quarter-score line prints only when the published box adds up to the official final', () => {
@@ -538,7 +572,7 @@ test('results note: the quarter-score line prints only when the published box ad
   const real = evidence.boxes[id];
   const total = (box, side) => box[side].periods.reduce((sum, n) => sum + n, 0);
   assert.deepEqual([real.away.team, total(real, 'away'), real.home.team, total(real, 'home')], ['WAS', 121, 'MIA', 125]);
-  const ROW = 'Heat 125–121 Wizards', NOTE = '📝 Quarter 4: WAS 33, MIA 42.', NEXT = 'Cavaliers 116–104 Bulls';
+  const ROW = '🏀 Heat 125–121 Wizards', NOTE = '📝 Quarter 4: WAS 33, MIA 42.', NEXT = '🏀 Cavaliers 116–104 Bulls';
   const texts = published => {
     const { results } = Social.previewPlatformCopy(report, published);
     return [results.instagram, results.threadsSingle, results.threads.join('\n'), results.x.join('\n')];
@@ -580,7 +614,7 @@ test('results note: the quarter-score line prints only when the published box ad
   // No boxes at all: no note anywhere; scores are still the report's.
   for (const text of texts({ ...evidence, boxes: undefined })) {
     assert.doesNotMatch(text, /📝/);
-    assert.ok(text.includes(ROW + '\n' + NEXT + '\nTrail Blazers 118–109 Jazz'));
+    assert.ok(text.includes(ROW + '\n' + NEXT + '\n🏀 Trail Blazers 118–109 Jazz'));
   }
   // A matching box alone is not enough, and it is never turned into a sentence here: the published quarter-score
   // sentence must exist, the review must be published, and the analysis must belong to this exact fixture.

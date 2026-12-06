@@ -397,8 +397,15 @@ function emojiHeading(column, day) {
   if (column === 'results') return "🏁 MOSPORT Last Night's Results｜ET " + D.md(day);
   const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' })
     .format(new Date(day + 'T12:00:00Z'));
-  return "🏀 MOSPORT Today's Games｜Taipei " + D.md(day) + ' (' + weekday + ')';
+  return "📅 MOSPORT Today's Games｜Taipei " + D.md(day) + ' (' + weekday + ')';
 }
+
+/* The site address in the new copy is always the full URL: Threads and X turn a full URL into a link, a bare
+ * domain is not guaranteed to become one (Founder 2026-12-06). An Instagram caption cannot carry a clickable
+ * link at all, whatever is written; there the caption points to the link in the account's bio and still shows
+ * the address as text. The legacy column texts (planColumns) keep their wording: published files pin them. */
+const SITE_URL = 'https://www.mosport.app';
+const IG_BIO_LINE = '🔗 Link in bio → @mosport.app';
 
 function previewPlatformCopy(report, published = {}) {
   const tags = require('./nba-team-social-sources.json');
@@ -407,11 +414,12 @@ function previewPlatformCopy(report, published = {}) {
   const copies = {};
   const format = (column, heading, rows, footer) => {
     const body = [heading, rows.map(row => row.full).join('\n'), footer].join('\n\n');
+    const igBody = [heading, rows.map(row => row.full).join('\n'), IG_BIO_LINE + '\n' + footer].join('\n\n');
     const codesFor = chosen => [...new Set(chosen.flatMap(row => [row.game.away, row.game.home]))];
     const sourceValues = (field, chosen = rows) => codesFor(chosen).map(code => tags[code]?.[field]?.value).filter(Boolean);
     const hashtags = ['#NBA', '#MOSPORT', column === 'schedule' ? '#NBASchedule' : '#NBAResults'];
     const chars = text => text.length;
-    const xLength = text => weightedLength(text.replace(/(^|\s)mosport\.app(?=\s|$)/g, '$1https://mosport.app'));
+    const xLength = weightedLength;   // counts the full URL as X does (23), whatever its length
     const compose = (content, suffix) => suffix.length ? content + '\n\n' + suffix.join(' ') : content;
     const turn = (measure, limit, rootSuffix, tagsFor, numbered) => {
       const whole = compose(body, [...rootSuffix, ...tagsFor(rows)]);
@@ -465,23 +473,24 @@ function previewPlatformCopy(report, published = {}) {
     const igHashtags = [...new Set([...hashtags, ...sourceValues('hashtag')])].slice(0, 5);
     const igMentions = [...new Set(sourceValues('instagram'))].slice(0, 20);
     const igCaption = () => {
-      if (chars(compose(body, igHashtags)) > IG_LIMIT) return chars(body) <= IG_LIMIT ? body : null;
+      if (chars(compose(igBody, igHashtags)) > IG_LIMIT) return chars(igBody) <= IG_LIMIT ? igBody : null;
       const mentions = [...igMentions];
-      while (mentions.length && chars(compose(body, [...igHashtags, ...mentions])) > IG_LIMIT) mentions.pop();
-      return compose(body, [...igHashtags, ...mentions]);
+      while (mentions.length && chars(compose(igBody, [...igHashtags, ...mentions])) > IG_LIMIT) mentions.pop();
+      return compose(igBody, [...igHashtags, ...mentions]);
     };
     // Threads as one post, the only form the publisher sends: every game and its score always stay. What
     // gives way on a long slate, in order: the team accounts, the note lines, then nicknames for team codes.
     const single = (pick, suffix) => compose([heading, rows.map(pick).join('\n'), footer].join('\n\n'), suffix);
     const threadsMentions = [...new Set(sourceValues('threads'))];
-    const threadsSingle = [single(r => r.full, ['#NBA', ...threadsMentions]), single(r => r.full, ['#NBA']),
-      single(r => r.plain, ['#NBA']), single(r => r.compact, ['#NBA'])].find(text => chars(text) <= THREADS_LIMIT) || null;
+    const threadsTags = ['#NBA', '#MOSPORT'];
+    const threadsSingle = [single(r => r.full, [...threadsTags, ...threadsMentions]), single(r => r.full, threadsTags),
+      single(r => r.plain, threadsTags), single(r => r.compact, threadsTags)].find(text => chars(text) <= THREADS_LIMIT) || null;
     return {
       body,
       instagram: igCaption(),
       instagramComment: igHashtags.concat(igMentions).join(' '),
       threadsSingle,
-      threads: turn(chars, THREADS_LIMIT, ['#NBA'], games => sourceValues('threads', games), false),
+      threads: turn(chars, THREADS_LIMIT, threadsTags, games => sourceValues('threads', games), false),
       x: turn(xLength, X_LIMIT, [], games => [...new Set([...hashtags, ...sourceValues('x', games), ...sourceValues('hashtag', games)])], true)
     };
   };
@@ -514,9 +523,9 @@ function previewPlatformCopy(report, published = {}) {
       const loser = awayWon ? game.home : game.away;
       const [high, low] = awayWon ? [game.awayScore, game.homeScore] : [game.homeScore, game.awayScore];
       const score = ' ' + high + '–' + low + ' ';
-      return row(game, nick(winner) + score + nick(loser), winner + score + loser, line);
+      return row(game, '🏀 ' + nick(winner) + score + nick(loser), '🏀 ' + winner + score + loser, line);
     });
-    copies.results = format('results', emojiHeading('results', facts.leagueDay), rows, '📲 mosport.app');
+    copies.results = format('results', emojiHeading('results', facts.leagueDay), rows, '📲 ' + SITE_URL);
   }
   if (facts.slate.length) {
     const rows = facts.slate.map(game => {
@@ -525,11 +534,11 @@ function previewPlatformCopy(report, published = {}) {
         const rec = records?.[side];
         return nick(game[side]) + (rec ? ' (' + rec.wins + '-' + rec.losses + ')' : '');
       };
-      const time = '⏰ ' + D.firstTip({ slate: [game] }).time + ' ';
+      const time = '🕗 ' + D.firstTip({ slate: [game] }).time + ' ';
       const plain = time + label('away') + ' @ ' + label('home');
       return row(game, plain, time + game.away + ' @ ' + game.home, line);
     });
-    copies.schedule = format('schedule', emojiHeading('schedule', D.firstTip(facts).day), rows, '📲 Full breakdown 👉 mosport.app');
+    copies.schedule = format('schedule', emojiHeading('schedule', D.firstTip(facts).day), rows, '📲 Full breakdown 👉 ' + SITE_URL);
   }
   return copies;
 }

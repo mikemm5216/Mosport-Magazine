@@ -375,18 +375,24 @@ const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
 // The Founder-approved single-post results copy: every 「昨日賽果」 column from ET 2026-12-04 on. Keep the
 // existing schedule, workflow and receipt shape, and never fall back to the legacy copy for these days: a day
 // this copy cannot be built for is refused and alerted, not posted in the old wording.
-const EMOJI_RESULTS_FROM = '2026-12-04';
+// First ET league day whose columns use the new copy. Both columns of ET 12/4 (「昨日賽果」 on 12/5 evening,
+// 「今日賽程」 on 12/6 morning) were already published in the legacy wording; a published post is never re-derived
+// with another text, so the new copy starts with the columns of ET 12/5 and is never taken back.
+const EMOJI_RESULTS_FROM = '2026-12-05';
 
 function resultsCutover(column, report, entry) {
-  if (column !== 'results' || !(report.leagueDay >= EMOJI_RESULTS_FROM)) return null;
-  // The post covers exactly the finals of the verified daily report, the same games as the column's card.
-  const ids = report.finals.map(game => String(game.nbaGameId)).sort();
+  if (!['results', 'schedule'].includes(column) || !(report.leagueDay >= EMOJI_RESULTS_FROM)) return null;
+  // The post covers exactly the games of its column in the verified source (the report's finals, or its slate),
+  // the same games as the column's card.
+  const results = column === 'results';
+  const ids = ((results ? report.finals : report.slate) || []).map(game => String(game.nbaGameId)).sort();
   if (!ids.length || JSON.stringify([...entry.games].sort()) !== JSON.stringify(ids))
-    throw new Error('EMOJI_RESULTS_NEED_EVERY_CONFIRMED_FINAL');
+    throw new Error(results ? 'EMOJI_RESULTS_NEED_EVERY_CONFIRMED_FINAL' : 'EMOJI_SCHEDULE_NEED_EVERY_SLATE_GAME');
   const { buildCaptionEvidence } = require('./preview-daily-social-copy.js');
-  const copy = Social.previewPlatformCopy({ ...report, slate: [] }, buildCaptionEvidence()).results;
+  const facts = results ? { ...report, slate: [] } : { ...report, finals: [] };
+  const copy = Social.previewPlatformCopy(facts, buildCaptionEvidence())[column];
   if (!copy?.instagram || !copy.threadsSingle || !copy.x.length)
-    throw new Error('EMOJI_RESULTS_SINGLE_POST_LIMIT');
+    throw new Error(results ? 'EMOJI_RESULTS_SINGLE_POST_LIMIT' : 'EMOJI_SCHEDULE_SINGLE_POST_LIMIT');
   return { instagram: copy.instagram, threads: copy.threadsSingle, x: copy.x };
 }
 
