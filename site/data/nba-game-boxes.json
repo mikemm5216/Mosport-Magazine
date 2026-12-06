@@ -4502,5 +4502,84 @@
       "name": "American Airlines Center",
       "city": "Dallas"
     }
+  },
+  "0022601204": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022601204",
+    "receiptRef": "MAG-AUTO-0022601204-R1",
+    "officialUrl": "https://www.nba.com/game/0022601204/box-score",
+    "observedAt": "2026-12-06T06:31:01.634Z",
+    "away": {
+      "team": "MEM",
+      "periods": [
+        19,
+        32,
+        23,
+        28
+      ],
+      "fieldGoals": [
+        39,
+        86
+      ],
+      "threePointers": [
+        11,
+        30
+      ],
+      "freeThrows": [
+        13,
+        16
+      ],
+      "rebounds": 59,
+      "assists": 21,
+      "record": {
+        "wins": 16,
+        "losses": 8
+      },
+      "steals": 5,
+      "blocks": 5,
+      "turnovers": 13,
+      "pointsOffTurnovers": 12,
+      "pointsInPaint": 42,
+      "fastBreakPoints": 12,
+      "biggestLead": 19
+    },
+    "home": {
+      "team": "POR",
+      "periods": [
+        23,
+        19,
+        18,
+        28
+      ],
+      "fieldGoals": [
+        34,
+        94
+      ],
+      "threePointers": [
+        15,
+        47
+      ],
+      "freeThrows": [
+        5,
+        14
+      ],
+      "rebounds": 44,
+      "assists": 19,
+      "record": {
+        "wins": 15,
+        "losses": 8
+      },
+      "steals": 4,
+      "blocks": 2,
+      "turnovers": 10,
+      "pointsOffTurnovers": 14,
+      "pointsInPaint": 34,
+      "fastBreakPoints": 6,
+      "biggestLead": 8
+    },
+    "arena": {
+      "name": "Moda Center",
+      "city": "Portland"
+    }
   }
 }
