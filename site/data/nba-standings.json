@@ -1,10 +1,10 @@
 {
   "schema": "mosport-b/standings@1",
-  "observedAt": "2026-12-05T06:35:04.031Z",
+  "observedAt": "2026-12-06T12:27:43.123Z",
   "sources": [
     {
       "url": "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027",
-      "observedAt": "2026-12-05T06:35:04.031Z"
+      "observedAt": "2026-12-06T12:27:43.123Z"
     }
   ],
   "conferences": {
@@ -30,13 +30,13 @@
         }
       },
       {
-        "team": "DET",
-        "wins": 14,
-        "losses": 7,
+        "team": "BOS",
+        "wins": 15,
+        "losses": 8,
         "gamesBack": 2.5,
         "streak": {
           "type": "W",
-          "count": 2
+          "count": 3
         }
       },
       {
@@ -50,13 +50,13 @@
         }
       },
       {
-        "team": "BOS",
+        "team": "DET",
         "wins": 14,
         "losses": 8,
         "gamesBack": 3,
         "streak": {
-          "type": "W",
-          "count": 2
+          "type": "L",
+          "count": 1
         }
       },
       {
@@ -202,9 +202,9 @@
         }
       },
       {
-        "team": "POR",
-        "wins": 15,
-        "losses": 7,
+        "team": "MEM",
+        "wins": 16,
+        "losses": 8,
         "gamesBack": 3,
         "streak": {
           "type": "W",
@@ -212,13 +212,13 @@
         }
       },
       {
-        "team": "MEM",
+        "team": "POR",
         "wins": 15,
         "losses": 8,
         "gamesBack": 3.5,
         "streak": {
           "type": "L",
-          "count": 3
+          "count": 1
         }
       },
       {
@@ -314,9 +314,10 @@
     ]
   },
   "basis": {
-    "previousObservedAt": "2026-12-05T03:41:40.822Z",
+    "previousObservedAt": "2026-12-05T06:35:04.031Z",
     "boxes": [
-      "0022601203"
+      "0022601201",
+      "0022601204"
     ]
   }
 }
