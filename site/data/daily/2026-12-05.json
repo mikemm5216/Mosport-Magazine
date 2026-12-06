@@ -3,7 +3,7 @@
   "leagueDay": "2026-12-05",
   "slateDay": "2026-12-06",
   "timezone": "America/New_York",
-  "generatedAt": "2026-12-06T08:45:35.700Z",
+  "generatedAt": "2026-12-06T12:48:36.485Z",
   "skip": false,
   "finals": [
     {
@@ -17,12 +17,69 @@
       "receiptRef": "MAG-AUTO-0022601204-R1"
     }
   ],
-  "slate": [],
+  "slate": [
+    {
+      "nbaGameId": "0022601205",
+      "away": "PHX",
+      "home": "HOU",
+      "tipoff": "2026-12-06T20:30:00Z",
+      "officialUrl": "https://www.nba.com/game/phx-vs-hou-0022601205",
+      "scheduleSource": "season"
+    },
+    {
+      "nbaGameId": "0022601206",
+      "away": "MIL",
+      "home": "UTA",
+      "tipoff": "2026-12-06T22:00:00Z",
+      "officialUrl": "https://www.nba.com/game/mil-vs-uta-0022601206",
+      "scheduleSource": "season"
+    },
+    {
+      "nbaGameId": "0022601207",
+      "away": "ORL",
+      "home": "CLE",
+      "tipoff": "2026-12-06T23:00:00Z",
+      "officialUrl": "https://www.nba.com/game/orl-vs-cle-0022601207",
+      "scheduleSource": "season"
+    },
+    {
+      "nbaGameId": "0022601208",
+      "away": "WAS",
+      "home": "NYK",
+      "tipoff": "2026-12-06T23:00:00Z",
+      "officialUrl": "https://www.nba.com/game/was-vs-nyk-0022601208",
+      "scheduleSource": "season"
+    },
+    {
+      "nbaGameId": "0022601209",
+      "away": "LAC",
+      "home": "MIN",
+      "tipoff": "2026-12-07T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/lac-vs-min-0022601209",
+      "scheduleSource": "season"
+    },
+    {
+      "nbaGameId": "0022601210",
+      "away": "LAL",
+      "home": "OKC",
+      "tipoff": "2026-12-07T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/lal-vs-okc-0022601210",
+      "scheduleSource": "season"
+    },
+    {
+      "nbaGameId": "0022601211",
+      "away": "SAC",
+      "home": "DEN",
+      "tipoff": "2026-12-07T02:00:00Z",
+      "officialUrl": "https://www.nba.com/game/sac-vs-den-0022601211",
+      "scheduleSource": "season"
+    }
+  ],
   "blocked": [],
   "copy": {
-    "threads": "MOSPORT daily report · 2026-12-05\nOfficial verified finals (Dec 5, 2026 ET): MEM 102–88 POR.\nTonight: None listed.\nhttps://www.mosport.app/daily.html?date=2026-12-05&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05",
-    "instagram": "MOSPORT daily report · 2026-12-05\nOfficial verified finals (Dec 5, 2026 ET):\n• MEM 102–88 POR\n\nTonight (ET):\n• None listed.\n\nFacts only, from official NBA and ESPN agreement. https://www.mosport.app/daily.html?date=2026-12-05&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05\n\n#NBA #MOSPORT",
-    "x": "MOSPORT daily report · 2026-12-05\nOfficial verified finals (Dec 5, 2026 ET): MEM 102–88 POR.\nTonight: None listed.\nhttps://www.mosport.app/daily.html?date=2026-12-05",
+    "threads": "MOSPORT daily report · 2026-12-05\nOfficial verified finals (Dec 5, 2026 ET): MEM 102–88 POR.\nTonight: PHX@HOU 3:30 PM; MIL@UTA 5:00 PM; ORL@CLE 6:00 PM; WAS@NYK 6:00 PM; LAC@MIN 7:00 PM; LAL@OKC 7:00 PM; SAC@DEN 9:00 PM\nhttps://www.mosport.app/daily.html?date=2026-12-05&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05",
+    "instagram": "MOSPORT daily report · 2026-12-05\nOfficial verified finals (Dec 5, 2026 ET):\n• MEM 102–88 POR\n\nTonight (ET):\n• PHX @ HOU · 3:30 PM\n• MIL @ UTA · 5:00 PM\n• ORL @ CLE · 6:00 PM\n• WAS @ NYK · 6:00 PM\n• LAC @ MIN · 7:00 PM\n• LAL @ OKC · 7:00 PM\n• SAC @ DEN · 9:00 PM\n\nFacts only, from official NBA and ESPN agreement. https://www.mosport.app/daily.html?date=2026-12-05&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05\n\n#NBA #MOSPORT",
+    "x": "MOSPORT daily report · 2026-12-05\nOfficial verified finals (Dec 5, 2026 ET): MEM 102–88 POR.\nTonight: PHX@HOU 3:30 PM; MIL@UTA 5:00 PM; ORL@CLE 6:00 PM; WAS@NYK 6:00 PM; LAC@MIN 7:00 PM; LAL@OKC 7:00 PM; SAC@DEN 9:00 PM\nhttps://www.mosport.app/daily.html?date=2026-12-05",
     "threadsUrl": "https://www.mosport.app/daily.html?date=2026-12-05&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05",
     "instagramUrl": "https://www.mosport.app/daily.html?date=2026-12-05&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05",
     "xUrl": "https://www.mosport.app/daily.html?date=2026-12-05&utm_source=x&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05",
@@ -30,7 +87,7 @@
   },
   "card": {
     "file": "data/daily/2026-12-05-ig.jpg",
-    "sha256": "f4ce63177f8104ccafe388e10e4dc324214a4b3675baaebe70bb2f2780711c47",
+    "sha256": "27e6a155688ef53a15c5a3b0f546e8101cb8ad17cc828565c901f97e2578b0ca",
     "width": 1080,
     "height": 1350,
     "format": "jpeg"

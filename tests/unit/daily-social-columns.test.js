@@ -720,7 +720,15 @@ test('posting statement: a file says truthfully whether its column text is what 
   const firstNew = docs.find(doc => doc.posting === NEW);
   if (firstNew) for (const doc of docs) if (doc.day > firstNew.day) assert.equal(doc.posting, NEW, doc.day);
   assert.equal(docs.find(doc => doc.day === '2026-12-05').posting, OLD);
-  assert.equal(Social.sha256(fs.readFileSync(path.join(dir, '2026-12-05.json'))), 'd142903a936abcb5d767315ad77c50de6b5457e1c67d8477d9b2d40f8e4a51c1');
+  // That file was rewritten once, by Founder L2 decision of 2026-12-06 20:45 Taipei, to add the 今日賽程 column the
+  // season catalogue could not supply when the file was first made. Taking that column out again and putting the
+  // earlier build time and daily-file hash back gives the file as it was published (sha256 d142903a…), byte for
+  // byte: nothing else in it changed. tests/unit/daily-2026-12-05-slate-rebuild.test.js holds the full proof.
+  const was = JSON.parse(fs.readFileSync(path.join(dir, '2026-12-05.json'), 'utf8'));
+  delete was.columns.schedule;
+  was.generatedAt = '2026-12-06T08:45:36.995Z';
+  was.source.sha256 = was.columns.results.source.sha256 = '0af0cdc0e31f98610ac13bb90056a6348c39a2019984fed4b2e3cc14e794a5b2';
+  assert.equal(Social.sha256(Buffer.from(JSON.stringify(was, null, 2) + '\n')), 'd142903a936abcb5d767315ad77c50de6b5457e1c67d8477d9b2d40f8e4a51c1');
 
   // The contract says the same.
   const contract = fs.readFileSync(path.join(__dirname, '../../docs/contracts/DAILY_SOCIAL_V1.md'), 'utf8');
