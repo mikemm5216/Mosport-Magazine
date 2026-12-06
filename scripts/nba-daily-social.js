@@ -646,9 +646,14 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
   const isThisCorrection = Boolean(latest) && carriesText(platform, fixText, latestText);
   const isThisPlain = Boolean(latest) && carriesText(platform, plainText, latestText);
   if (isThisCorrection || (isThisPlain && !correction)) {
+    // A live post recognised through its platform's rewrite (Threads without a hashtag's "#", Instagram without a
+    // mention's "@") is recorded the way a confirmed readback is: the rebuilt receipt names the rule and which
+    // characters the platform left out, so it does not look like an exact match.
+    const rewrite = platformRewrite(platform, isThisCorrection ? fixText : plainText, latestText);
     const receipt = {
       ...identity, id: String(latest.id), ...postFields(platform, creds, latest),
-      contentHash: hash, correction: isThisCorrection, textSha256: textSha(isThisCorrection ? fixRaw : text), readbackTextSha256: textSha(latestText), via: 'api'
+      contentHash: hash, correction: isThisCorrection, textSha256: textSha(isThisCorrection ? fixRaw : text), readbackTextSha256: textSha(latestText), via: 'api',
+      ...(rewrite ? { readbackRewrite: rewrite } : {})
     };
     save(receipt);
     return { ...ctx, done: { ...receipt, state: 'ALREADY_POSTED' } };

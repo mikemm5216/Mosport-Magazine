@@ -2004,6 +2004,8 @@ test('Threads returns the post without the "#" of its first hashtag: delivered w
   const lost = await runAt({ column: 'results', fetch: live.fetch, env: bothEnv(tmpReceipts(t)) });
   assert.equal(lost.columns.results.threads.state, 'ALREADY_POSTED');
   assert.equal(lost.columns.results.threads.textSha256, strSha(resultsText));
+  assert.deepEqual(lost.columns.results.threads.readbackRewrite, c.threads.readbackRewrite);   // the rebuilt receipt names the rule too
+  assert.equal(lost.columns.results.instagram.readbackRewrite, undefined);
   assert.equal(fake.sent.threads.length + live.sent.threads.length, 1);
   assert.equal(fake.sent.instagram.length + live.sent.instagram.length, 1);
 
@@ -2134,9 +2136,22 @@ test('Instagram returns the caption without the "@" of its mentions: delivered w
   assert.equal((await run(fake, bothEnv(file))).columns.results.instagram.state, 'ALREADY_POSTED');
   const live = platformFake({ site: serve, readback: { threads: tags, instagram: noAt },
     threads: fake.timelines.threads, instagram: fake.timelines.instagram.map(p => ({ ...p, caption: noAt(p.caption) })) });
-  const lost = (await run(live, bothEnv(tmpReceipts(t)))).columns.results.instagram;
+  const lostFile = tmpReceipts(t);
+  const lost = (await run(live, bothEnv(lostFile))).columns.results.instagram;
   assert.equal(lost.state, 'ALREADY_POSTED');
   assert.equal(lost.textSha256, strSha(caption));
+  // The receipt rebuilt from the timeline says how the live caption differs from the one sent, exactly as the
+  // receipt of a confirmed readback does; and it is what is saved.
+  assert.equal(lost.via, 'api');
+  assert.deepEqual(lost.readbackRewrite, ig.readbackRewrite);
+  assert.equal(lost.readbackTextSha256, strSha(noAt(caption)));
+  assert.deepEqual(key(lostFile).readbackRewrite, { rule: 'INSTAGRAM_MENTION_WITHOUT_AT', removedAtAt: ig.readbackRewrite.removedAtAt });
+  // A live caption that still has every "@" is an exact match: the rebuilt receipt carries no rewrite.
+  const exactFile = tmpReceipts(t);
+  const exact = platformFake({ site: serve, readback: { threads: tags, instagram: noAt }, threads: fake.timelines.threads, instagram: fake.timelines.instagram });
+  const found = (await run(exact, bothEnv(exactFile))).columns.results.instagram;
+  assert.deepEqual([found.state, found.via, found.readbackRewrite, key(exactFile).readbackRewrite], ['ALREADY_POSTED', 'api', undefined, undefined]);
+  assert.equal(exact.sent.instagram.length, 0);
   assert.equal(fake.sent.instagram.length + live.sent.instagram.length, 1);
   assert.equal(fake.sent.threads.length + live.sent.threads.length, 1);
 
