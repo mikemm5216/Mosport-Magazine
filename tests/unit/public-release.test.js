@@ -161,7 +161,8 @@ test('season publication rejects source, identity and time drift', () => {
   assert.equal(unpinned.schedule[0].score, null);
 });
 test('reduced NBA boxes require the same verified final and reconcile periods and shooting', () => {
-  const season = compileSeason(catalog, [], nbaTeams, releaseTime);
+  // The catalogue gains sources after the first release (scripts/nba-season-catalog.js); read it as of its latest one.
+  const season = compileSeason(catalog, [], nbaTeams, catalog.sources.map(source => source.observedAt).sort().at(-1));
   for (const [id, box] of Object.entries(gameBoxes)) {
     const schedulePath = 'data/schedules/' + id + '.json';
     const local = path.join(__dirname, '../../site', schedulePath);
@@ -442,8 +443,10 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
       assert.equal(await page.locator('[aria-labelledby="cup-pending"]').count(), 0);
       await page.goto(base + 'reader-v3.html?date=2026-11-26');
       await page.locator('[aria-labelledby="cup-pending"]').waitFor();
-      assert.equal(await page.locator('[aria-labelledby="cup-pending"] .card').count(), 3);
-      assert.equal(await page.getByText('ET 8 Dec · Tip-off time to be determined').count(), 2);
+      // The two semifinals were fixed on 2026-12-06 and left the pending list; the championship is still open.
+      assert.deepEqual(catalog.pending.map(row => row[0]), ['0062600001']);
+      assert.equal(await page.locator('[aria-labelledby="cup-pending"] .card').count(), 1);
+      assert.equal(await page.getByText('Tip-off time to be determined').count(), 0);
       assert.equal(await page.getByText(/12 Dec · 09:00 Taipei/).count(), 1);
       await page.goto(base + 'reader-v3.html?game=0022600065');
       await page.getByRole('heading', { name: 'Milwaukee Bucks @ Detroit Pistons', exact: true }).waitFor();

@@ -3,15 +3,56 @@
   "lang": "en",
   "day": "2026-12-05",
   "dateBasis": "day = ET league day before the slate (the daily report's leagueDay when one exists); each column states its own taipeiDate",
-  "generatedAt": "2026-12-06T08:45:36.995Z",
+  "generatedAt": "2026-12-06T12:48:38.314Z",
   "source": {
     "kind": "daily-report",
     "path": "data/daily/2026-12-05.json",
-    "sha256": "0af0cdc0e31f98610ac13bb90056a6348c39a2019984fed4b2e3cc14e794a5b2",
+    "sha256": "84a53996d5700ddbb1a7ad5db28238ca209166572d77a113bc4e0227f4f9f4cf",
     "url": "https://www.mosport.app/data/daily/2026-12-05.json"
   },
   "posting": "Threads, Instagram and the manual X draft use each column text byte for byte",
   "columns": {
+    "schedule": {
+      "column": "schedule",
+      "title": "Today's Games",
+      "marker": "MOSPORT Today's Games · Taipei 2026-12-07",
+      "leagueDay": "2026-12-05",
+      "slateDay": "2026-12-06",
+      "firstTipoff": "2026-12-06T20:30:00Z",
+      "taipeiDate": "2026-12-07",
+      "publishTargetTaipei": "2026-12-07T07:00:00+08:00",
+      "text": "MOSPORT Today's Games · Taipei 2026-12-07\nET Dec 6: 7 games (Official NBA schedule)\nFirst tipoff Dec 7 04:30 Taipei time\nFull schedule on the card (Taipei time, away left, home right)\nwww.mosport.app\n#NBA #MOSPORT",
+      "link": "www.mosport.app",
+      "x_weighted_length": 213,
+      "x_weighted_length_autolink": 221,
+      "threads_length": 213,
+      "threads_code_points": 213,
+      "ig_length": 213,
+      "games": [
+        "0022601205",
+        "0022601206",
+        "0022601207",
+        "0022601208",
+        "0022601209",
+        "0022601210",
+        "0022601211"
+      ],
+      "facts_sha256": "b78cf2e048eb6cc938c1676a5933b6d4bba4f9d2c52665a88ff5c7e69615aafa",
+      "image": {
+        "url": "https://www.mosport.app/data/social/2026-12-05-schedule.jpg",
+        "file": "data/social/2026-12-05-schedule.jpg",
+        "sha256": "0ac56c809a56668e6feb9960206cfb2a574fe01f35e62ca3ce2501147e009f1c",
+        "width": 1080,
+        "height": 1350,
+        "format": "jpeg"
+      },
+      "generatedAt": "2026-12-06T12:48:38.314Z",
+      "source": {
+        "kind": "daily-report",
+        "path": "data/daily/2026-12-05.json",
+        "sha256": "84a53996d5700ddbb1a7ad5db28238ca209166572d77a113bc4e0227f4f9f4cf"
+      }
+    },
     "results": {
       "column": "results",
       "title": "Last Night's Results",
@@ -42,7 +83,7 @@
       "source": {
         "kind": "daily-report",
         "path": "data/daily/2026-12-05.json",
-        "sha256": "0af0cdc0e31f98610ac13bb90056a6348c39a2019984fed4b2e3cc14e794a5b2"
+        "sha256": "84a53996d5700ddbb1a7ad5db28238ca209166572d77a113bc4e0227f4f9f4cf"
       }
     }
   }
