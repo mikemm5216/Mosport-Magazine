@@ -166,6 +166,35 @@ function tonightSlate(slateDay) {
   return out;
 }
 
+/**
+ * Does a published report's frozen slate still describe the slate the repository holds for that day?
+ * `frozen` is report.slate as published; `current` is tonightSlate(report.slateDay) on the tree being built.
+ * Returns null when it does, otherwise a short reason.
+ *
+ * The two must be identical, game for game and field for field, with one allowed difference: a game the report
+ * froze from the season catalogue (scheduleSource "season") may since have received its official pregame
+ * observation (scheduleSource "pregame"). That happens whenever a report is published before the next slate's
+ * pregame capture, and it changes no fact a reader was shown: the capture is only written when teams and tip-off
+ * equal the catalogue row (nba-daily-results.js SEASON_CATALOG_CONFLICT) and it links the same official page.
+ * So for such a game everything except scheduleSource must still be identical. A different game, a missing or
+ * extra game, other teams, another tip-off, another link, or a pregame observation that is no longer there
+ * ("pregame" back to "season") is a mismatch.
+ */
+function slateDrift(frozen, current) {
+  if (!Array.isArray(frozen) || !Array.isArray(current)) return 'NOT_A_LIST';
+  if (frozen.length !== current.length) return 'GAME_COUNT ' + frozen.length + ' -> ' + current.length;
+  for (let i = 0; i < frozen.length; i++) {
+    const was = frozen[i], now = current[i];
+    if (!was || !now || typeof was !== 'object' || typeof now !== 'object') return 'NOT_A_GAME #' + i;
+    const observedSince = was.scheduleSource === 'season' && now.scheduleSource === 'pregame';
+    const expected = observedSince ? { ...was, scheduleSource: 'pregame' } : was;
+    if (JSON.stringify(expected) === JSON.stringify(now)) continue;
+    const field = ['nbaGameId', 'away', 'home', 'tipoff', 'officialUrl', 'scheduleSource'].find(k => expected[k] !== now[k]);
+    return (field || 'SHAPE') + ' #' + i + ' ' + String(was.nbaGameId);
+  }
+  return null;
+}
+
 function etTime(iso) {
   return new Intl.DateTimeFormat('en-US', {
     timeZone: ET, hour: 'numeric', minute: '2-digit', hour12: true
@@ -610,7 +639,7 @@ function prBody(summary) {
 }
 
 module.exports = {
-  useSiteRoot, buildReport, writeReport, alreadySame, qualifyingFinals, tonightSlate,
+  useSiteRoot, buildReport, writeReport, alreadySame, qualifyingFinals, tonightSlate, slateDrift,
   buildCopy, defaultFinalsDay, addEtDays, etDate, pageUrl, SCHEMA, INDEX_SCHEMA,
   emptyIndex, main, Blocked, RECEIPT_PREFIX, officialUrl, cardRel, reportRel, sha256,
   prTitle, prBody, checkPublish, loadTeams, selectScheduledDay, scheduledSocialDay, resultsDeadline,
