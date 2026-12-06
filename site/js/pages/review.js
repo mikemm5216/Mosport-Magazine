@@ -53,7 +53,7 @@ window.MOSPORT_PAGE = {
     var g = (R.schedule || []).filter(function (x) { return gameId ? x.gameId === gameId : !!(x.analysis && x.analysis.postgameReview) || anyDesk(x); })[0];
     var own = g && g.analysis && g.analysis.postgameReview, owned = '';
     var pregame = g && g.analysis && g.analysis.article ? '<a class="pill" href="' + esc(c.href('match.html', { game: g.gameId })) + '#pregame-column">' +
-      (L === 'zh' ? '閱讀賽前預測' : 'Read the pregame preview') + ' <span aria-hidden="true">→</span></a>' : '';
+      (L === 'zh' ? '閱讀賽前專欄' : 'Read the pregame preview') + ' <span aria-hidden="true">→</span></a>' : '';
     /* Film guide: game-clock moments (time remaining in the period) with an optional
        link out to this game's NBA.com video. No embed, no fetch, no player seek. */
     function film(f) {
@@ -84,26 +84,27 @@ window.MOSPORT_PAGE = {
     var deskReviews = g && g.analysis && g.analysis.deskReviews;
     var deskIds = ['season-record', 'turnovers', 'second-chance'].filter(function (id) { return deskReviews && deskReviews[id]; });
     if (deskIds.length) {
-      var names = L === 'zh' ? { 'season-record': '戰績觀察室', turnovers: '球權保管室', 'second-chance': '二波編輯台' } :
-        { 'season-record': 'Record Desk', turnovers: 'Turnover Desk', 'second-chance': 'Second-Chance Desk' };
+      /* Credited to the channel that wrote it (Founder, 2026-12-02 00:39); the research board's CHANNELS names. */
+      var names = L === 'zh' ? { 'season-record': '@戰績控', turnovers: '@護球魔人', 'second-chance': '@二波獵人' } :
+        { 'season-record': '@RecordNerd', turnovers: '@BallSecurity', 'second-chance': '@SecondChance' };
       var a = g.analysis, hasInitial = a.stages && a.stages.some(function (s) { return s.stage === 'INITIAL'; });
       var hasCard = { 'season-record': hasInitial, turnovers: hasInitial && !!a.desks, 'second-chance': hasInitial && !!a.desks };
       var when = function (iso) { return c.dateTime(iso); };
-      deskSection = '<nav class="edition-index" id="desk-reviews" aria-label="' + (L === 'zh' ? '三席賽後檢討' : 'Desk postgame reviews') + '">' + deskIds.map(function (id) {
+      deskSection = '<nav class="edition-index" id="desk-reviews" aria-label="' + (L === 'zh' ? '各頻道賽後檢討' : 'Channel postgame reviews') + '">' + deskIds.map(function (id) {
           return '<a class="pill" href="#desk-review-' + id + '">' + esc(names[id]) + '</a>';
-        }).join('') + '</nav><p class="pv edition-sample">' + (L === 'zh' ? '各席檢討同一場比賽，樣本共 1 場。' : 'Each desk reviews the same game. Sample: one game.') + '</p>' +
+        }).join('') + '</nav><p class="pv edition-sample">' + (L === 'zh' ? '各頻道檢討同一場比賽。' : 'Each channel reviews the same game.') + '</p>' +
         (own ? '' : '<p class="result-note">' + esc(c.finalLine(g)) + '</p>') +
         deskIds.map(function (id) {
           var r = deskReviews[id], copy = r[L];
           var pick = c.teamName(r.originalPick === 'HOME' ? g.home : g.away, 'nick');
-          var kind = r.originalVoteKind === 'INITIAL' ? (L === 'zh' ? '賽前初選' : 'initial pick') : (L === 'zh' ? '探索票' : 'exploratory pick');
+          var kind = r.originalVoteKind === 'INITIAL' ? (L === 'zh' ? '最初的賽前分析' : 'original pregame analysis') : (L === 'zh' ? '探索分析' : 'exploratory analysis');
           return '<article class="card edition-article rv-article" id="desk-review-' + id + '" data-desk-review="' + id + '"><p class="lbl lbl-brand">' +
             (L === 'zh' ? 'MOSPORT 研究專欄 · ' : 'MOSPORT Research Column · ') + esc(names[id]) + (L === 'zh' ? ' · 賽後檢討' : ' · Postgame review') + '</p>' +
             '<h2>' + esc(copy.title) + '</h2><p class="lede"><b>' + esc(copy.dek) + '</b></p>' +
             '<p class="pv">' + (L === 'zh' ? '賽前原票：' + esc(pick) + '（' + kind + '）' : 'Original pregame pick: ' + esc(pick) + ' (' + kind + ')') + '</p>' +
             copy.body.split(/\r?\n\s*\n/).filter(function (p) { return p.trim(); }).map(function (p) { return '<p>' + esc(p.trim()) + '</p>'; }).join('') +
             '<p class="pv">' + (L === 'zh' ? '檢討定稿 ' : 'Review filed ') + '<time datetime="' + esc(r.preparedAt) + '">' + esc(when(r.preparedAt)) + ' ' + T('taipei') + '</time></p>' +
-            (hasCard[id] ? '<p><a class="pill" href="' + esc(c.href('match.html', { game: g.gameId })) + '#desk-' + id + '">' + (L === 'zh' ? '閱讀本席賽前專欄' : 'Read this desk’s pregame column') + ' <span aria-hidden="true">→</span></a></p>' : '') +
+            (hasCard[id] ? '<p><a class="pill" href="' + esc(c.href('match.html', { game: g.gameId })) + '#desk-' + id + '">' + (L === 'zh' ? '閱讀這個頻道的賽前專欄' : 'Read this channel’s pregame column') + ' <span aria-hidden="true">→</span></a></p>' : '') +
             '</article>';
         }).join('');
     }
