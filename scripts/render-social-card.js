@@ -1,12 +1,13 @@
 /* Deterministic social card renderer (Trend-to-Content V1, #35 #7164029496).
  * Renders a text-and-graphics card from a JSON spec with Mosport's own assets only:
- * the owned brand mark (site/assets/brand/mosport-mark.svg), OFL fonts
+ * the active owned brand mark, OFL fonts
  * (site/assets/fonts) and brand colour tokens. No network requests are allowed
  * (any non-file request aborts the render), no team logos, no player imagery.
  * Output PNGs are checked for exact pixel size and hashed (SHA-256). */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { brandMarkUrl } = require('./card-brand-mark');
 const crypto = require('node:crypto');
 
 const SITE = path.resolve(__dirname, '..', 'site');
@@ -23,7 +24,7 @@ function html(spec, format) {
   const [w, h] = SIZES[format];
   const square = format === 'threads-1x1';
   const font = f => 'file://' + path.join(SITE, 'assets/fonts', f);
-  const mark = fs.readFileSync(path.join(SITE, 'assets/brand/mosport-mark.svg'), 'utf8');
+  const mark = brandMarkUrl(SITE);
   const steps = spec.steps.map((s, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(s)}</span></li>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face{font-family:Anton;src:url('${font('anton-latin-400-normal.woff2')}')}
@@ -37,7 +38,7 @@ body{background:#0B1A3D;color:#F3F1EB;font-family:Inter;position:relative;overfl
 .wrap{position:relative;height:100%;display:flex;flex-direction:column}
 .top{display:flex;justify-content:space-between;align-items:center}
 .brand{display:flex;align-items:center;gap:18px;font-family:Anton;font-size:44px;letter-spacing:2px}
-.brand svg{width:64px;height:64px}
+.brand img{object-fit:contain;width:64px;height:64px}
 .kicker{font-family:Barlow;font-weight:700;font-size:${square ? 24 : 28}px;letter-spacing:3px;color:#83ABF7;text-transform:uppercase;text-align:right}
 h1{font-family:Anton;font-weight:400;font-size:${square ? 104 : 112}px;line-height:.98;letter-spacing:1px;margin-top:${square ? 44 : 64}px;text-transform:uppercase}
 h1 em{font-style:normal;color:#4C7DFF;display:block}
@@ -50,7 +51,7 @@ li b{font-family:Anton;font-weight:400;color:#4C7DFF;font-size:${square ? 34 : 4
 .url{font-family:Barlow;font-weight:700;font-size:${square ? 34 : 40}px;letter-spacing:2px;color:#F3F1EB}
 .src{max-width:60%;text-align:right;line-height:1.35}
 </style></head><body><div class="grid"></div><div class="wrap">
-<div class="top"><div class="brand">${mark}<span>MOSPORT</span></div><div class="kicker">${esc(spec.kicker).replace(/\n/g, '<br>')}</div></div>
+<div class="top"><div class="brand"><img src="${esc(mark)}" alt=""><span>MOSPORT</span></div><div class="kicker">${esc(spec.kicker).replace(/\n/g, '<br>')}</div></div>
 <h1>${esc(spec.headline)}<em>${esc(spec.headline2)}</em></h1>
 <div class="lead">${esc(spec.lead)}</div><ol>${steps}</ol>
 <div class="note">${esc(spec.note)}</div>
