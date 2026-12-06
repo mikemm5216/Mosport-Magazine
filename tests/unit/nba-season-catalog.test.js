@@ -150,6 +150,48 @@ test('a game whose teams or time are not fixed is not added, and a pending row s
   assert.equal(text(dir), Cat.serialize(BASE), 'no source is recorded for a listing that added nothing');
 });
 
+test('only a card the listing still shows as scheduled becomes a catalogue row', async t => {
+  const dir = scratch(t);
+  const at = (id, away, home, more) => card(id, away, home, '2026-12-06T23:00:00Z', more);
+  const cards = [
+    at('0022601205', 'PHX', 'HOU', { gameStatus: 2, gameStatusText: 'Q2 5:13' }),          // live
+    at('0022601206', 'MIL', 'UTA', { gameStatus: 3, gameStatusText: 'Final' }),            // final
+    at('0022601207', 'ORL', 'CLE', { gameStatus: undefined }),                             // no status at all
+    at('0022601208', 'WAS', 'NYK', { gameStatus: '1' }),                                   // not the number 1
+    at('0022601209', 'LAC', 'MIN', { gameStatus: 1, gameStatusText: 'PPD' }),              // postponed, still "1"
+    at('0022601210', 'LAL', 'OKC', { gameStatus: 1, gameStatusText: 'Postponed' }),
+    at('0022601213', 'CHA', 'TOR', { gameStatus: 1, gameStatusText: 'Cancelled' }),
+    at('0022601211', 'SAC', 'DEN', { gameStatus: 1 })];                                    // the one scheduled game
+  const report = await Cat.run({ days: ['2026-12-06'], write: true, siteRoot: dir, ...web({ '2026-12-06': listing('2026-12-06', cards) }) });
+  assert.deepEqual(report.days[0].cards.map(c => [c.gameId, c.state, c.reason]), [
+    ['0022601205', 'NOT_SETTLED', 'NOT_SCHEDULED'],
+    ['0022601206', 'NOT_SETTLED', 'NOT_SCHEDULED'],
+    ['0022601207', 'NOT_SETTLED', 'NOT_SCHEDULED'],
+    ['0022601208', 'NOT_SETTLED', 'NOT_SCHEDULED'],
+    ['0022601209', 'NOT_SETTLED', 'POSTPONED_OR_CANCELLED'],
+    ['0022601210', 'NOT_SETTLED', 'POSTPONED_OR_CANCELLED'],
+    ['0022601213', 'NOT_SETTLED', 'POSTPONED_OR_CANCELLED'],
+    ['0022601211', 'ADDED', undefined]]);
+  assert.deepEqual(JSON.parse(text(dir)).games.map(g => g[0]), ['0022601201', '0022601204', '0022601211']);
+
+  // A pending game that is already under way or over is not promoted either.
+  const pendingDir = scratch(t);
+  const played = await Cat.run({ days: ['2026-12-08'], write: true, siteRoot: pendingDir, ...web({ '2026-12-08': listing('2026-12-08', [
+    card('0022601229', 'BOS', 'ATL', '2026-12-09T00:00:00Z', { gameStatus: 3, gameStatusText: 'Final' }),
+    card('0022601230', 'SAS', 'MEM', '2026-12-09T02:30:00Z', { gameStatus: 2, gameStatusText: 'Halftime' })]) }) });
+  assert.deepEqual(played.days[0].cards.map(c => [c.gameId, c.state, c.reason]),
+    [['0022601229', 'STILL_PENDING', 'NOT_SCHEDULED'], ['0022601230', 'STILL_PENDING', 'NOT_SCHEDULED']]);
+  assert.equal(text(pendingDir), Cat.serialize(BASE));
+
+  // A game the catalogue already holds is the same game after it has been played: no conflict, nothing rewritten.
+  const knownDir = scratch(t);
+  const known = await Cat.run({ days: ['2026-12-05'], write: true, siteRoot: knownDir, ...web({ '2026-12-05': listing('2026-12-05', [
+    card('0022601201', 'BOS', 'DET', '2026-12-06T00:30:00Z', { gameStatus: 3, gameStatusText: 'Final' }),
+    card('0022601204', 'MEM', 'POR', '2026-12-06T03:00:00Z', { gameStatus: 2, gameStatusText: 'Q4 1:02' })]) }) });
+  assert.deepEqual(known.days[0].cards.map(c => c.state), ['ALREADY_IN_CATALOG', 'ALREADY_IN_CATALOG']);
+  assert.equal(text(knownDir), Cat.serialize(BASE));
+});
+
 test('a pending game moves into games only once the listing fixes both teams and the time', async t => {
   const dir = scratch(t);
   const cards = [card('0022601229', 'OKC', 'SAS', '2026-12-08T22:00:00Z'), card('0022601230', 'TBD', 'TBD', '2026-12-09T01:30:00Z')];

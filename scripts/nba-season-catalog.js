@@ -7,13 +7,17 @@
  * daily pregame step uses (fetchSource, the __NEXT_DATA__ cards) and adds what the league has fixed.
  *
  * What it does, per card on a listing:
- *   - two known teams, a real tip-off instant on that league day, not marked TBD, and not in the catalogue
+ *   - still scheduled (gameStatus 1), two known teams, a real tip-off instant on that league day, not marked
+ *     TBD or postponed, and not in the catalogue
  *       -> one row in games, pointing at a new source {url, observedAt, sha256} for that listing
  *          (observedAt is when the response was fully received, sha256 is of the exact bytes);
  *   - the same, for an id that was waiting in pending -> moved from pending to games;
- *   - teams or time not fixed yet -> nothing is added, a pending row stays as it is;
+ *   - teams or time not fixed yet, or the game is no longer a scheduled one (live, final, postponed)
+ *       -> nothing is added, a pending row stays as it is. The catalogue row says SCHEDULED to the public
+ *          build, so only a card the league still lists as scheduled may become one;
  *   - an id the catalogue already has -> must agree on teams and tip-off, or the whole run fails and
- *     nothing is written. A row is never overwritten.
+ *     nothing is written. A row is never overwritten. (Its status is not compared: a catalogue game that
+ *     has since been played is still the same game.)
  *
  * Append only: existing sources and game rows keep their bytes and their indexes. No comparison rule
  * anywhere is changed by this file; the catalogue only gains rows.
@@ -50,10 +54,12 @@ function serialize(catalog) {
     ',\n  "games": ' + block(catalog.games) + ',\n  "pending": ' + block(catalog.pending) + '\n}\n';
 }
 
-/* A card the league has fixed: returns { card } or { reason }. */
+/* A card whose identity the league has fixed (teams and tip-off): returns { card } or { reason }. */
 function settled(d, day, teams) {
   if (!ID.test(d.gameId)) return { reason: 'ID_OUTSIDE_CATALOG' };
-  if (typeof d.gameStatusText === 'string' && /\bTBD\b/i.test(d.gameStatusText)) return { reason: 'TIPOFF_TBD' };
+  const text = typeof d.gameStatusText === 'string' ? d.gameStatusText : '';
+  if (/\bTBD\b/i.test(text)) return { reason: 'TIPOFF_TBD' };
+  if (/\bPPD\b|postpone|cancel/i.test(text)) return { reason: 'POSTPONED_OR_CANCELLED' };
   try { return { card: D.listingCard(d, day, teams) }; } catch (e) {
     if (!(e instanceof D.Blocked)) throw e;
     return { reason: e.code };
@@ -98,6 +104,11 @@ function topUp(catalog, listings, teams, now) {
           throw new D.Blocked('SEASON_CATALOG_CONFLICT', d.gameId + ' catalogue ' + have.slice(1, 4).join(' ') +
             ', listing ' + [card.away, card.home, row.tipoff].join(' '));
         row.state = 'ALREADY_IN_CATALOG';
+        continue;
+      }
+      // A new row is published as SCHEDULED: only a card the listing itself still shows as scheduled becomes one.
+      if (card.status !== 1) {
+        Object.assign(row, { state: pending.has(d.gameId) ? 'STILL_PENDING' : 'NOT_SETTLED', reason: 'NOT_SCHEDULED' });
         continue;
       }
       if (index === null) { index = sources.length; sources.push({ url: source.url, observedAt: source.observedAt, sha256: source.sha256 }); }
