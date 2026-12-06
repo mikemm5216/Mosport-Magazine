@@ -39,6 +39,22 @@ test('public analysis renders only from valid data, labelled, without percent, i
   const base = 'http://127.0.0.1:' + server.address().port + '/';
   const browser = await chromium.launch();
   const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  /* Founder decision 2026-12-06 20:18 Taipei: the list of sources with their capture times is not shown to the
+     reader. Every display name in the source kind table, in both languages, plus the list's own heading. The
+     research-prediction card keeps its one evidence reference and is checked on its own. */
+  const SOURCE_LIST_TEXT = new RegExp(['NBA box score', 'NBA game page', 'ESPN scoreboard', 'Official standings', 'NBA season schedule',
+    'NBA final \\(previous game\\)', 'NBA internal record', 'Sources', 'NBA 技術統計', 'NBA 比賽頁面', 'ESPN 比分', '官方戰績', 'NBA 賽程',
+    'NBA 終場（上一場）', 'NBA 內部紀錄', '資料來源'].join('|'));
+  const noSourceList = async (page, block) => {
+    assert.equal(await page.locator('.pa-sources').count(), 0);
+    const rest = await page.locator(block).evaluate(el => {
+      const copy = el.cloneNode(true);
+      copy.querySelectorAll('#research-prediction').forEach(n => n.remove());
+      return { text: copy.textContent, links: copy.querySelectorAll('a.source').length };
+    });
+    assert.doesNotMatch(rest.text, SOURCE_LIST_TEXT, block);
+    assert.equal(rest.links, 0, block);
+  };
   try {
     for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
       const ctx = await browser.newContext({ viewport: { width, height: 900 } });
@@ -65,6 +81,11 @@ test('public analysis renders only from valid data, labelled, without percent, i
       for (const sel of ['#analysis-pregame', '#analysis-postgame-entry'])
         assert.doesNotMatch(await page.locator(sel).innerText(), /%|probab|odds|chance|confiden|機率|勝率/i);
       assert.equal(await page.locator('.match-box tbody th').count(), 12); // team stats unchanged
+      await noSourceList(page, '#analysis-pregame');
+      // The list is only undrawn: the served data file still carries every source with its capture time.
+      const kept = await page.evaluate(() => fetch('data/analysis/0022600301.json').then(r => r.json()));
+      assert.deepEqual(kept.pregame.sources, fx('full-0022600301.json').pregame.sources);
+      assert.deepEqual(kept.postgame.sources, fx('full-0022600301.json').postgame.sources);
       assert.ok(await noOverflow(page), 'match overflow ' + width);
 
       // 繁中 labels.
@@ -72,6 +93,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
       await page.locator('#research-prediction').waitFor();
       assert.equal(await page.locator('#research-prediction .pa-badge').innerText(), '研究預測');
       assert.match(await page.locator('#pa-pre-lines').innerText(), /PHI 本季戰績為 16 勝 4 敗。/);
+      await noSourceList(page, '#analysis-pregame');
       assert.ok(await noOverflow(page));
 
       // Abstain and postgame-only.
@@ -92,9 +114,13 @@ test('public analysis renders only from valid data, labelled, without percent, i
       assert.equal(await page.locator('.pa-diffs td.val.ahead').count(), 3);
       assert.match(await page.locator('#prediction-check').innerText(), /Research prediction[\s\S]*76ers · Miss[\s\S]*Home-court baseline: Rockets · Hit/);
       assert.equal(await page.locator('#pa-post-lines li').count(), fx('full-0022600301.json').postgame.sentences.length);
-      assert.equal(await page.locator('.pa-sources a').count(), 2);
+      await noSourceList(page, '#analysis-review');
       assert.doesNotMatch(await page.locator('#analysis-review').innerText(), /%|probab|odds|chance|機率|勝率/i);
       assert.ok(await noOverflow(page), 'review overflow ' + width);
+      await page.goto(base + 'review.html' + q('zh') + '&game=0022600301', { waitUntil: 'networkidle' });
+      await page.locator('#analysis-review').waitFor();
+      await noSourceList(page, '#analysis-review');
+      assert.ok(await noOverflow(page), 'review overflow zh ' + width);
       await page.goto(base + 'review.html' + q('en') + '&game=0022600300', { waitUntil: 'networkidle' });
       await page.locator('#prediction-check').waitFor();
       assert.match(await page.locator('#prediction-check').innerText(), /No pregame prediction/);
@@ -104,7 +130,7 @@ test('public analysis renders only from valid data, labelled, without percent, i
       await page.locator('#research-prediction').waitFor();
       assert.equal(await page.locator('a[href*="github.com/mikemm5216/Mosport-NBA"]').count(), 0);
       assert.match(await page.locator('#research-prediction .pa-meta').first().innerText(), /NBA internal record · \d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{2}:\d{2} Taipei/);
-      assert.match(await page.locator('#analysis-pregame .pa-sources').innerText(), /^NBA internal record · /);
+      await noSourceList(page, '#analysis-pregame');
       assert.deepEqual(await page.locator('#analysis-pregame .pa-facts tbody th').allTextContents(), ['Record']);
       assert.ok(await noOverflow(page));
 
@@ -243,7 +269,9 @@ test('public analysis renders only from valid data, labelled, without percent, i
       await page.unroute('**/data/analysis/0022600301.json');
     }
     // Reviewer mutation (BLOCK 7254652568): prose in a source label. The served file is refused, and the
-    // renderer itself never prints a raw label even when handed one directly.
+    // renderer itself never prints a raw label even when handed one directly. Since 2026-12-06 the source list is
+    // not drawn at all, so the review prints no source; the one reference left on a page is the research card's
+    // evidence, and that too is drawn from the kind table, never from the recorded label or URL.
     const PROSE = 'The coach was fired. Philadelphia has an 80 in 100 shot at winning.';
     const mutated = fx('full-0022600301.json'); mutated.postgame.sources[0].label = PROSE;
     await page.route('**/data/analysis/0022600301.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(mutated) }));
@@ -262,11 +290,15 @@ test('public analysis renders only from valid data, labelled, without percent, i
         vm.postgame.sources.push({ label: prose, url: 'https://example.com/x', observedAt: vm.postgame.generatedAt });
         const c = { lang: 'en', esc: s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]),
           teamName: x => x, href: (p, q) => p + '?game=' + q.game, T: k => k };
-        const html = V.postgameReview(c, vm, '');
-        return { prose: html.includes('coach was fired') || html.includes('80 in 100'), dropped: (html.match(/NBA box score/g) || []).length, canonical: (html.match(/ESPN scoreboard ↗/g) || []).length, foreign: html.includes('example.com') };
+        vm.pregame.sources.push({ label: prose, url: 'https://example.com/x', observedAt: vm.pregame.frozenAt });
+        const known = V.pregame(c, vm);
+        vm.pregame.prediction.evidence = { label: prose, url: 'https://example.com/x', observedAt: vm.pregame.frozenAt };
+        const html = V.postgameReview(c, vm, '') + V.pregame(c, vm);
+        return { prose: html.includes('coach was fired') || html.includes('80 in 100'), dropped: (html.match(/NBA box score/g) || []).length, canonical: (html.match(/ESPN scoreboard/g) || []).length,
+          foreign: html.includes('example.com'), list: html.includes('pa-sources'), evidence: (known.match(/Official standings ↗/g) || []).length };
       });
     }, PROSE);
-    assert.deepEqual(direct, { prose: false, dropped: 0, canonical: 1, foreign: false });
+    assert.deepEqual(direct, { prose: false, dropped: 0, canonical: 0, foreign: false, list: false, evidence: 1 });
     // A game the build did not list is never fetched.
     let asked = false;
     await page.route('**/data/analysis/0022600297.json', r => { asked = true; r.fulfill({ status: 404, body: '' }); });
