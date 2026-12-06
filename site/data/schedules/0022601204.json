@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-06T03:00:00Z",
+  "game": {
+    "gameId": "0022601204",
+    "away": "MEM",
+    "home": "POR",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-06T03:00:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022601204-20261206T004732",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/mem-vs-por-0022601204",
+    "publisher": "NBA",
+    "observedAt": "2026-12-06T00:47:32.738Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "1b9b8eb0b89533fbc578fbf8ca192594f3d8029924c7045b96c1a8e7453724ec",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}
