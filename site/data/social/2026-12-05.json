@@ -1,0 +1,49 @@
+{
+  "schema": "mosport-media/daily-social@1",
+  "lang": "en",
+  "day": "2026-12-05",
+  "dateBasis": "day = ET league day before the slate (the daily report's leagueDay when one exists); each column states its own taipeiDate",
+  "generatedAt": "2026-12-06T08:45:36.995Z",
+  "source": {
+    "kind": "daily-report",
+    "path": "data/daily/2026-12-05.json",
+    "sha256": "0af0cdc0e31f98610ac13bb90056a6348c39a2019984fed4b2e3cc14e794a5b2",
+    "url": "https://www.mosport.app/data/daily/2026-12-05.json"
+  },
+  "posting": "Threads, Instagram and the manual X draft use each column text byte for byte",
+  "columns": {
+    "results": {
+      "column": "results",
+      "title": "Last Night's Results",
+      "marker": "MOSPORT Last Night's Results · ET 2026-12-05",
+      "leagueDay": "2026-12-05",
+      "taipeiDate": "2026-12-06",
+      "publishTargetTaipei": "2026-12-06T17:30:00+08:00",
+      "text": "MOSPORT Last Night's Results · ET 2026-12-05\nET Dec 5: 1 final (Official NBA results, cross-checked with ESPN)\nGrizzlies 102–88 Trail Blazers\nwww.mosport.app\n#NBA #MOSPORT",
+      "link": "www.mosport.app",
+      "x_weighted_length": 171,
+      "x_weighted_length_autolink": 179,
+      "threads_length": 171,
+      "threads_code_points": 171,
+      "ig_length": 171,
+      "games": [
+        "0022601204"
+      ],
+      "facts_sha256": "253dcacaaa1c585cac641e7123c38089ea5dc4087a92f0ab23d969d5242edb93",
+      "image": {
+        "url": "https://www.mosport.app/data/social/2026-12-05-results.jpg",
+        "file": "data/social/2026-12-05-results.jpg",
+        "sha256": "02ef3adcf22012db1f1a6a01b22239f3fd9af02a9eb5b5ffa86d9e4f0fef0495",
+        "width": 1080,
+        "height": 1350,
+        "format": "jpeg"
+      },
+      "generatedAt": "2026-12-06T08:45:36.995Z",
+      "source": {
+        "kind": "daily-report",
+        "path": "data/daily/2026-12-05.json",
+        "sha256": "0af0cdc0e31f98610ac13bb90056a6348c39a2019984fed4b2e3cc14e794a5b2"
+      }
+    }
+  }
+}

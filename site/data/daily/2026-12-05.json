@@ -1,0 +1,39 @@
+{
+  "schema": "mosport-media/daily-report@1",
+  "leagueDay": "2026-12-05",
+  "slateDay": "2026-12-06",
+  "timezone": "America/New_York",
+  "generatedAt": "2026-12-06T08:45:35.700Z",
+  "skip": false,
+  "finals": [
+    {
+      "nbaGameId": "0022601204",
+      "away": "MEM",
+      "home": "POR",
+      "awayScore": 102,
+      "homeScore": 88,
+      "tipoff": "2026-12-06T03:00:00Z",
+      "officialUrl": "https://www.nba.com/game/mem-vs-por-0022601204",
+      "receiptRef": "MAG-AUTO-0022601204-R1"
+    }
+  ],
+  "slate": [],
+  "blocked": [],
+  "copy": {
+    "threads": "MOSPORT daily report · 2026-12-05\nOfficial verified finals (Dec 5, 2026 ET): MEM 102–88 POR.\nTonight: None listed.\nhttps://www.mosport.app/daily.html?date=2026-12-05&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05",
+    "instagram": "MOSPORT daily report · 2026-12-05\nOfficial verified finals (Dec 5, 2026 ET):\n• MEM 102–88 POR\n\nTonight (ET):\n• None listed.\n\nFacts only, from official NBA and ESPN agreement. https://www.mosport.app/daily.html?date=2026-12-05&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05\n\n#NBA #MOSPORT",
+    "x": "MOSPORT daily report · 2026-12-05\nOfficial verified finals (Dec 5, 2026 ET): MEM 102–88 POR.\nTonight: None listed.\nhttps://www.mosport.app/daily.html?date=2026-12-05",
+    "threadsUrl": "https://www.mosport.app/daily.html?date=2026-12-05&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05",
+    "instagramUrl": "https://www.mosport.app/daily.html?date=2026-12-05&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05",
+    "xUrl": "https://www.mosport.app/daily.html?date=2026-12-05&utm_source=x&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-05",
+    "xPageUrl": "https://www.mosport.app/daily.html?date=2026-12-05"
+  },
+  "card": {
+    "file": "data/daily/2026-12-05-ig.jpg",
+    "sha256": "f4ce63177f8104ccafe388e10e4dc324214a4b3675baaebe70bb2f2780711c47",
+    "width": 1080,
+    "height": 1350,
+    "format": "jpeg"
+  },
+  "pagePath": "/daily.html?date=2026-12-05"
+}
