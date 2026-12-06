@@ -9,7 +9,7 @@ const { scheduledStep, expectedSlots, observedSlots, missedProducts } = require(
 test('each declared cron is explicitly routed and unknown schedules fail', () => {
   const expected = {
     results: ['pregame', 'pregame', 'results', 'results', 'results'],
-    report: ['report', 'report', 'social', 'social', 'social', 'social', 'monitor']
+    report: ['report', 'report', 'social', 'social', 'social', 'social', 'monitor', 'monitor']
   };
   for (const [workflow, steps] of Object.entries(expected)) {
     const yaml = fs.readFileSync(path.join(__dirname, '../../.github/workflows', 'nba-daily-' + workflow + '.yml'), 'utf8');
@@ -27,10 +27,10 @@ test('rolling slot history attributes arrivals to their own cron and reports uno
   const runs = [{ databaseId: 42, displayTitle: 'NBA schedule: 57 8 * * *', createdAt: '2026-11-30T09:10:00Z' }];
   const expected = expectedSlots('report', now);
   assert.deepEqual(expected.map(slot => slot.at), [
-    '2026-11-29T09:52:00Z', '2026-11-29T22:15:00Z', '2026-11-29T22:40:00Z', '2026-11-29T23:00:00Z',
+    '2026-11-29T09:52:00Z', '2026-11-29T10:30:00Z', '2026-11-29T22:15:00Z', '2026-11-29T22:40:00Z', '2026-11-29T23:00:00Z',
     '2026-11-30T08:30:00Z', '2026-11-30T08:57:00Z', '2026-11-30T09:30:00Z'
   ]);
-  assert.deepEqual(observedSlots('report', now, runs).map(slot => slot.run), [undefined, undefined, undefined, undefined, undefined, 42, undefined]);
+  assert.deepEqual(observedSlots('report', now, runs).map(slot => slot.run), [undefined, undefined, undefined, undefined, undefined, undefined, 42, undefined]);
 });
 
 test('deadlines check product evidence even if GitHub lists a successful slot', t => {
