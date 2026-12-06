@@ -1,7 +1,9 @@
 /* Post the daily social columns 「今日賽程」 / 「昨日賽果」 to Threads and Instagram (Meta). X is manual: this job
  * never posts to X; it reports the X draft (the same text, with its sha256).
  * Source: the public https://www.mosport.app/data/social/<leagueDay>.json (mosport-media/daily-social@1,
- * docs/contracts/DAILY_SOCIAL_V1.md). Every platform uses that column's `text` byte for byte, with the
+ * docs/contracts/DAILY_SOCIAL_V1.md). Up to ET 2026-12-04 every platform uses that column's `text` byte for byte;
+ * from ET 2026-12-05 each platform is sent its own copy built at posting time (resultsCutover), and the receipt
+ * (textSha256, readbackTextSha256, readbackRewrite) is the record of what was sent. Either way the post carries the
  * column card (`image.url`) on Threads and Instagram. --dry-run reads no secret and no network (local files only). The daily JSON's English `copy` is never posted:
  * a missing or invalid social file skips with SOCIAL_COLUMN_MISSING / SOCIAL_COLUMN_INVALID (a failure
  * the workflow alert sees), never a fallback.
@@ -378,7 +380,7 @@ const correctionTag = hash => 'Correction [' + hash.slice(0, 16) + '] · ';
 // First ET league day whose columns use the new copy. Both columns of ET 12/4 (「昨日賽果」 on 12/5 evening,
 // 「今日賽程」 on 12/6 morning) were already published in the legacy wording; a published post is never re-derived
 // with another text, so the new copy starts with the columns of ET 12/5 and is never taken back.
-const EMOJI_RESULTS_FROM = '2026-12-05';
+const EMOJI_RESULTS_FROM = Social.NEW_COPY_FROM;
 
 function resultsCutover(column, report, entry) {
   if (!['results', 'schedule'].includes(column) || !(report.leagueDay >= EMOJI_RESULTS_FROM)) return null;

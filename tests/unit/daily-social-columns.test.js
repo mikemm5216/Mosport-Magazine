@@ -671,6 +671,64 @@ test('results note: the quarter-score line prints only when the published box ad
   }
 });
 
+test('posting statement: a file says truthfully whether its column text is what gets sent', () => {
+  const S = require('../../scripts/nba-daily-social.js');
+  // One start day for the new copy, shared by the generator and the publisher.
+  assert.equal(Social.NEW_COPY_FROM, '2026-12-05');
+  assert.equal(S.EMOJI_RESULTS_FROM, Social.NEW_COPY_FROM);
+  assert.equal(Social.POSTING_STATEMENT_FROM, '2026-12-06');
+  const OLD = 'Threads, Instagram and the manual X draft use each column text byte for byte';
+  assert.equal(Social.POSTING_SHARED_TEXT, OLD);
+  const NEW = Social.POSTING_PLATFORM_COPY;
+  // The new sentence does not claim the column text is sent, and names the receipt fields that record what was.
+  assert.doesNotMatch(NEW, /byte for byte/);
+  assert.match(NEW, /^Each platform is sent its own copy, built from the published data when the post goes out\. /);
+  assert.match(NEW, /publisher receipt records \(textSha256 of the sent text, readbackTextSha256, readbackRewrite\), not column text\./);
+  assert.match(NEW, /Column text is the plain-text baseline recomputable from the source$/);
+  // Those are the receipt's real field names.
+  const publisher = fs.readFileSync(path.join(__dirname, '../../scripts/nba-daily-social.js'), 'utf8');
+  for (const field of ['textSha256', 'readbackTextSha256', 'readbackRewrite']) assert.ok(publisher.includes(field + ':') || publisher.includes('.' + field + ' ='), field);
+  for (const [day, want] of [['2026-11-29', OLD], ['2026-12-04', OLD], ['2026-12-05', OLD], ['2026-12-06', NEW], ['2026-12-07', NEW], ['2027-01-01', NEW]])
+    assert.equal(Social.postingStatement(day), want, day);
+
+  // What the generator writes: the sentence of the file's own league day; everything else about the file is as before.
+  const build = day => { const report = { ...load(), leagueDay: day }; return Social.buildDocument(report, Buffer.from(JSON.stringify(report)), fakeImages(), GEN); };
+  assert.equal(build('2026-12-04').posting, OLD);
+  assert.equal(build('2026-12-06').posting, NEW);
+  const before = build('2026-12-04'), after = build('2026-12-06');
+  assert.deepEqual(Object.keys(after), Object.keys(before));
+  for (const column of Object.keys(after.columns)) assert.deepEqual(Object.keys(after.columns[column]), Object.keys(before.columns[column]));
+  // The column text stays the baseline recomputable from the source on a new-copy day: the source check passes.
+  const report6 = { ...load(), leagueDay: '2026-12-06' };
+  assert.deepEqual(Social.checkAgainstSource(after, Buffer.from(JSON.stringify(report6))), []);
+  assert.equal(after.columns.results.text, Social.planColumns(report6).columns.results.text);
+  // The gate does not recompute the statement: it describes, it is not a checked fact.
+  assert.deepEqual(Social.checkAgainstSource({ ...after, posting: OLD }, Buffer.from(JSON.stringify(report6))), []);
+
+  // Published files. A published file is never rewritten, so this must hold whenever this change is merged:
+  // every file carries one of the two sentences; the new one never appears on a day before POSTING_STATEMENT_FROM;
+  // and once a file carries the new sentence no later file goes back to the old one. The file of ET 2026-12-05
+  // (a new-copy day, published before the new sentence existed) keeps the earlier sentence, byte for byte.
+  const dir = path.join(__dirname, '../../site/data/social');
+  const docs = fs.readdirSync(dir).filter(name => /^\d{4}-\d\d-\d\d\.json$/.test(name)).sort()
+    .map(name => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')));
+  assert.ok(docs.length >= 4 && docs.some(doc => doc.day === '2026-12-05'));
+  for (const doc of docs) {
+    assert.ok([OLD, NEW].includes(doc.posting), doc.day);
+    if (doc.day < Social.POSTING_STATEMENT_FROM) assert.equal(doc.posting, OLD, doc.day);
+  }
+  const firstNew = docs.find(doc => doc.posting === NEW);
+  if (firstNew) for (const doc of docs) if (doc.day > firstNew.day) assert.equal(doc.posting, NEW, doc.day);
+  assert.equal(docs.find(doc => doc.day === '2026-12-05').posting, OLD);
+  assert.equal(Social.sha256(fs.readFileSync(path.join(dir, '2026-12-05.json'))), 'd142903a936abcb5d767315ad77c50de6b5457e1c67d8477d9b2d40f8e4a51c1');
+
+  // The contract says the same.
+  const contract = fs.readFileSync(path.join(__dirname, '../../docs/contracts/DAILY_SOCIAL_V1.md'), 'utf8');
+  assert.ok(contract.includes('It is **not** the text that is\n    sent'));
+  assert.ok(contract.includes('`textSha256` (sha256 of the text sent), `readbackTextSha256`'));
+  assert.ok(contract.includes('`POSTING_STATEMENT_FROM`') && contract.includes('`POSTING_PLATFORM_COPY`'));
+});
+
 test('NBA tag table has 30 teams and every enabled tag has a source URL', () => {
   const table = require('../../scripts/nba-team-social-sources.json');
   assert.equal(Object.keys(table).length, 30);

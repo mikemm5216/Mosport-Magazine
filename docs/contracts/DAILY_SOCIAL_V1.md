@@ -91,7 +91,8 @@ is judged by its creation time only: it always checks the receipts of its own sl
 **New copy from ET 2026-12-05 (`EMOJI_*`, 2026-12-05, revised 2026-12-06).** From the columns of ET 2026-12-05 on,
 「昨日賽果」 and 「今日賽程」 are posted in the single-post form built by `previewPlatformCopy`; the legacy wording is not
 used for these days. Both columns of ET 2026-12-04 were already published in the legacy wording and keep it: a
-published post is never re-derived with another text, deleted, edited or sent again.
+published post is never re-derived with another text, deleted, edited or sent again. For these days the file's
+`text` is not what is sent (see "Text rules"): the receipt of each platform is the record of the sent text.
 
 - **Link.** The address is always the full URL `https://www.mosport.app` (Founder 2026-12-06): Threads and X turn a
   full URL into a link, a bare domain is not guaranteed to become one. X counts any URL as 23 characters.
@@ -160,9 +161,23 @@ A column is **absent** when the source has no data for it (no finals → no `res
 
 ## Text rules
 
-- One `text` per column. Threads, the Instagram caption and the manual X draft use it **byte for byte**.
-  No per-platform truncation, extra wording or platform-only hashtags (`#NBA #MOSPORT` is part of the
-  shared text).
+- One `text` per column, recomputable from the source. What it is to the posts depends on the league day, and the
+  file's own `posting` line says which applies:
+  - **ET 2026-12-04 and earlier.** Threads, the Instagram caption and the manual X draft use `text` **byte for
+    byte**. No per-platform truncation, extra wording or platform-only hashtags (`#NBA #MOSPORT` is part of the
+    shared text). `posting` = `Threads, Instagram and the manual X draft use each column text byte for byte`.
+  - **ET 2026-12-05 and later (new copy).** `text` is the plain-text baseline only. It is **not** the text that is
+    sent: each platform is sent its own copy, built from the published data when the post goes out (see "New copy"
+    above), so no single text of this file is "the post". The record of what a platform actually carries is that
+    platform's publisher receipt: `textSha256` (sha256 of the text sent), `readbackTextSha256` (what the platform
+    returned) and `readbackRewrite` (which characters the platform left out, when it did). The receipts are the
+    publisher's own records; they are not in this repository and this file does not contain the sent texts.
+    `posting` = the sentence in `POSTING_PLATFORM_COPY` (`scripts/daily-social-columns.js`).
+  - **One exception, on record.** The file of ET 2026-12-05 was published before that sentence existed and still
+    carries the earlier one, although its column was posted in the new copy. A published file is not rewritten, so
+    the new sentence starts with the file of ET 2026-12-06 (`POSTING_STATEMENT_FROM`).
+  - `posting` is a description. No gate recomputes or compares it; the gates keep checking `text`, the marker, the
+    games and the facts against the source, exactly as before.
 - 「今日賽程」 (`Today's Games`): marker, `ET Dec 2: 11 games (Official NBA schedule)`,
   `First tipoff Dec 3 08:00 Taipei time` (first tipoff, Taipei date and time),
   `Full schedule on the card (Taipei time, away left, home right)`, link, hashtags. No "tonight": the post
