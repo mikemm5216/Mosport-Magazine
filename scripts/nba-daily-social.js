@@ -444,18 +444,48 @@ const cpHex = ch => (ch === undefined ? null : 'U+' + ch.codePointAt(0).toString
  * of the "#" Threads removed ([] when the texts are identical).
  */
 function threadsTagRewrite(expected, got) {
+  return withoutOpeners(expected, got, '#', /[\p{L}\p{N}_]/u);
+}
+/**
+ * The shared walk of both platform rewrites: `got` must be `expected` code point for code point, except that an
+ * `opener` standing at the start or after whitespace and directly followed by a `follows` character may be
+ * absent. Returns the code-point indexes (in `expected`) of the absent openers, [] when identical, null on any
+ * other difference.
+ */
+function withoutOpeners(expected, got, opener, follows) {
   const a = Array.from(expected), b = Array.from(got), removed = [];
   let j = 0;
   for (let i = 0; i < a.length; i++) {
     if (a[i] === b[j]) { j++; continue; }
-    const opensTag = a[i] === '#' && (i === 0 || /\s/u.test(a[i - 1])) && a[i + 1] !== undefined && /[\p{L}\p{N}_]/u.test(a[i + 1]);
-    if (!opensTag) return null;
+    const opens = a[i] === opener && (i === 0 || /\s/u.test(a[i - 1])) && a[i + 1] !== undefined && follows.test(a[i + 1]);
+    if (!opens) return null;
     removed.push(i);
   }
   return j === b.length ? removed : null;
 }
-/** Whether a text read from `platform` is `expected`: exact everywhere; on Threads also the hashtag rewrite. */
-const carriesText = (platform, expected, got) => expected === got || (platform === 'threads' && Boolean(threadsTagRewrite(expected, got)?.length));
+/**
+ * Instagram only (Control dispatch 2026-12-06 18:15 Asia/Taipei). The Graph API returns a caption without the
+ * "@" of its mentions, while the post itself shows them. On 2026-12-06 the caption sent with "@mosport.app",
+ * "@memgrizz" and "@trailblazers" (229 code points, sha256 86f7f38f…) was read back with all three "@" absent
+ * (226 code points, sha256 389ef862…): the sent caption minus exactly those three characters has that sha256.
+ * The comparison accepts this and nothing more: the readback must equal the sent caption code point for code
+ * point, except that the "@" opening a mention (at the start or after whitespace, directly followed by a letter,
+ * digit, underscore or dot) may be absent. An "@" between spaces ("Celtics @ Pistons"), an "@" inside a word,
+ * a changed account name, any "#", and every other difference are still a mismatch. Threads is not given this
+ * rule: its readback of the same night kept its mentions.
+ * Returns null on any other difference, otherwise the code-point indexes of the absent "@" ([] when identical).
+ */
+function instagramMentionRewrite(expected, got) {
+  return withoutOpeners(expected, got, '@', /[A-Za-z0-9_.]/);
+}
+/** The one rewrite a platform's readback may carry: { rule, at } when present, null when none or not accepted. */
+function platformRewrite(platform, expected, got) {
+  if (platform === 'threads') { const at = threadsTagRewrite(expected, got); return at?.length ? { rule: 'THREADS_HASHTAG_TO_TOPIC_TAG', removedHashAt: at } : null; }
+  if (platform === 'instagram') { const at = instagramMentionRewrite(expected, got); return at?.length ? { rule: 'INSTAGRAM_MENTION_WITHOUT_AT', removedAtAt: at } : null; }
+  return null;
+}
+/** Whether a text read from `platform` is `expected`: exact everywhere, or exact but for that platform's own rewrite. */
+const carriesText = (platform, expected, got) => expected === got || Boolean(platformRewrite(platform, expected, got));
 
 /**
  * Where two texts first differ, by code point, and what kind of difference it is. Evidence for a readback
@@ -537,13 +567,14 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
     // rawReadbackSha256: the bytes the platform returned. canonicalReadbackSha256: after the only canonical
     // form this job applies (NFC, CRLF → LF, outer whitespace). readbackTextSha256 is the canonical one (kept
     // under its earlier name). No other normalisation exists: a removed, added or changed code point is a
-    // mismatch whatever the platform's reason, and the post stays pending. The single exception is Threads'
-    // hashtag rewrite (threadsTagRewrite): the receipt then records which "#" Threads removed, keeps the
+    // mismatch whatever the platform's reason, and the post stays pending. The exceptions are one rewrite per
+    // platform: Threads' hashtag rewrite (threadsTagRewrite) and Instagram's mention readback
+    // (instagramMentionRewrite): the receipt then records which character the platform left out, keeps the
     // hashes of what was actually read back, and textSha256 stays the hash of the text that was sent.
     const readSha = textSha(normText(got));
     const hashes = { readbackTextSha256: readSha, rawReadbackSha256: textSha(got), canonicalReadbackSha256: readSha };
-    const rewrite = platform === 'threads' ? threadsTagRewrite(normText(expectedText), normText(got)) : null;
-    if (rewrite?.length) hashes.readbackRewrite = { rule: 'THREADS_HASHTAG_TO_TOPIC_TAG', removedHashAt: rewrite };
+    const rewrite = platformRewrite(platform, normText(expectedText), normText(got));
+    if (rewrite) hashes.readbackRewrite = rewrite;
     if (!carriesText(platform, normText(expectedText), normText(got))) {
       const diff = textDiff(normText(expectedText), normText(got));
       save({ ...receipt, ...meta, readbackPending: true, expectedTextSha256: expectedSha, ...hashes, readbackDiff: diff });
@@ -553,7 +584,7 @@ async function inspectPlatform({ fetchImpl, platform, creds, col, correction, fi
     const confirmed = { ...receipt, ...meta, readbackPending: false, textSha256: expectedSha, ...hashes };
     delete confirmed.readbackDiff;
     delete confirmed.expectedTextSha256;
-    if (!rewrite?.length) delete confirmed.readbackRewrite;
+    if (!rewrite) delete confirmed.readbackRewrite;
     save(confirmed);
     return { ...confirmed, state: confirmedState };
   };
@@ -1266,7 +1297,7 @@ async function main(argv = process.argv.slice(2)) {
 module.exports = {
   secretsFrom, redact, expiryOf, expirySummary, WARN_MS,
   productionLive, run, main, markerDay, MARKER_RE, THREADS_BASE, IG_BASE, X_TWEETS, X_USER_ID,
-  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, threadsTagRewrite, socialMonitor, SCHEDULE_CRONS, normText,
+  COLUMN_CHOICES, LANDING_URL, correctionText, correctionTag, columnContentHash, dryRunLocal, platformTexts, X_AUTOMATION, REQUIRED_PLATFORMS, alertKey, scheduledTaskDay, inspectPlatform, textDiff, threadsTagRewrite, instagramMentionRewrite, socialMonitor, SCHEDULE_CRONS, normText,
   slotLateness, SLOT_GRACE_MIN, TOO_LATE_SLOT,
   resultsCutover, EMOJI_RESULTS_FROM   // exported for tests only; no caller outside this file
 };

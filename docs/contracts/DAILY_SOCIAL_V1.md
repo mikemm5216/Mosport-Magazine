@@ -270,7 +270,17 @@ in `daily-social-d.js` stays `false`, and `validateDocument()` refuses any colum
   equals the sent text except for the missing `#` of one or more hashtags is this version: delivered, with
   `readbackRewrite: { rule: "THREADS_HASHTAG_TO_TOPIC_TAG", removedHashAt: [...] }` on the receipt, `textSha256` =
   the sent text and `readbackTextSha256` = what Threads returned. Any other difference is still a mismatch.
-  Instagram and X are compared exactly.
+- **Instagram mention readback (2026-12-06).** The Graph API returns a caption without the `@` of its mentions,
+  while the post itself shows them (sent `🔗 Link in bio → @mosport.app … @memgrizz @trailblazers`, read back
+  `… mosport.app … memgrizz trailblazers`; the sent caption minus exactly those three `@` has the sha256 the run
+  recorded for the readback). For Instagram only, a readback that equals the sent caption except for the missing
+  `@` of one or more mentions is this version: delivered, with
+  `readbackRewrite: { rule: "INSTAGRAM_MENTION_WITHOUT_AT", removedAtAt: [...] }` on the receipt, `textSha256` = the
+  sent caption and `readbackTextSha256` = what Instagram returned. A mention is an `@` at the start or after
+  whitespace, directly followed by a letter, digit, underscore or dot; an `@` between spaces, inside a word, or a
+  changed account name is still a mismatch, and so is every other difference. The same comparison decides whether
+  a live post found without a receipt is this version, so such a post is never sent a second time.
+  Each rule belongs to its platform: Threads may not drop an `@`, Instagram may not drop a `#`. X is compared exactly.
 - Evidence: `columns.<column>.version.sentSha256` lists the sha256 of the text each platform actually carries for
   this version (confirmed by readback, or the matched live post), and `identicalOnPlatforms` says they are one value equal
   to the X draft's sha256. Platforms that already carry different texts for one version are reported as
