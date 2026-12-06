@@ -4581,5 +4581,84 @@
       "name": "Moda Center",
       "city": "Portland"
     }
+  },
+  "0022601201": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022601201",
+    "receiptRef": "MAG-AUTO-0022601201-R1",
+    "officialUrl": "https://www.nba.com/game/0022601201/box-score",
+    "observedAt": "2026-12-06T12:27:22.587Z",
+    "away": {
+      "team": "BOS",
+      "periods": [
+        25,
+        26,
+        38,
+        28
+      ],
+      "fieldGoals": [
+        45,
+        84
+      ],
+      "threePointers": [
+        11,
+        29
+      ],
+      "freeThrows": [
+        16,
+        21
+      ],
+      "rebounds": 46,
+      "assists": 27,
+      "record": {
+        "wins": 15,
+        "losses": 8
+      },
+      "steals": 6,
+      "blocks": 6,
+      "turnovers": 17,
+      "pointsOffTurnovers": 9,
+      "pointsInPaint": 50,
+      "fastBreakPoints": 12,
+      "biggestLead": 16
+    },
+    "home": {
+      "team": "DET",
+      "periods": [
+        28,
+        31,
+        23,
+        21
+      ],
+      "fieldGoals": [
+        40,
+        87
+      ],
+      "threePointers": [
+        13,
+        33
+      ],
+      "freeThrows": [
+        10,
+        14
+      ],
+      "rebounds": 31,
+      "assists": 24,
+      "record": {
+        "wins": 14,
+        "losses": 8
+      },
+      "steals": 12,
+      "blocks": 5,
+      "turnovers": 9,
+      "pointsOffTurnovers": 18,
+      "pointsInPaint": 46,
+      "fastBreakPoints": 15,
+      "biggestLead": 10
+    },
+    "arena": {
+      "name": "Little Caesars Arena",
+      "city": "Detroit"
+    }
   }
 }

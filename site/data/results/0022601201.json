@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022601201",
+  "espnGameId": "401909452",
+  "away": "BOS",
+  "home": "DET",
+  "awayScore": 117,
+  "homeScore": 103,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/bos-vs-det-0022601201",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-06T12:27:22.587Z",
+      "url": "https://www.nba.com/game/0022601201/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-06T12:27:22.748Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261205&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022601201-R1"
+}
