@@ -10,7 +10,7 @@
 .rb-stand {display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:8px;min-height:28px}
 .rb-who {display:grid;justify-items:center;gap:4px;font:700 max(15px,calc(14px * var(--fit-up,1)))/1 var(--f-cond)}
 .rb-who i {font-style:normal;padding:5px 9px;border-radius:999px;background:var(--team);color:#fff;white-space:nowrap}
-.rb-who mo-character img {display:block;width:66px;height:60px;image-rendering:pixelated}
+.rb-who mo-character :is(img,svg) {display:block;width:77px;height:70px;image-rendering:pixelated}
 .rb-who .rb-icon {width:40px;height:40px}
 .rb-who-official i {background:var(--navy);outline:2px solid var(--orange);outline-offset:-2px}
 .rb-verdict {font:700 24px/1.2 var(--f-cond)}
@@ -22,7 +22,7 @@
 .rb-values {display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;font-weight:650}
 .rb-by {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font:700 max(15px,calc(14px * var(--fit-up,1))) var(--f-cond);color:var(--ink2)}
 .rb-channel {color:var(--ink);display:inline-flex;align-items:center;gap:8px}
-.rb-channel mo-character img {display:block;width:33px;height:30px;image-rendering:pixelated}
+.rb-channel mo-character :is(img,svg) {display:block;width:39px;height:36px;image-rendering:pixelated}
 .rb-chip {display:inline-block;padding:4px 9px;border-radius:4px;background:var(--team);color:#fff}
 .rb-sources {font-size:calc(14px * var(--fit-up,1));color:var(--ink2);line-height:1.4;overflow-wrap:anywhere;border-top:1px solid var(--rule);padding-top:12px}
 .rb .source {color:inherit;text-decoration:underline;text-underline-offset:2px}

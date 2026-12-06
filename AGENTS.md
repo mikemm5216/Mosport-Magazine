@@ -32,6 +32,14 @@ media/editorial workflow. It is a separate product line from MOSPORT-A
    through `<mo-character>`. Such a character may also appear inside artwork
    slots (Founder decision 2026-12-01); any other person, a logo or text inside
    artwork is still refused.
+   Founder exception (CEO, 2026-12-01 22:34 Asia/Taipei): the generic player
+   avatar `character-player` may carry a real player's jersey number on the
+   shirt, in that player's team colours, on pages that name the player. Pose,
+   hairstyle, hair colour and skin tone come from fixed generic sets, picked by
+   a hash of the player's ID (Founder decision 2026-12-01 22:53); none is chosen
+   to match the player, and no face, build, accessory or photo is. The number
+   is the only player-specific mark, and it comes from MOSPORT-A data, never
+   typed by hand.
 6. **No unapproved paid services.** New metered API, MCP, search, CI or deployment
    commitments require an explicit Founder L2 decision; a task ALLOW is not a
    budget or deployment authorisation.

@@ -248,15 +248,17 @@ test('characters: only an owned, approved MOSPORT original character may show a 
   const { cleanRegistry } = require('../../scripts/build-public-release.js');
   const reg = JSON.parse(fs.readFileSync(path.join(SITE, 'data/asset-registry.json'), 'utf8'));
   const publication = JSON.parse(fs.readFileSync(path.join(SITE, 'data/team-logo-publication.json'), 'utf8'));
-  const ids = ['reporter', 'fan', 'streetballer', 'anchor'].map(n => 'character-' + n);
+  const ids = ['reporter', 'fan', 'streetballer', 'anchor', 'offense', 'defense', 'player'].map(n => 'character-' + n);
   const ok = cleanRegistry(reg, publication);
-  for (const id of ids) assert.equal(ok.cleaned.logos[id].versions.length, 1, id);
-  assert.ok(ids.every(id => ok.files.includes(reg.logos[id].versions[0].file)));
-  const kept = mutate => { const r = JSON.parse(JSON.stringify(reg)); mutate(r.logos['character-fan'].versions[0]); return cleanRegistry(r, publication).cleaned.logos['character-fan'].versions.length; };
-  assert.equal(kept(v => { v.provenance.approvedBy = null; }), 0);
-  assert.equal(kept(v => { v.rights.status = 'UNVERIFIED'; }), 0);
-  assert.equal(kept(v => { v.content.kinds = ['brand-mark']; }), 0);
-  assert.equal(kept(v => { v.content.kinds.push('athlete'); }), 0);
+  const active = id => reg.logos[id].versions.find(v => v.id === reg.logos[id].activeVersion);
+  for (const id of ids) assert.deepEqual(ok.cleaned.logos[id].versions.map(v => v.id), [reg.logos[id].activeVersion], id + ': the public build ships the active version only');
+  assert.ok(ids.every(id => ok.files.includes(active(id).file)));
+  const all = 1;
+  const kept = mutate => { const r = JSON.parse(JSON.stringify(reg)); mutate(r.logos['character-fan'].versions.find(v => v.id === r.logos['character-fan'].activeVersion)); return cleanRegistry(r, publication).cleaned.logos['character-fan'].versions.length; };
+  assert.equal(kept(v => { v.provenance.approvedBy = null; }), all - 1);
+  assert.equal(kept(v => { v.rights.status = 'UNVERIFIED'; }), all - 1);
+  assert.equal(kept(v => { v.content.kinds = ['brand-mark']; }), all - 1);
+  assert.equal(kept(v => { v.content.kinds.push('athlete'); }), all - 1);
   const art = JSON.parse(JSON.stringify(reg)), slot = Object.keys(art.slots)[0];
   art.slots[slot].versions = [{ ...JSON.parse(JSON.stringify(reg.logos['character-fan'].versions[0])), id: 'x' }]; art.slots[slot].activeVersion = 'x';
   assert.equal(cleanRegistry(art, publication).cleaned.slots[slot].versions.length, 1, 'an approved character may sit in artwork');
@@ -280,7 +282,7 @@ test('board: every feature and channel points at an icon that exists; the record
   const raw = sample();
   const html = B.render(c, RD.view(raw, RD.digest(raw), { now: NOW }));
   assert.equal((html.match(/<b class="rb-who/g) || []).length, 1);
-  assert.ok(html.includes('<mo-character name="reporter">'));
+  assert.ok(/<mo-character name="reporter" jersey="#[0-9A-F]{6}" trim="#[0-9A-F]{6}">/i.test(html));
 });
 
 test('preview build: refused on Vercel or CI, so a PREVIEW_ONLY file cannot reach a deployment', () => {
@@ -293,4 +295,78 @@ test('preview build: refused on Vercel or CI, so a PREVIEW_ONLY file cannot reac
     finally { if (before === undefined) delete process.env[key]; else process.env[key] = before; }
   }
   assert.ok(!fs.existsSync(out));
+});
+
+test('characters v5: the recolourable data draws exactly the registered file in MOSPORT colours, and recolours only jersey and trim', () => {
+  const CH = require('../../site/js/pages/mosport-characters.js');
+  const reg = JSON.parse(fs.readFileSync(path.join(SITE, 'data/asset-registry.json'), 'utf8'));
+  const rects = s => s.match(/<rect [^>]+\/>/g);
+  assert.deepEqual(CH.names.slice().sort(), ['anchor', 'defense', 'fan', 'offense', 'player', 'reporter', 'streetballer']);
+  for (const name of CH.names) {
+    const entry = reg.logos['character-' + name];
+    assert.equal(entry.activeVersion, CH.VERSION, name);
+    const file = fs.readFileSync(path.join(SITE, entry.versions.find(v => v.id === entry.activeVersion).file), 'utf8');
+    assert.deepEqual(rects(CH.svg(name, '#0B1A3D', '#F28A2E')), rects(file), name + ' data equals the registered file');
+    const team = rects(CH.svg(name, '#860038', '#FDBB30'));
+    assert.equal(team.length, rects(file).length);
+    const changed = team.filter((r, i) => r !== rects(file)[i]).length;
+    assert.ok(changed > 0 && changed < team.length / 2, name + ' recolours part of the figure, not all of it');
+    assert.doesNotMatch(CH.svg(name, 'red; x', '<b>'), /red; x|<b>/, 'colours are validated');
+  }
+  assert.equal(CH.svg('lebron', '#000000', '#FFFFFF'), '');
+});
+
+test('board: each character wears the colours of the team it picks', () => {
+  const { B, c } = board('zh');
+  const raw = sample();
+  const v = RD.view(raw, RD.digest(raw), { now: NOW });
+  const html = B.render(c, v);
+  const pal = B.palette(v.away, v.home);
+  for (const r of v.rows) {
+    const code = r.pick === 'HOME' ? v.home : v.away, k = B.kit(code, pal[r.pick === 'HOME' ? 'home' : 'away']);
+    assert.ok(html.includes('jersey="' + k.jersey + '" trim="' + k.trim + '"'), r.featureId);
+  }
+});
+
+test('jersey number (Founder exception 2026-12-01): only on the generic player avatar, digits only', () => {
+  const CH = require('../../site/js/pages/mosport-characters.js');
+  const base = CH.svg('player', '#002D62', '#FDBB30');
+  const n23 = CH.svg('player', '#002D62', '#FDBB30', '23');
+  assert.ok(n23.length > base.length && n23.startsWith(base.slice(0, -6)), 'the number is drawn on top of the same figure');
+  assert.notEqual(CH.svg('player', '#002D62', '#FDBB30', '00'), base);
+  for (const bad of ['100', '-1', '2a', '<b>', ' 7']) assert.equal(CH.svg('player', '#002D62', '#FDBB30', bad), base, bad);
+  for (const name of CH.names.filter(n => n !== 'player')) assert.equal(CH.svg(name, '#002D62', '#FDBB30', '23'), CH.svg(name, '#002D62', '#FDBB30'), name);
+});
+
+test('player avatar look (Founder 2026-12-01 22:53): fixed by player ID, varied across IDs, default without an ID', () => {
+  const CH = require('../../site/js/pages/mosport-characters.js');
+  assert.deepEqual(CH.look('1630178'), CH.look('1630178'));
+  assert.equal(CH.svg('player', '#002D62', '#FDBB30', '7', 'a1'), CH.svg('player', '#002D62', '#FDBB30', '7', 'a1'));
+  assert.deepEqual(CH.look(), { pose: 0, hair: 0, hairColour: 0, skin: 0 });
+  assert.deepEqual(CH.look('<script>'), CH.look());
+  const looks = new Set(Array.from({ length: 300 }, (_, i) => JSON.stringify(CH.look('p' + i))));
+  assert.ok(looks.size > 150, 'many different looks: ' + looks.size);
+  for (const k of ['pose', 'hair', 'hairColour', 'skin']) assert.ok(new Set(Array.from({ length: 300 }, (_, i) => CH.look('p' + i)[k])).size > 2, k);
+});
+
+test('characters v5 keep pixel-v3 for rollback: own paths, unchanged bytes and digests, switchable activeVersion', () => {
+  const crypto = require('node:crypto');
+  const R = require('../../site/js/assets/registry.js');
+  const reg = JSON.parse(fs.readFileSync(path.join(SITE, 'data/asset-registry.json'), 'utf8'));
+  assert.equal(reg.registryVersion, '2026-12-01-characters-v5');
+  for (const name of ['reporter', 'fan', 'streetballer', 'anchor']) {
+    const entry = reg.logos['character-' + name], v3 = entry.versions.find(v => v.id === 'pixel-v3'), v5 = entry.versions.find(v => v.id === 'pixel-v5');
+    assert.ok(v3 && v5 && v3.file !== v5.file, name);
+    for (const v of [v3, v5]) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(SITE, v.file))).digest('hex'), v.sha256, name + ' ' + v.id);
+    const back = JSON.parse(JSON.stringify(reg)); back.logos['character-' + name].activeVersion = 'pixel-v3';
+    const res = R.resolveLogo(back, 'character-' + name, { mode: 'production' });
+    assert.deepEqual([res.state, res.version, res.src], ['art', 'pixel-v3', v3.file], name + ' rolls back to v3');
+    assert.equal(R.resolveLogo(reg, 'character-' + name, { mode: 'production' }).src, v5.file);
+  }
+  const { cleanRegistry } = require('../../scripts/build-public-release.js');
+  const publication = JSON.parse(fs.readFileSync(path.join(SITE, 'data/team-logo-publication.json'), 'utf8'));
+  const out = cleanRegistry(reg, publication);
+  assert.ok(out.files.includes('assets/characters/v5/player.svg') && out.files.includes('assets/characters/v5/fan.svg'));
+  const back = JSON.parse(JSON.stringify(reg)); back.logos['character-fan'].activeVersion = 'pixel-v3';
+  assert.ok(cleanRegistry(back, publication).files.includes('assets/characters/fan.svg'), 'a rollback ships the v3 file');
 });
