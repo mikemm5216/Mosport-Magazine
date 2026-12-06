@@ -1,0 +1,27 @@
+{
+  "schema": "mosport-b/schedule-entry@1",
+  "mode": "LIVE",
+  "validUntil": "2026-12-06T00:30:00Z",
+  "game": {
+    "gameId": "0022601201",
+    "away": "BOS",
+    "home": "DET",
+    "status": "SCHEDULED",
+    "tipoff": "2026-12-06T00:30:00Z"
+  },
+  "source": {
+    "schema": "mosport-b/source-receipt@1",
+    "id": "NBA-SCHEDULE-0022601201-20261205T201655",
+    "kind": "OFFICIAL_FACT",
+    "originalUrl": "https://www.nba.com/game/bos-vs-det-0022601201",
+    "publisher": "NBA",
+    "observedAt": "2026-12-05T20:16:55.254Z",
+    "rightsStatus": "LINK_ONLY",
+    "accessMethod": "OFFICIAL_PAGE",
+    "contentFingerprint": "e5f784c74f7791c19db9507eb9056b1f6a0a886ffadce46558514a8bc2aad804",
+    "language": "en",
+    "verificationState": "CONFIRMED",
+    "demo": false
+  },
+  "contextSnapshot": null
+}

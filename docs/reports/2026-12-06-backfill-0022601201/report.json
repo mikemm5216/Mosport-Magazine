@@ -1,0 +1,363 @@
+{
+  "step": "pregame",
+  "mode": "WRITE",
+  "startedAt": "2026-12-05T20:16:54.567Z",
+  "days": [
+    {
+      "step": "pregame",
+      "day": "2026-12-04",
+      "listing": {
+        "url": "https://www.nba.com/games?date=2026-12-04",
+        "observedAt": "2026-12-05T20:16:55.046Z",
+        "sha256": "77b5b32d57949279ab64024ac196c0d3987a5b91b85f617c2d8aa37f42e920dc",
+        "bytes": 322594
+      },
+      "games": [
+        {
+          "gameId": "0022601202",
+          "matchup": "PHI @ ATL",
+          "tipoff": "2026-12-05T00:00:00Z",
+          "state": "ALREADY_SAVED"
+        },
+        {
+          "gameId": "0022601203",
+          "matchup": "SAS @ DAL",
+          "tipoff": "2026-12-05T02:30:00Z",
+          "state": "ALREADY_SAVED"
+        }
+      ]
+    },
+    {
+      "step": "pregame",
+      "day": "2026-12-05",
+      "listing": {
+        "url": "https://www.nba.com/games?date=2026-12-05",
+        "observedAt": "2026-12-05T20:16:55.178Z",
+        "sha256": "5b2039f55690f272539924cb54c0141b9d84fad56fac10861c40433a935500b2",
+        "bytes": 295493
+      },
+      "games": [
+        {
+          "gameId": "0022601201",
+          "matchup": "BOS @ DET",
+          "tipoff": "2026-12-06T00:30:00Z",
+          "page": {
+            "url": "https://www.nba.com/game/bos-vs-det-0022601201",
+            "observedAt": "2026-12-05T20:16:55.254Z",
+            "sha256": "124823eb2647cc47da5ea6eb9d5c23878a42ed82c2255823cdae5cc90bb18a3c",
+            "bytes": 239017
+          },
+          "state": "CAPTURED",
+          "write": [
+            "data/schedules/0022601201.json",
+            "data/analysis/0022601201.json"
+          ],
+          "analysis": {
+            "schema": "mosport-b/public-analysis@1",
+            "nbaGameId": "0022601201",
+            "away": "BOS",
+            "home": "DET",
+            "tipoffAt": "2026-12-06T00:30:00Z",
+            "origin": "TEMPLATE_V1",
+            "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+            "pregame": {
+              "frozenAt": "2026-12-05T20:17:15.283Z",
+              "sources": [
+                {
+                  "label": "NBA game page",
+                  "url": "https://www.nba.com/game/bos-vs-det-0022601201",
+                  "observedAt": "2026-12-05T20:16:55.254Z"
+                },
+                {
+                  "label": "ESPN scoreboard",
+                  "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261205&limit=200",
+                  "observedAt": "2026-12-05T20:16:55.430Z"
+                },
+                {
+                  "label": "NBA season schedule (prior game)",
+                  "url": "https://www.nba.com/hornets/schedule",
+                  "observedAt": "2026-11-28T06:03:52.569Z"
+                },
+                {
+                  "label": "NBA pinned prior final",
+                  "url": "https://www.nba.com/game/0022600329/box-score",
+                  "observedAt": "2026-12-03T09:29:46.335Z"
+                },
+                {
+                  "label": "NBA season schedule (prior game)",
+                  "url": "https://www.nba.com/pistons/schedule",
+                  "observedAt": "2026-11-28T06:03:47.625Z"
+                },
+                {
+                  "label": "NBA pinned prior final",
+                  "url": "https://www.nba.com/game/0022600327/box-score",
+                  "observedAt": "2026-12-03T09:29:45.241Z"
+                }
+              ],
+              "facts": {
+                "away": {
+                  "wins": 14,
+                  "losses": 8,
+                  "restDays": 3,
+                  "backToBack": false
+                },
+                "home": {
+                  "wins": 14,
+                  "losses": 7,
+                  "restDays": 3,
+                  "backToBack": false
+                },
+                "venue": {
+                  "name": "Little Caesars Arena",
+                  "city": "Detroit"
+                }
+              },
+              "researchPrediction": {
+                "label": {
+                  "en": "Research prediction",
+                  "zh": "研究預測"
+                },
+                "rule": "season-record@1",
+                "pick": "DET",
+                "abstainReason": null,
+                "inputs": {
+                  "away": {
+                    "wins": 14,
+                    "losses": 8
+                  },
+                  "home": {
+                    "wins": 14,
+                    "losses": 7
+                  }
+                },
+                "baseline": {
+                  "rule": "home-court@1",
+                  "pick": "DET"
+                },
+                "lockedAt": "2026-12-05T20:17:15.283Z",
+                "evidence": {
+                  "label": "NBA game page",
+                  "url": "https://www.nba.com/game/bos-vs-det-0022601201",
+                  "observedAt": "2026-12-05T20:16:55.254Z"
+                }
+              },
+              "sentences": [
+                {
+                  "id": "away-record",
+                  "en": "BOS season record: 14 wins, 8 losses.",
+                  "zh": "BOS 本季戰績為 14 勝 8 敗。",
+                  "bindings": [
+                    "facts.away.wins",
+                    "facts.away.losses"
+                  ]
+                },
+                {
+                  "id": "away-rest",
+                  "en": "BOS plays 3 calendar days after its previous game.",
+                  "zh": "BOS 本場與上一場比賽日期相隔 3 天。",
+                  "bindings": [
+                    "facts.away.restDays"
+                  ]
+                },
+                {
+                  "id": "home-record",
+                  "en": "DET season record: 14 wins, 7 losses.",
+                  "zh": "DET 本季戰績為 14 勝 7 敗。",
+                  "bindings": [
+                    "facts.home.wins",
+                    "facts.home.losses"
+                  ]
+                },
+                {
+                  "id": "home-rest",
+                  "en": "DET plays 3 calendar days after its previous game.",
+                  "zh": "DET 本場與上一場比賽日期相隔 3 天。",
+                  "bindings": [
+                    "facts.home.restDays"
+                  ]
+                },
+                {
+                  "id": "venue",
+                  "en": "Venue: Little Caesars Arena, Detroit.",
+                  "zh": "場館：Detroit，Little Caesars Arena。",
+                  "bindings": [
+                    "facts.venue.name",
+                    "facts.venue.city"
+                  ]
+                }
+              ]
+            },
+            "postgame": null
+          }
+        },
+        {
+          "gameId": "0022601204",
+          "matchup": "MEM @ POR",
+          "tipoff": "2026-12-06T03:00:00Z",
+          "page": {
+            "url": "https://www.nba.com/game/mem-vs-por-0022601204",
+            "observedAt": "2026-12-05T20:17:16.374Z",
+            "sha256": "01500eddedc71bdb878879faeb44df52d41dec0f342350023820098e69b8bb0a",
+            "bytes": 239517
+          },
+          "state": "CAPTURED",
+          "write": [
+            "data/schedules/0022601204.json",
+            "data/analysis/0022601204.json"
+          ],
+          "analysis": {
+            "schema": "mosport-b/public-analysis@1",
+            "nbaGameId": "0022601204",
+            "away": "MEM",
+            "home": "POR",
+            "tipoffAt": "2026-12-06T03:00:00Z",
+            "origin": "TEMPLATE_V1",
+            "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+            "pregame": {
+              "frozenAt": "2026-12-05T20:17:16.376Z",
+              "sources": [
+                {
+                  "label": "NBA game page",
+                  "url": "https://www.nba.com/game/mem-vs-por-0022601204",
+                  "observedAt": "2026-12-05T20:17:16.374Z"
+                },
+                {
+                  "label": "ESPN scoreboard",
+                  "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261205&limit=200",
+                  "observedAt": "2026-12-05T20:16:55.430Z"
+                },
+                {
+                  "label": "NBA season schedule (prior game)",
+                  "url": "https://www.nba.com/pistons/schedule",
+                  "observedAt": "2026-11-28T06:03:47.625Z"
+                },
+                {
+                  "label": "NBA pinned prior final",
+                  "url": "https://www.nba.com/game/0022600327/box-score",
+                  "observedAt": "2026-12-03T09:29:45.241Z"
+                },
+                {
+                  "label": "NBA season schedule (prior game)",
+                  "url": "https://www.nba.com/blazers/schedule",
+                  "observedAt": "2026-11-28T06:03:43.053Z"
+                },
+                {
+                  "label": "NBA pinned prior final",
+                  "url": "https://www.nba.com/game/0022600340/box-score",
+                  "observedAt": "2026-12-04T06:31:03.670Z"
+                }
+              ],
+              "facts": {
+                "away": {
+                  "wins": 15,
+                  "losses": 8,
+                  "restDays": 3,
+                  "backToBack": false
+                },
+                "home": {
+                  "wins": 15,
+                  "losses": 7,
+                  "restDays": 2,
+                  "backToBack": false
+                },
+                "venue": {
+                  "name": "Moda Center",
+                  "city": "Portland"
+                }
+              },
+              "researchPrediction": {
+                "label": {
+                  "en": "Research prediction",
+                  "zh": "研究預測"
+                },
+                "rule": "season-record@1",
+                "pick": "POR",
+                "abstainReason": null,
+                "inputs": {
+                  "away": {
+                    "wins": 15,
+                    "losses": 8
+                  },
+                  "home": {
+                    "wins": 15,
+                    "losses": 7
+                  }
+                },
+                "baseline": {
+                  "rule": "home-court@1",
+                  "pick": "POR"
+                },
+                "lockedAt": "2026-12-05T20:17:16.376Z",
+                "evidence": {
+                  "label": "NBA game page",
+                  "url": "https://www.nba.com/game/mem-vs-por-0022601204",
+                  "observedAt": "2026-12-05T20:17:16.374Z"
+                }
+              },
+              "sentences": [
+                {
+                  "id": "away-record",
+                  "en": "MEM season record: 15 wins, 8 losses.",
+                  "zh": "MEM 本季戰績為 15 勝 8 敗。",
+                  "bindings": [
+                    "facts.away.wins",
+                    "facts.away.losses"
+                  ]
+                },
+                {
+                  "id": "away-rest",
+                  "en": "MEM plays 3 calendar days after its previous game.",
+                  "zh": "MEM 本場與上一場比賽日期相隔 3 天。",
+                  "bindings": [
+                    "facts.away.restDays"
+                  ]
+                },
+                {
+                  "id": "home-record",
+                  "en": "POR season record: 15 wins, 7 losses.",
+                  "zh": "POR 本季戰績為 15 勝 7 敗。",
+                  "bindings": [
+                    "facts.home.wins",
+                    "facts.home.losses"
+                  ]
+                },
+                {
+                  "id": "home-rest",
+                  "en": "POR plays 2 calendar days after its previous game.",
+                  "zh": "POR 本場與上一場比賽日期相隔 2 天。",
+                  "bindings": [
+                    "facts.home.restDays"
+                  ]
+                },
+                {
+                  "id": "venue",
+                  "en": "Venue: Moda Center, Portland.",
+                  "zh": "場館：Portland，Moda Center。",
+                  "bindings": [
+                    "facts.venue.name",
+                    "facts.venue.city"
+                  ]
+                }
+              ]
+            },
+            "postgame": null
+          }
+        }
+      ],
+      "espn": {
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261205&limit=200",
+        "observedAt": "2026-12-05T20:16:55.430Z",
+        "sha256": "20b2c732b5c8b96735a995d7edebbb772a1dce34d171d29b9675f9c47b0760d0",
+        "bytes": 43435
+      }
+    }
+  ],
+  "written": [
+    "data/schedules/0022601201.json",
+    "data/analysis/0022601201.json",
+    "data/schedules/0022601204.json",
+    "data/analysis/0022601204.json"
+  ],
+  "carried": [],
+  "blocked": []
+}

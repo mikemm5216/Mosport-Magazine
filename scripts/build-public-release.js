@@ -498,6 +498,57 @@ function officialGate(catalog, teams) {
    - postgame.generatedAt is never taken from the input: the input value must be a valid instant, and the
      published value is the latest observedAt of the rebuilt verified sources (rendered as "Data observed").
    The rebuilt object (not the input bytes) is what ships. The owner edition is never read here. */
+/* Late publications (site/data/late-publications.json): the one explicit path for a pregame page that was captured
+ * before tip-off but could only be published after it. It is a register of single Founder exceptions, not a mode of
+ * the pregame flow: nba-daily-results.js still refuses to capture or write anything once a game is within its
+ * margin of tip-off. An entry adds nothing to the page except a note saying when it was captured and that it was
+ * published late. Every entry must be backed by the files it names, or the build is blocked:
+ *   the saved schedule is byte for byte the captured one (sha256) and was observed at `observedAt`;
+ *   the pregame block is the pinned one (pregameDigest == the pregame pin) and was frozen at `capturedAt`;
+ *   observedAt <= capturedAt < tipoffAt < backfilledAt, and the game has no result older than its tip-off;
+ *   the note is the fixed sentence with the Taipei time of `observedAt`. */
+const LATE_SCHEMA = 'mosport-b/late-publication@1';
+const LATE_NOTE = /^Note: published after tip-off because of a pipeline delay\. This pregame page was captured before tip-off, at (\d\d:\d\d) Taipei on ([A-Z][a-z]{2} \d{1,2})\.$/;
+function taipeiStamp(iso) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso)).map(p => [p.type, p.value]));
+  return { time: parts.hour + ':' + parts.minute, day: parts.month + ' ' + parts.day };
+}
+function latePublications(siteRoot = sourceRoot, pregamePins = loadPregamePins()) {
+  const file = path.join(siteRoot, 'data/late-publications.json');
+  if (!fs.existsSync(file)) return {};
+  const fail = (id, reason) => { throw Error('LATE_PUBLICATION_INVALID: ' + id + ' ' + reason); };
+  let doc;
+  try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { fail('-', 'JSON'); }
+  if (!doc || doc.schema !== LATE_SCHEMA || !doc.games || typeof doc.games !== 'object' || Array.isArray(doc.games)) fail('-', 'SHAPE');
+  const iso = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3})?Z$/.test(value) && !Number.isNaN(Date.parse(value));
+  const notes = {};
+  for (const [id, entry] of Object.entries(doc.games)) {
+    if (!/^00226\d{5}$/.test(id) || !entry || typeof entry !== 'object') fail(id, 'SHAPE');
+    for (const key of ['tipoffAt', 'observedAt', 'capturedAt', 'backfilledAt']) if (!iso(entry[key])) fail(id, 'TIME ' + key);
+    const [observed, captured, tipoff, backfilled] = ['observedAt', 'capturedAt', 'tipoffAt', 'backfilledAt'].map(key => Date.parse(entry[key]));
+    if (!(observed <= captured && captured < tipoff)) fail(id, 'NOT_CAPTURED_BEFORE_TIPOFF');
+    if (!(tipoff < backfilled)) fail(id, 'NOT_LATE');
+    if (entry.reason !== 'PIPELINE_DELAY' || typeof entry.authority !== 'string' || !entry.authority.trim()) fail(id, 'AUTHORITY');
+    const scheduleFile = path.join(siteRoot, 'data/schedules', id + '.json'), analysisFile = path.join(siteRoot, 'data/analysis', id + '.json');
+    if (!fs.existsSync(scheduleFile) || !fs.existsSync(analysisFile)) fail(id, 'FILES_MISSING');
+    const scheduleBytes = fs.readFileSync(scheduleFile);
+    if (crypto.createHash('sha256').update(scheduleBytes).digest('hex') !== entry.scheduleSha256) fail(id, 'SCHEDULE_NOT_THE_CAPTURED_ONE');
+    const schedule = JSON.parse(scheduleBytes), analysis = JSON.parse(fs.readFileSync(analysisFile, 'utf8'));
+    if (schedule.game?.gameId !== id || schedule.game.tipoff !== entry.tipoffAt || schedule.source?.observedAt !== entry.observedAt) fail(id, 'SCHEDULE_MISMATCH');
+    if (analysis.nbaGameId !== id || analysis.tipoffAt !== entry.tipoffAt || analysis.pregame?.frozenAt !== entry.capturedAt ||
+        (analysis.pregame.researchPrediction && analysis.pregame.researchPrediction.lockedAt !== entry.capturedAt)) fail(id, 'ANALYSIS_MISMATCH');
+    let digest = null;
+    try { digest = require('./nba-daily-results.js').pregameDigest(analysis); } catch { /* not pinnable */ }
+    if (!digest || digest !== entry.pregameDigest || pregamePins[id] !== entry.pregameDigest) fail(id, 'PREGAME_NOT_THE_PINNED_ONE');
+    const note = entry.note && Object.keys(entry.note).join() === 'en' ? LATE_NOTE.exec(entry.note.en) : null;
+    const stamp = taipeiStamp(entry.observedAt);
+    if (!note || note[1] !== stamp.time || note[2] !== stamp.day) fail(id, 'NOTE');
+    notes[id] = entry.note.en;
+  }
+  return notes;
+}
+
 function loadPregamePins() {
   const vm = require('node:vm');
   const sandbox = { window: {} };
@@ -599,7 +650,7 @@ function rebuildAnalysis(raw, game, { final, box, pin, catalog, verifiedFinals }
   if (diff) return { reason: 'NOT_REBUILDABLE', detail: diff }; // detail stays in the local build log
   return { doc: env };
 }
-function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { pregamePins = loadPregamePins(), catalog, log = null } = {}) {
+function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { pregamePins = loadPregamePins(), catalog, log = null, lateNotes = {} } = {}) {
   const PA = require(path.join(sourceRoot, 'js/data/public-analysis.js'));
   catalog = catalog || JSON.parse(read('data/nba-season-2026-27.json'));
   const files = new Map(), index = {}, withheld = {};
@@ -641,7 +692,8 @@ function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { 
       ...(prediction?.abstainReason ? { abstained: true } : {}),
       ...(pregame?.sentences.length ? { pregameLines: listLines(pregame) } : {}),
       ...(postgame ? { checkStatus: postgame.predictionCheck.status } : {}),
-      ...(postgame?.sentences.length ? { postgameLines: listLines(postgame) } : {})
+      ...(postgame?.sentences.length ? { postgameLines: listLines(postgame) } : {}),
+      ...(pregame !== null && lateNotes[id] ? { lateNote: lateNotes[id] } : {})
     };
   }
   return { files, index, withheld };
@@ -771,7 +823,7 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const releasedGames = new Map([...editions, ...season.seasonEditions].map(e => [e.id, e]));
   const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
     new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes,
-    { pregamePins: pregamePins || loadPregamePins(), log }) : { files: new Map(), index: null, withheld: {} };
+    { pregamePins: pregamePins || loadPregamePins(), log, lateNotes: latePublications() }) : { files: new Map(), index: null, withheld: {} };
   // The same switch covers the editorial originals; the index carries their digests for the browser to re-check.
   const editorial = publicAnalysis ? editorialGate(releasedGames, new Date().toISOString(), editorialDir, editorialAllowlist) : { files: new Map(), digests: {}, withheld: {} };
   for (const [id, articles] of Object.entries(editorial.digests))
@@ -858,4 +910,4 @@ if (require.main === module) {
     console.log('PUBLIC_VERCEL_CANDIDATE_OK files='+Object.keys(x.files).length+' sha='+x.sourceCommit);
   } catch(e) { console.error('PUBLIC_VERCEL_BLOCKED: '+e.message); process.exitCode=1; }
 }
-module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, socialGate, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, editorialGate, researchGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };
+module.exports = { LEGACY_REDIRECTS, build, cleanRegistry, socialGate, publicHtml, validatePublicDependencies, analysisGate, rebuildAnalysis, loadPregamePins, latePublications, editorialGate, researchGate, ALLOW, GAME_ID, PUBLIC_ANALYSIS };

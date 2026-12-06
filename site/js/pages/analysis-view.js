@@ -149,6 +149,13 @@
       '<p class="pa-meta">' + tr(c, 'A fixed research rule, kept apart from the MOSPORT World read.', '固定研究規則，與 MOSPORT World 判讀分開。') + '</p></aside>';
   }
 
+  /* A pregame page that was captured before tip-off but published after it (site/data/late-publications.json,
+     checked by the public build) says so, in the build's own fixed English sentence. */
+  function lateNote(c, id, cls) {
+    var entry = flags(id);
+    return entry && entry.lateNote ? '<p class="' + cls + '" data-late-note>' + c.esc(entry.lateNote) + '</p>' : '';
+  }
+
   function pregame(c, vm) {
     var pre = vm.pregame;
     if (!pre) return '';
@@ -158,7 +165,7 @@
       '</th><td></td><th scope="col">' + mark(c, vm.home, 'xs') + nick(c, vm.home) + '</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' : '';
     return '<section class="pa-card pa-pregame" id="analysis-pregame" aria-labelledby="pa-pre-h"><div class="pa-head"><h2 id="pa-pre-h">' +
       tr(c, 'Pregame', '賽前看點') + '</h2><p class="pa-meta">' + tr(c, 'Frozen ', '凍結於 ') + time(c, pre.frozenAt) + '</p></div>' +
-      facts + venue + lines(c, pre.sentences, 'pa-pre-lines') + predictionCard(c, vm) +
+      lateNote(c, vm.nbaGameId, 'pa-meta pa-late-note') + facts + venue + lines(c, pre.sentences, 'pa-pre-lines') + predictionCard(c, vm) +
       '<p class="pa-sources">' + sourceLinks(c, pre.sources, vm) + '</p></section>';
   }
 
@@ -229,7 +236,7 @@
       ? tr(c, 'No pregame pick', '無賽前選隊')
       : label || (entry.abstained ? tr(c, CHECK.ABSTAIN[0], CHECK.ABSTAIN[1]) : '');
     const id = c.esc(game.gameId);
-    const analysis = lines(c, entry.pregameLines || [], 'card-pre-' + id, true) +
+    const analysis = lines(c, entry.pregameLines || [], 'card-pre-' + id, true) + lateNote(c, game.gameId, 'card-pick-status card-late-note') +
       (final ? lines(c, entry.postgameLines || [], 'card-post-' + id, true) : '') +
       (status ? '<p class="card-pick-status">' + c.esc(status) + '</p>' : '');
     return { summary, analysis };
