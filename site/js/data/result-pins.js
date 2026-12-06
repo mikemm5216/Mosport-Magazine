@@ -54,7 +54,8 @@
     '0022600338': '396873c9bad78612c7dc519fd3e5815fa6adc0b1a62a7da12871b3eedd309889',
     '0022600340': '1e326790eab695912a4847c425eab27238f5671a8f1da3aed5121792b0f13a03',
     '0022601202': '880f3f72b1af54fcd1bb17bd74c59749ab742daabe8a8f3933370e17e6bbebda',
-    '0022601203': '8fec006d76bf7af28cf9fc3f364577fb06c41cbfc329e2edd2d63937a4f53a67'
+    '0022601203': '8fec006d76bf7af28cf9fc3f364577fb06c41cbfc329e2edd2d63937a4f53a67',
+    '0022601204': 'e9f00348a2724e618d6239c3053eaa7588b2d5c5bd4891378a3b69c31f851781'
   });
   var pins = Object.freeze({
     /* NBA #171 / #174: A receipt revision 1 (mosport-a/nba-official-result@1, NBA main 1c8bf31),
@@ -170,7 +171,11 @@
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-03: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
     '0022600338': Object.freeze({ digest: '34e6b7abaa5daf8821aaf2a021484ff4edde8a012dd9ac973a4ffbf59aeedff1', receiptRef: 'MAG-AUTO-0022600338-R1' }),
     /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-03: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
-    '0022600340': Object.freeze({ digest: '579a5d54b0f11642f549665b4efd3f467f155c92150a673cb49ad1b8f3496cfa', receiptRef: 'MAG-AUTO-0022600340-R1' })
+    '0022600340': Object.freeze({ digest: '579a5d54b0f11642f549665b4efd3f467f155c92150a673cb49ad1b8f3496cfa', receiptRef: 'MAG-AUTO-0022600340-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-04: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022601202': Object.freeze({ digest: '3f77dcfcc4ea70a7c01e560d575607f52c1a15b0e97b6c1d4ddf5da082afc625', receiptRef: 'MAG-AUTO-0022601202-R1' }),
+    /* Automated two-source verification (scripts/nba-daily-results.js), league day 2026-12-04: NBA OFFICIAL_FINAL_VERIFIED + ESPN SCORE_MATCH. */
+    '0022601203': Object.freeze({ digest: 'b72d9576ce02608bd98e143531bd5f4a86ac37fdcfd481ced29627393a100128', receiptRef: 'MAG-AUTO-0022601203-R1' })
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = pins;
   else {

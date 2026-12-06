@@ -133,5 +133,127 @@
       }
     ]
   },
-  "postgame": null
+  "postgame": {
+    "generatedAt": "2026-12-05T03:41:20.711Z",
+    "receiptRef": "MAG-AUTO-0022601202-R1",
+    "sources": [
+      {
+        "label": "NBA box score",
+        "url": "https://www.nba.com/game/0022601202/box-score",
+        "observedAt": "2026-12-05T03:41:20.602Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261204&limit=200",
+        "observedAt": "2026-12-05T03:41:20.704Z"
+      }
+    ],
+    "facts": {
+      "final": {
+        "away": 98,
+        "home": 107,
+        "winner": "ATL"
+      },
+      "decisiveQuarter": {
+        "period": 4,
+        "away": 16,
+        "home": 30,
+        "team": "ATL",
+        "margin": 14
+      },
+      "biggestLead": {
+        "away": 13,
+        "home": 9
+      },
+      "differentials": [
+        {
+          "stat": "pointsInPaint",
+          "away": 40,
+          "home": 58,
+          "leader": "ATL",
+          "diff": 18
+        },
+        {
+          "stat": "rebounds",
+          "away": 32,
+          "home": 49,
+          "leader": "ATL",
+          "diff": 17
+        },
+        {
+          "stat": "steals",
+          "away": 10,
+          "home": 2,
+          "leader": "PHI",
+          "diff": 8
+        }
+      ]
+    },
+    "predictionCheck": {
+      "status": "MISS",
+      "pick": "PHI",
+      "winner": "ATL",
+      "baseline": {
+        "pick": "ATL",
+        "status": "HIT"
+      }
+    },
+    "sentences": [
+      {
+        "id": "final",
+        "en": "Final: PHI 98, ATL 107.",
+        "zh": "終場比分：PHI 98，ATL 107。",
+        "bindings": [
+          "facts.final.away",
+          "facts.final.home"
+        ]
+      },
+      {
+        "id": "decisive-quarter",
+        "en": "Quarter 4: PHI 16, ATL 30.",
+        "zh": "第 4 節：PHI 16，ATL 30。",
+        "bindings": [
+          "facts.decisiveQuarter.period",
+          "facts.decisiveQuarter.away",
+          "facts.decisiveQuarter.home"
+        ]
+      },
+      {
+        "id": "biggest-lead",
+        "en": "Largest leads: PHI 13, ATL 9.",
+        "zh": "最大領先：PHI 13，ATL 9。",
+        "bindings": [
+          "facts.biggestLead.away",
+          "facts.biggestLead.home"
+        ]
+      },
+      {
+        "id": "points-in-paint",
+        "en": "Points in the paint: PHI 40, ATL 58.",
+        "zh": "禁區得分：PHI 40，ATL 58。",
+        "bindings": [
+          "facts.differentials.0.away",
+          "facts.differentials.0.home"
+        ]
+      },
+      {
+        "id": "rebounds",
+        "en": "Rebounds: PHI 32, ATL 49.",
+        "zh": "籃板：PHI 32，ATL 49。",
+        "bindings": [
+          "facts.differentials.1.away",
+          "facts.differentials.1.home"
+        ]
+      },
+      {
+        "id": "steals",
+        "en": "Steals: PHI 10, ATL 2.",
+        "zh": "抄截：PHI 10，ATL 2。",
+        "bindings": [
+          "facts.differentials.2.away",
+          "facts.differentials.2.home"
+        ]
+      }
+    ]
+  }
 }

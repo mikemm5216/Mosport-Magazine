@@ -4344,5 +4344,163 @@
       "name": "Moda Center",
       "city": "Portland"
     }
+  },
+  "0022601202": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022601202",
+    "receiptRef": "MAG-AUTO-0022601202-R1",
+    "officialUrl": "https://www.nba.com/game/0022601202/box-score",
+    "observedAt": "2026-12-05T03:41:20.602Z",
+    "away": {
+      "team": "PHI",
+      "periods": [
+        28,
+        31,
+        23,
+        16
+      ],
+      "fieldGoals": [
+        33,
+        85
+      ],
+      "threePointers": [
+        10,
+        33
+      ],
+      "freeThrows": [
+        22,
+        25
+      ],
+      "rebounds": 32,
+      "assists": 25,
+      "record": {
+        "wins": 18,
+        "losses": 6
+      },
+      "steals": 10,
+      "blocks": 7,
+      "turnovers": 10,
+      "pointsOffTurnovers": 18,
+      "pointsInPaint": 40,
+      "fastBreakPoints": 17,
+      "biggestLead": 13
+    },
+    "home": {
+      "team": "ATL",
+      "periods": [
+        28,
+        23,
+        26,
+        30
+      ],
+      "fieldGoals": [
+        42,
+        81
+      ],
+      "threePointers": [
+        8,
+        29
+      ],
+      "freeThrows": [
+        15,
+        19
+      ],
+      "rebounds": 49,
+      "assists": 29,
+      "record": {
+        "wins": 14,
+        "losses": 8
+      },
+      "steals": 2,
+      "blocks": 6,
+      "turnovers": 14,
+      "pointsOffTurnovers": 14,
+      "pointsInPaint": 58,
+      "fastBreakPoints": 12,
+      "biggestLead": 9
+    },
+    "arena": {
+      "name": "State Farm Arena",
+      "city": "Atlanta"
+    }
+  },
+  "0022601203": {
+    "schema": "mosport-b/game-box@2",
+    "nbaGameId": "0022601203",
+    "receiptRef": "MAG-AUTO-0022601203-R1",
+    "officialUrl": "https://www.nba.com/game/0022601203/box-score",
+    "observedAt": "2026-12-05T06:34:43.707Z",
+    "away": {
+      "team": "SAS",
+      "periods": [
+        34,
+        29,
+        37,
+        29
+      ],
+      "fieldGoals": [
+        47,
+        88
+      ],
+      "threePointers": [
+        12,
+        35
+      ],
+      "freeThrows": [
+        23,
+        30
+      ],
+      "rebounds": 39,
+      "assists": 28,
+      "record": {
+        "wins": 19,
+        "losses": 5
+      },
+      "steals": 8,
+      "blocks": 7,
+      "turnovers": 7,
+      "pointsOffTurnovers": 16,
+      "pointsInPaint": 54,
+      "fastBreakPoints": 15,
+      "biggestLead": 17
+    },
+    "home": {
+      "team": "DAL",
+      "periods": [
+        33,
+        15,
+        38,
+        36
+      ],
+      "fieldGoals": [
+        45,
+        97
+      ],
+      "threePointers": [
+        13,
+        43
+      ],
+      "freeThrows": [
+        19,
+        22
+      ],
+      "rebounds": 50,
+      "assists": 30,
+      "record": {
+        "wins": 12,
+        "losses": 10
+      },
+      "steals": 4,
+      "blocks": 2,
+      "turnovers": 10,
+      "pointsOffTurnovers": 11,
+      "pointsInPaint": 60,
+      "fastBreakPoints": 13,
+      "biggestLead": 3
+    },
+    "arena": {
+      "name": "American Airlines Center",
+      "city": "Dallas"
+    }
   }
 }

@@ -306,8 +306,9 @@ function dailyGate() {
     }
     const Report = require(path.join(__dirname, 'nba-daily-report.js'));
     Report.useSiteRoot(sourceRoot);
-    const expectedSlate = Report.tonightSlate(report.slateDay);
-    if (JSON.stringify(expectedSlate) !== JSON.stringify(report.slate))
+    // The frozen slate must still be the repository's slate for that day. The only tolerated difference is a game
+    // frozen from the season catalogue that has since received its pregame observation (Report.slateDrift).
+    if (Report.slateDrift(report.slate, Report.tonightSlate(report.slateDay)))
       throw Error('DAILY_SLATE_MISMATCH: ' + day);
     const expectedCopy = Report.buildCopy(report.leagueDay, report.finals, report.slate);
     if (!report.copy || report.copy.threads !== expectedCopy.threads ||

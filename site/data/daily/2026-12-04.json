@@ -1,0 +1,66 @@
+{
+  "schema": "mosport-media/daily-report@1",
+  "leagueDay": "2026-12-04",
+  "slateDay": "2026-12-05",
+  "timezone": "America/New_York",
+  "generatedAt": "2026-12-05T08:44:14.184Z",
+  "skip": false,
+  "finals": [
+    {
+      "nbaGameId": "0022601202",
+      "away": "PHI",
+      "home": "ATL",
+      "awayScore": 98,
+      "homeScore": 107,
+      "tipoff": "2026-12-05T00:00:00Z",
+      "officialUrl": "https://www.nba.com/game/phi-vs-atl-0022601202",
+      "receiptRef": "MAG-AUTO-0022601202-R1"
+    },
+    {
+      "nbaGameId": "0022601203",
+      "away": "SAS",
+      "home": "DAL",
+      "awayScore": 129,
+      "homeScore": 122,
+      "tipoff": "2026-12-05T02:30:00Z",
+      "officialUrl": "https://www.nba.com/game/sas-vs-dal-0022601203",
+      "receiptRef": "MAG-AUTO-0022601203-R1"
+    }
+  ],
+  "slate": [
+    {
+      "nbaGameId": "0022601201",
+      "away": "BOS",
+      "home": "DET",
+      "tipoff": "2026-12-06T00:30:00Z",
+      "officialUrl": "https://www.nba.com/game/bos-vs-det-0022601201",
+      "scheduleSource": "season"
+    },
+    {
+      "nbaGameId": "0022601204",
+      "away": "MEM",
+      "home": "POR",
+      "tipoff": "2026-12-06T03:00:00Z",
+      "officialUrl": "https://www.nba.com/game/mem-vs-por-0022601204",
+      "scheduleSource": "season"
+    }
+  ],
+  "blocked": [],
+  "copy": {
+    "threads": "MOSPORT daily report · 2026-12-04\nOfficial verified finals (Dec 4, 2026 ET): PHI 98–107 ATL; SAS 129–122 DAL.\nTonight: BOS@DET 7:30 PM; MEM@POR 10:00 PM\nhttps://www.mosport.app/daily.html?date=2026-12-04&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-04",
+    "instagram": "MOSPORT daily report · 2026-12-04\nOfficial verified finals (Dec 4, 2026 ET):\n• PHI 98–107 ATL\n• SAS 129–122 DAL\n\nTonight (ET):\n• BOS @ DET · 7:30 PM\n• MEM @ POR · 10:00 PM\n\nFacts only, from official NBA and ESPN agreement. https://www.mosport.app/daily.html?date=2026-12-04&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-04\n\n#NBA #MOSPORT",
+    "x": "MOSPORT daily report · 2026-12-04\nOfficial verified finals (Dec 4, 2026 ET): PHI 98–107 ATL; SAS 129–122 DAL.\nTonight: BOS@DET 7:30 PM; MEM@POR 10:00 PM\nhttps://www.mosport.app/daily.html?date=2026-12-04",
+    "threadsUrl": "https://www.mosport.app/daily.html?date=2026-12-04&utm_source=threads&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-04",
+    "instagramUrl": "https://www.mosport.app/daily.html?date=2026-12-04&utm_source=instagram&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-04",
+    "xUrl": "https://www.mosport.app/daily.html?date=2026-12-04&utm_source=x&utm_medium=organic_social&utm_campaign=daily_report&utm_content=2026-12-04",
+    "xPageUrl": "https://www.mosport.app/daily.html?date=2026-12-04"
+  },
+  "card": {
+    "file": "data/daily/2026-12-04-ig.jpg",
+    "sha256": "3251feceee84efd62bd9f8ccee2c8fba22af5132b8d682e72efe0acfbf23a2bf",
+    "width": 1080,
+    "height": 1350,
+    "format": "jpeg"
+  },
+  "pagePath": "/daily.html?date=2026-12-04"
+}

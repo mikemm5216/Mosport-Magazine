@@ -1,0 +1,137 @@
+{
+  "schema": "mosport-b/public-analysis@1",
+  "nbaGameId": "0022601204",
+  "away": "MEM",
+  "home": "POR",
+  "tipoffAt": "2026-12-06T03:00:00Z",
+  "origin": "TEMPLATE_V1",
+  "authority": "https://github.com/mikemm5216/Mosport-Magazine/issues/50#issuecomment-7253143563",
+  "pregame": {
+    "frozenAt": "2026-12-06T00:47:52.765Z",
+    "sources": [
+      {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/mem-vs-por-0022601204",
+        "observedAt": "2026-12-06T00:47:32.738Z"
+      },
+      {
+        "label": "ESPN scoreboard",
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261205&limit=200",
+        "observedAt": "2026-12-06T00:47:32.961Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/pistons/schedule",
+        "observedAt": "2026-11-28T06:03:47.625Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600327/box-score",
+        "observedAt": "2026-12-03T09:29:45.241Z"
+      },
+      {
+        "label": "NBA season schedule (prior game)",
+        "url": "https://www.nba.com/blazers/schedule",
+        "observedAt": "2026-11-28T06:03:43.053Z"
+      },
+      {
+        "label": "NBA pinned prior final",
+        "url": "https://www.nba.com/game/0022600340/box-score",
+        "observedAt": "2026-12-04T06:31:03.670Z"
+      }
+    ],
+    "facts": {
+      "away": {
+        "wins": 15,
+        "losses": 8,
+        "restDays": 3,
+        "backToBack": false
+      },
+      "home": {
+        "wins": 15,
+        "losses": 7,
+        "restDays": 2,
+        "backToBack": false
+      },
+      "venue": {
+        "name": "Moda Center",
+        "city": "Portland"
+      }
+    },
+    "researchPrediction": {
+      "label": {
+        "en": "Research prediction",
+        "zh": "研究預測"
+      },
+      "rule": "season-record@1",
+      "pick": "POR",
+      "abstainReason": null,
+      "inputs": {
+        "away": {
+          "wins": 15,
+          "losses": 8
+        },
+        "home": {
+          "wins": 15,
+          "losses": 7
+        }
+      },
+      "baseline": {
+        "rule": "home-court@1",
+        "pick": "POR"
+      },
+      "lockedAt": "2026-12-06T00:47:52.765Z",
+      "evidence": {
+        "label": "NBA game page",
+        "url": "https://www.nba.com/game/mem-vs-por-0022601204",
+        "observedAt": "2026-12-06T00:47:32.738Z"
+      }
+    },
+    "sentences": [
+      {
+        "id": "away-record",
+        "en": "MEM season record: 15 wins, 8 losses.",
+        "zh": "MEM 本季戰績為 15 勝 8 敗。",
+        "bindings": [
+          "facts.away.wins",
+          "facts.away.losses"
+        ]
+      },
+      {
+        "id": "away-rest",
+        "en": "MEM plays 3 calendar days after its previous game.",
+        "zh": "MEM 本場與上一場比賽日期相隔 3 天。",
+        "bindings": [
+          "facts.away.restDays"
+        ]
+      },
+      {
+        "id": "home-record",
+        "en": "POR season record: 15 wins, 7 losses.",
+        "zh": "POR 本季戰績為 15 勝 7 敗。",
+        "bindings": [
+          "facts.home.wins",
+          "facts.home.losses"
+        ]
+      },
+      {
+        "id": "home-rest",
+        "en": "POR plays 2 calendar days after its previous game.",
+        "zh": "POR 本場與上一場比賽日期相隔 2 天。",
+        "bindings": [
+          "facts.home.restDays"
+        ]
+      },
+      {
+        "id": "venue",
+        "en": "Venue: Moda Center, Portland.",
+        "zh": "場館：Portland，Moda Center。",
+        "bindings": [
+          "facts.venue.name",
+          "facts.venue.city"
+        ]
+      }
+    ]
+  },
+  "postgame": null
+}
