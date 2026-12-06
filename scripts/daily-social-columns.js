@@ -10,9 +10,11 @@
  *   site/data/social/<leagueDay>.json   (schema mosport-media/daily-social@1)
  * plus one Design D card per column (site/data/social/<leagueDay>-results.jpg / -schedule.jpg).
  *
- * Each column has ONE shared `text`: Threads, the Instagram caption and the manual X draft use it
- * byte for byte. No per-platform truncation, fallback wording or extra hashtags. If the text would
- * pass X's 280 weighted limit the build fails with X_TOO_LONG instead of switching wording.
+ * Each column has ONE `text`, recomputable from the source. Up to ET 2026-12-04 Threads, the Instagram caption and
+ * the manual X draft use it byte for byte. From ET 2026-12-05 each platform is sent its own copy, built when the
+ * post goes out (previewPlatformCopy); `text` is then the plain-text baseline, not the text that is sent, and the
+ * file's `posting` line says which of the two applies (postingStatement). If the text would pass X's 280 weighted
+ * limit the build fails with X_TOO_LONG instead of switching wording.
  *
  * Facts only: team names, final scores, tipoffs, counts, the link. Never the daily report's `copy.*`.
  * Reuses daily-social-d.js (Design D cards, team names, FORBIDDEN_TERMS) and x-text.js (weightedLength). No analysis, no picks, no
@@ -225,6 +227,21 @@ function scheduleOnlyReport(day, slate) {
     slate: (slate || []).map(({ nbaGameId, away, home, tipoff }) => ({ nbaGameId, away, home, tipoff })) };
 }
 
+/** First ET league day whose columns are posted in the per-platform copy (previewPlatformCopy). The publisher's
+ *  cutover (nba-daily-social.js) reads this same value. */
+const NEW_COPY_FROM = '2026-12-05';
+/** First ET league day whose file states it. The file of 2026-12-05 was published with the earlier sentence before
+ *  this statement existed; a published file is not rewritten, so it is the one new-copy day that still carries it. */
+const POSTING_STATEMENT_FROM = '2026-12-06';
+const POSTING_SHARED_TEXT = 'Threads, Instagram and the manual X draft use each column text byte for byte';
+const POSTING_PLATFORM_COPY = 'Each platform is sent its own copy, built from the published data when the post goes out. ' +
+  'The text a platform actually carries is the one its publisher receipt records (textSha256 of the sent text, ' +
+  'readbackTextSha256, readbackRewrite), not column text. Column text is the plain-text baseline recomputable from the source';
+/** What a file of ET league day `day` says about how its columns are posted. It describes; no gate recomputes it. */
+function postingStatement(day) {
+  return String(day) >= POSTING_STATEMENT_FROM ? POSTING_PLATFORM_COPY : POSTING_SHARED_TEXT;
+}
+
 /**
  * Assemble the public document. `images[column]` = { bytes, width, height } (JPEG) from the renderer.
  * `dailyBytes` are the exact bytes of site/data/daily/<day>.json.
@@ -245,7 +262,7 @@ function buildDocument(report, dailyBytes, images, generatedAt) {
     dateBasis: 'day = ET league day before the slate (the daily report\'s leagueDay when one exists); each column states its own taipeiDate',
     generatedAt,
     source: scheduleOnly ? { ...source } : { ...source, url: publicUrl(source.path) },
-    posting: 'Threads, Instagram and the manual X draft use each column text byte for byte',
+    posting: postingStatement(day),
     columns: {}
   };
   for (const column of COLUMNS) {
@@ -653,5 +670,6 @@ module.exports = {
   KIND_DAILY, KIND_SCHEDULE,
   socialRel, imageRel, publicUrl, columnMarker, parseMarker, xAutolinkLength,
   resultsText, scheduleText, measure, planColumns, columnFacts4Hash, factsSha, scheduleOnlyReport, buildDocument,
-  validateDocument, checkAgainstSource, checkAgainstSchedule, scheduledScheduleDay, renderImages, writeSocial, main, sha256, previewPlatformCopy
+  validateDocument, checkAgainstSource, checkAgainstSchedule, scheduledScheduleDay, renderImages, writeSocial, main, sha256, previewPlatformCopy,
+  NEW_COPY_FROM, POSTING_STATEMENT_FROM, POSTING_SHARED_TEXT, POSTING_PLATFORM_COPY, postingStatement
 };
