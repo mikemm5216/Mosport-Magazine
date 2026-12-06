@@ -1,0 +1,22 @@
+{
+  "schema": "mosport-b/game-result@1",
+  "nbaGameId": "0022601204",
+  "espnGameId": "401909453",
+  "away": "MEM",
+  "home": "POR",
+  "awayScore": 102,
+  "homeScore": 88,
+  "status": "FINAL",
+  "officialUrl": "https://www.nba.com/game/mem-vs-por-0022601204",
+  "confirmations": {
+    "nba": {
+      "observedAt": "2026-12-06T06:31:01.634Z",
+      "url": "https://www.nba.com/game/0022601204/box-score"
+    },
+    "espn": {
+      "observedAt": "2026-12-06T06:31:01.757Z",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261205&limit=200"
+    }
+  },
+  "receiptRef": "MAG-AUTO-0022601204-R1"
+}
