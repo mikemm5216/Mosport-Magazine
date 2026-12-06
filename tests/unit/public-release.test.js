@@ -119,7 +119,9 @@ test('the season catalog generates the full fact-only schedule without overwriti
   const dest = path.join(dir, 'season');
   const record = build(dest);
   const scheduled = Object.keys(record.files).filter(file => /^data\/schedules\/\d{10}\.json$/.test(file));
-  assert.equal(scheduled.length, 1204);
+  // One schedule file per catalogue game. The catalogue only grows (scripts/nba-season-catalog.js); it began with 1,204.
+  assert.equal(scheduled.length, catalog.games.length);
+  assert.ok(catalog.games.length >= 1204);
   assert.equal(Object.keys(record.files).filter(file => file.startsWith('data/results/')).length, Object.keys(resultPins).length);
   assert.equal(nbaTeams.size, 30);
   assert.ok(!record.files['data/nba-season-2026-27.json']);

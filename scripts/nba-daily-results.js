@@ -85,25 +85,37 @@ function teamCodes() {
   return new Set(codes);
 }
 
-/* The official day listing: selected date, unpaginated, one card per game id. */
-function parseListing(source, day, teams) {
+/* The official day listing: selected date, unpaginated. The raw game cards, in page order. */
+function listingCardData(source, day) {
   const props = nextData(source.body);
   if (props.selectedDate !== day) throw new Blocked('LISTING_DATE_MISMATCH', String(props.selectedDate));
   const feed = props.gameCardFeed;
   if (!feed || feed.nextPageToken != null || !Array.isArray(feed.modules)) throw new Blocked('LISTING_FEED_INVALID');
-  const cards = new Map();
+  const out = [];
   for (const mod of feed.modules) for (const c of (mod.cards || [])) {
     const d = c && c.cardData;
-    if (!d || !/^00[2456]\d{7}$/.test(d.gameId || '')) continue;
-    const away = d.awayTeam && d.awayTeam.teamTricode, home = d.homeTeam && d.homeTeam.teamTricode;
-    if (!teams.has(away) || !teams.has(home) || away === home) throw new Blocked('LISTING_TEAM_UNKNOWN', d.gameId);
-    if (!Number.isFinite(instant(d.gameTimeUtc))) throw new Blocked('LISTING_TIPOFF_INVALID', d.gameId);
-    if (etDay.format(new Date(d.gameTimeUtc)) !== day) throw new Blocked('LISTING_LEAGUE_DAY_MISMATCH', d.gameId);
+    if (d && /^00[2456]\d{7}$/.test(d.gameId || '')) out.push(d);
+  }
+  return out;
+}
+/* One listing card as a game of that league day: two known teams and a real tip-off instant. */
+function listingCard(d, day, teams) {
+  const away = d.awayTeam && d.awayTeam.teamTricode, home = d.homeTeam && d.homeTeam.teamTricode;
+  if (!teams.has(away) || !teams.has(home) || away === home) throw new Blocked('LISTING_TEAM_UNKNOWN', d.gameId);
+  if (!Number.isFinite(instant(d.gameTimeUtc))) throw new Blocked('LISTING_TIPOFF_INVALID', d.gameId);
+  if (etDay.format(new Date(d.gameTimeUtc)) !== day) throw new Blocked('LISTING_LEAGUE_DAY_MISMATCH', d.gameId);
+  return {
+    gameId: d.gameId, away, home, tipoff: d.gameTimeUtc, status: d.gameStatus,
+    awayScore: d.awayTeam.score, homeScore: d.homeTeam.score
+  };
+}
+/* Every card must be a game, one card per game id. */
+function parseListing(source, day, teams) {
+  const cards = new Map();
+  for (const d of listingCardData(source, day)) {
+    const card = listingCard(d, day, teams);
     if (cards.has(d.gameId)) throw new Blocked('LISTING_DUPLICATE_CARD', d.gameId);
-    cards.set(d.gameId, {
-      gameId: d.gameId, away, home, tipoff: d.gameTimeUtc, status: d.gameStatus,
-      awayScore: d.awayTeam.score, homeScore: d.homeTeam.score
-    });
+    cards.set(d.gameId, card);
   }
   return [...cards.values()];
 }
@@ -1030,4 +1042,4 @@ if (require.main === module) {
   // One printable-ASCII line only: source text inside an error can never start a runner command (::...).
   main().catch(err => { console.error('NBA_DAILY_RESULTS_FAILED: ' + String(err && err.message).replace(/[^\x20-\x7E]/g, '?').replace(/::/g, ': :').slice(0, 500)); process.exitCode = 1; });
 }
-module.exports = { gateStandings, writeStandingsRaw, readStandingsRaw, scheduledBefore, assertSavedPregame, eligibleFinals, stagedSource, parseResultPins, verifiedFinals, useSiteRoot, pregameDigest, teamCode, ESPN_TO_NBA, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
+module.exports = { gateStandings, writeStandingsRaw, readStandingsRaw, scheduledBefore, assertSavedPregame, eligibleFinals, stagedSource, parseResultPins, verifiedFinals, useSiteRoot, pregameDigest, teamCode, ESPN_TO_NBA, checkPregamePins, checkPregamePinsAppendOnly, checkPinsAppendOnly, pregame, results, apply, applyStandings, parseListing, listingCardData, listingCard, listingUrl, teamCodes, parseGamePage, espnGames, boxTeam, scheduleEntry, defaultDays, fetchSource, Blocked, RECEIPT_PREFIX, RESULTS_FROM_DAY, checkPublishDiff };
