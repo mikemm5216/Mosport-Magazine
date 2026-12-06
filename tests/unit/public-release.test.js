@@ -63,6 +63,11 @@ test('M6 production build publishes only allowlisted files, exact source and tru
   assert.deepEqual(brand.versions.map(v=>v.file), ['assets/brand/mosport-original.png']);
   assert.equal(record.files[brand.versions[0].file], brand.versions[0].sha256);
   assert.equal(record.files['assets/brand/mosport-mark.svg'], undefined);
+  // The reversed mark ships beside the original; the favicon stays the original.
+  const onDark = registry.logos['brand-mark-on-dark'];
+  assert.equal(onDark.activeVersion, 'on-dark-v1');
+  assert.deepEqual(onDark.versions.map(v=>v.file), ['assets/brand/mosport-on-dark.png']);
+  assert.equal(record.files[onDark.versions[0].file], onDark.versions[0].sha256);
   // sourceUrl contains founder-linked Drive provenance; never include in public output.
   assert.doesNotMatch(JSON.stringify(registry), /"sourceUrl"\s*:/);
   assert.doesNotMatch(fs.readFileSync(path.join(dest,'data/asset-registry.js'),'utf8'), /"sourceUrl"\s*:/);
@@ -373,8 +378,10 @@ test('M6 public build opens in English for a new visitor and keeps an explicit o
         scheduleRequests.length = 0;
         await page.goto(base + 'reader-v3.html?theme=' + theme);
         await page.waitForFunction(() => document.querySelector('mo-brand-logo img')?.naturalWidth === 512);
-        assert.equal(await page.locator('mo-brand-logo').getAttribute('data-version'), 'original-v1');
-        assert.equal(await page.locator('mo-brand-logo').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+        // The dark bar draws the reversed mark straight on the bar: no white or blue tile (Founder 2026-12-02).
+        assert.equal(await page.locator('mo-brand-logo').getAttribute('data-version'), 'on-dark-v1');
+        assert.equal(await page.locator('mo-brand-logo').getAttribute('data-slot'), 'brand-mark-on-dark');
+        assert.equal(await page.locator('mo-brand-logo').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
         await page.waitForFunction(() => document.querySelectorAll('.cards .card').length === 3);
         assert.equal(await page.locator('.cards .pts').count(), 0);
         assert.deepEqual(scheduleRequests.sort(), games.map(([id]) => id));
