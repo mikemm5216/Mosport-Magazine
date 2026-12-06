@@ -33,9 +33,9 @@
     if (!k.href) return '<span class="pa-internal">' + label + '</span>';
     return '<a class="source" href="' + c.esc(k.href) + '" target="_blank" rel="noopener noreferrer">' + label + ' ↗</a>';
   }
-  function sourceLinks(c, list, game) {
-    return list.filter(function (s) { return kind(s, game); }).map(function (s) { return sourceRef(c, s, game) + ' · ' + time(c, s.observedAt); }).join('<br>');
-  }
+  /* Founder decision 2026-12-06 20:18 Taipei: the list of sources with their capture times is not a reader
+     item. It stays in the data file (pregame.sources / postgame.sources), where the build still verifies every
+     entry; neither block below draws it. */
   const CARD_ICONS = {
     target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
     hit: 'm5 12 4 4L19 6',
@@ -165,8 +165,7 @@
       '</th><td></td><th scope="col">' + mark(c, vm.home, 'xs') + nick(c, vm.home) + '</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' : '';
     return '<section class="pa-card pa-pregame" id="analysis-pregame" aria-labelledby="pa-pre-h"><div class="pa-head"><h2 id="pa-pre-h">' +
       tr(c, 'Pregame', '賽前看點') + '</h2><p class="pa-meta">' + tr(c, 'Frozen ', '凍結於 ') + time(c, pre.frozenAt) + '</p></div>' +
-      lateNote(c, vm.nbaGameId, 'pa-meta pa-late-note') + facts + venue + lines(c, pre.sentences, 'pa-pre-lines') + predictionCard(c, vm) +
-      '<p class="pa-sources">' + sourceLinks(c, pre.sources, vm) + '</p></section>';
+      lateNote(c, vm.nbaGameId, 'pa-meta pa-late-note') + facts + venue + lines(c, pre.sentences, 'pa-pre-lines') + predictionCard(c, vm) + '</section>';
   }
 
   var CHECK = {
@@ -214,8 +213,7 @@
       '<p class="rv-codes">' + c.esc(vm.away) + ' @ ' + c.esc(vm.home) + '</p></div><p class="pa-kicker">' + tr(c, 'MOSPORT postgame review', 'MOSPORT 賽後檢討') + '</p>' +
       '<h2 id="pa-rv-h">' + finalLine(c, vm) + '</h2><p class="pa-meta">' + c.T('final') + ' · ' + tr(c, 'Data observed ', '數據擷取 ') + time(c, post.generatedAt) + '</p>' +
       (facts.length ? '<dl class="pa-dl">' + facts.join('') + '</dl>' : '') + lines(c, post.sentences, 'pa-post-lines') + '</header>' +
-      diffs + checkBlock(c, vm) + (links || '') +
-      '<footer class="pa-sources">' + tr(c, 'Sources', '資料來源') + '<br>' + sourceLinks(c, post.sources, vm) + '</footer></article>';
+      diffs + checkBlock(c, vm) + (links || '') + '</article>';
   }
   function listCard(c, game, final) {
     const entry = flags(game.gameId);

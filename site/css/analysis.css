@@ -19,8 +19,7 @@
 .match-box .bar-away i {margin-inline-start:auto}
 .match-box .box-source {font-size:max(.875em,calc(14px * var(--fit-up,1)));color:var(--ink2);margin-top:12px}
 .pa-head {display:flex;align-items:baseline;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;border-bottom:1px solid var(--rule);padding-bottom:10px;margin-bottom:8px}
-.pa-meta,.pa-sources {font-size:calc(14px * var(--fit-up,1));color:var(--ink2);line-height:1.4}
-.pa-sources {margin-top:12px;overflow-wrap:anywhere}
+.pa-meta {font-size:calc(14px * var(--fit-up,1));color:var(--ink2);line-height:1.4}
 .pa-card .source,.pa-review .source {color:inherit;text-decoration:underline;text-underline-offset:2px}
 .pa-facts-wrap {overflow-x:auto}
 .pa-facts {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -101,7 +100,6 @@ html[lang="zh-Hant"] .page-review .sheet-head h1 {font:900 42px/1.1 var(--f-cjk-
 @media(max-width:850px){.page-review main.sheet{width:min(100% - 32px,1160px)}}
 @media(max-width:620px){.page-review .sheet-head h1{font-size:40px}.page-review .rv-article,.page-review .edition-article{padding-inline:14px}.page-review .pill{white-space:normal}}
 .page-review .rv-top mo-team-logo {--size:44px}
-.pa-review footer.pa-sources {background:none;color:var(--ink2)} /* not the Reader V3 site footer */
 
 /* Founder-approved original columns (EDITORIAL, allowlisted). Article layout, apart from the research card. */
 .pa-ed-group {display:grid;gap:16px;min-width:0;max-width:860px;width:100%;margin-inline:auto}
