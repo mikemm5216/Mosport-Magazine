@@ -638,6 +638,7 @@ function analysisGate(games, verifiedFinals, teams, now, dir, gameBoxes = {}, { 
       pregame: pregame !== null,
       postgame: postgame !== null,
       ...(prediction?.pick ? { pick: prediction.pick } : {}),
+      ...(prediction?.inputs ? { pregameRecords: prediction.inputs } : {}),
       ...(prediction?.abstainReason ? { abstained: true } : {}),
       ...(pregame?.sentences.length ? { pregameLines: listLines(pregame) } : {}),
       ...(postgame ? { checkStatus: postgame.predictionCheck.status } : {}),
@@ -748,7 +749,7 @@ function researchGate(games, now, handoffDir, allowlistPath, { preview = false }
   }
   return { files, digests, withheld };
 }
-function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, editorialDir = EDITORIAL_DIR, editorialAllowlist = EDITORIAL_ALLOWLIST, researchDir = RESEARCH_HANDOFF_DIR, researchAllowlist = RESEARCH_ALLOWLIST,
+function build(outDir, { readerV3Home = false, cardRender = false, publicAnalysis = PUBLIC_ANALYSIS, analysisDir = ANALYSIS_DIR, pregamePins = null, editorialDir = EDITORIAL_DIR, editorialAllowlist = EDITORIAL_ALLOWLIST, researchDir = RESEARCH_HANDOFF_DIR, researchAllowlist = RESEARCH_ALLOWLIST,
   researchPreview = false, researchPreviewAllowlist = RESEARCH_PREVIEW_ALLOWLIST, log = null } = {}) {
   // A PREVIEW_ONLY research file is for a local preview of this branch and must never reach a deployment.
   if (researchPreview && (process.env.VERCEL || process.env.CI)) throw Error('RESEARCH_PREVIEW_NOT_DEPLOYABLE');
@@ -764,10 +765,11 @@ function build(outDir, { readerV3Home = false, publicAnalysis = PUBLIC_ANALYSIS,
   const fonts = fs.readdirSync(path.join(sourceRoot, 'assets/fonts'))
     .filter(name => /^([a-z0-9-]+\.woff2|LICENSE-[A-Za-z0-9-]+\.txt)$/.test(name))
     .map(name => 'assets/fonts/'+name).sort();
-  const dailyFiles = dailyGate();
+  const dailyFiles = cardRender ? [] : dailyGate();
   // The reader lists Daily only when at least one report shipped.
   const dailyIndex = JSON.parse(read('data/daily/index.json'));
-  const socialFiles = socialGate(new Set(dailyIndex.days));
+  // A card build runs before the new social manifest and images exist.
+  const socialFiles = cardRender ? [] : socialGate(new Set(dailyIndex.days));
   const releasedGames = new Map([...editions, ...season.seasonEditions].map(e => [e.id, e]));
   const analysis = publicAnalysis ? analysisGate(releasedGames, verifiedFinals,
     new Set(Object.keys(registry.teamLogos.entries)), new Date().toISOString(), analysisDir, gameBoxes,

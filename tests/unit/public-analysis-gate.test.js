@@ -100,7 +100,7 @@ test('pregame: a live-shaped file from DATA pregameDocument publishes only with 
   let out = gate({ '0022600301.json': live }, { '0022600301': pinOf(live) });
   const textLines = block => block.sentences.map(({ id, en, zh }) => ({ id, en, zh }));
   assert.deepEqual(out.index, { '0022600301': {
-    pregame: true, postgame: false, pick: live.pregame.researchPrediction.pick, pregameLines: textLines(live.pregame)
+    pregame: true, postgame: false, pick: live.pregame.researchPrediction.pick, pregameRecords: live.pregame.researchPrediction.inputs, pregameLines: textLines(live.pregame)
   } });
   assert.equal(C.canonical(JSON.parse(out.files.get('data/analysis/0022600301.json'))), C.canonical(live));
   assert.equal(gate({ '0022600301.json': live }, {}).withheld['0022600301.json'], 'PREGAME_NOT_PINNED');
@@ -116,7 +116,7 @@ test('pregame: a live-shaped file from DATA pregameDocument publishes only with 
   // A synthetic full fixture with its own pin rebuilds too (pregame + postgame from the verified box).
   const full = fx('full-0022600301.json');
   assert.deepEqual(gate({ '0022600301.json': full }, { '0022600301': pinOf(full) }).index, { '0022600301': {
-    pregame: true, postgame: true, pick: full.pregame.researchPrediction.pick, checkStatus: 'MISS',
+    pregame: true, postgame: true, pick: full.pregame.researchPrediction.pick, pregameRecords: full.pregame.researchPrediction.inputs, checkStatus: 'MISS',
     pregameLines: textLines(full.pregame), postgameLines: textLines(full.postgame)
   } });
 });

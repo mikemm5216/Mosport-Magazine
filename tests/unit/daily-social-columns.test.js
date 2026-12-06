@@ -277,6 +277,8 @@ test('renders both column cards offline as 1080×1350 JPEGs, also on a 15-game n
         assert.deepEqual(jpegSize(img), [1080, 1350]);
         assert.equal(img[0], 0xFF);
         assert.equal(img[1], 0xD8);
+        assert.equal(out.images[c.column].rows, c.games.length);
+        assert.ok(out.images[c.column].teamLogos.length >= c.games.length * 2);
         assert.ok(out.images[c.column].teamLogos.every(t => /:art$/.test(t)), out.images[c.column].teamLogos.join(','));
       }
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
